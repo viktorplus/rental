@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Виртуальное окружение: у каждого своё, ставится из requirements.txt
+.venv/
+venv/
+
+# Секреты: .env в git не попадает, образец .env.example — попадает
+.env
+.env.*
+!.env.example
+
+# Django
+db.sqlite3
+db.sqlite3-journal
+*.log
+logs/
+media/
+staticfiles/
+
+# Тесты и линтеры
+.coverage
+htmlcov/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# IDE
+.idea/
+.vscode/
+*.code-workspace
+
+# ОС
+.DS_Store
+Thumbs.db
+desktop.ini
