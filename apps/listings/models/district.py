@@ -4,8 +4,6 @@ from apps.common.models import BaseModel
 
 
 class District(BaseModel):
-    """Район города: в задании поиск «по городу или району»."""
-
     name = models.CharField("название", max_length=100)
     city = models.ForeignKey("listings.City", on_delete=models.PROTECT, related_name="districts",
                              verbose_name="город")

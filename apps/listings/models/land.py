@@ -4,8 +4,6 @@ from apps.common.models import BaseModel
 
 
 class Land(BaseModel):
-    """Федеральная земля (Bundesland): Bayern, Berlin, Hessen..."""
-
     name = models.CharField("название", max_length=100, unique=True)
 
     class Meta:

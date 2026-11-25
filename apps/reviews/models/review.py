@@ -7,17 +7,12 @@ from apps.reviews.constants import MAX_RATING, MIN_RATING
 
 
 class Review(BaseModel):
-    """Отзыв о проживании. Объявления и автора здесь нет: они берутся через бронь
-    (review.booking.listing, review.booking.tenant) — иначе одно и то же хранилось бы дважды.
-    Кто и когда может оставить отзыв (своя бронь, проживание закончилось), проверяет сервис"""
-
-    # OneToOne — один отзыв на бронь: в столбце booking_id уникальный индекс, второй отзыв не вставится.
     booking = models.OneToOneField("bookings.Booking", on_delete=models.PROTECT, related_name="review",
                                    verbose_name="бронь")
     rating = models.PositiveSmallIntegerField(
         "оценка", validators=[MinValueValidator(MIN_RATING), MaxValueValidator(MAX_RATING)],
     )
-    comment = models.TextField("комментарий", blank=True)  # можно поставить только оценку
+    comment = models.TextField("комментарий", blank=True)
 
     class Meta:
         db_table = "reviews"

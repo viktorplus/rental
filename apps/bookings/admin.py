@@ -10,10 +10,8 @@ class BookingAdmin(admin.ModelAdmin):
     search_fields = ("listing__title", "tenant__email")
     list_select_related = ("listing", "tenant")
     autocomplete_fields = ("listing", "tenant")
-    # навигация по датам заезда над списком: год -> месяц -> день
     date_hierarchy = "start_date"
     readonly_fields = ("created_at", "updated_at")
 
     def has_delete_permission(self, request, obj=None):
-        # Брони не удаляются даже из админки: отмена — это статус cancelled, история остаётся
         return False

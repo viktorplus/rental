@@ -14,8 +14,6 @@ class City(BaseModel):
         verbose_name_plural = "города"
         ordering = ["name"]
         constraints = [
-            # Одинаковые названия городов бывают в разных землях, но в одной земле — один такой город.
-            # Ограничение в базе срабатывает при любом способе записи: API, админка, seed, shell.
             models.UniqueConstraint(fields=["land", "name"], name="unique_city_name_per_land"),
         ]
 

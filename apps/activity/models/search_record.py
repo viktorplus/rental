@@ -5,11 +5,7 @@ from apps.common.models import BaseModel
 
 
 class SearchRecord(BaseModel):
-    """Одна строка — один поиск с параметром search. Таблица только растёт, читается редко
-    (популярные запросы), поэтому индексов сверх индекса на user нет: каждый индекс замедлял бы запись."""
-
     keyword = models.CharField("ключевое слово", max_length=255)
-    # null — поиск без входа. SET_NULL: удалили пользователя — его запросы остаются в истории анонимными.
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                              related_name="search_records", verbose_name="пользователь")
 

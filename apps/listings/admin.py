@@ -3,9 +3,6 @@ from django.db import IntegrityError, transaction
 
 from apps.listings.models import Address, City, District, Land, Listing
 
-# search_fields нужны не только для поиска: по ним работает autocomplete_fields в формах других моделей
-# (выпадающий список с поиском вместо <select> на тысячи строк).
-
 
 @admin.register(Land)
 class LandAdmin(admin.ModelAdmin):
@@ -18,7 +15,7 @@ class CityAdmin(admin.ModelAdmin):
     list_display = ("name", "land")
     list_filter = ("land",)
     search_fields = ("name",)
-    list_select_related = ("land",)  # без этого — отдельный запрос за землёй на каждую строку списка
+    list_select_related = ("land",)
 
 
 @admin.register(District)
@@ -49,8 +46,6 @@ class ListingAdmin(admin.ModelAdmin):
     actions = ["restore"]
 
     def get_queryset(self, request):
-        # Админка берёт менеджер по умолчанию (objects), а он прячет удалённые. Администратору нужны все:
-        # иначе удалённое объявление не найти и не восстановить.
         return Listing.all_objects.all()
 
     @admin.display(boolean=True, description="удалено")
@@ -58,9 +53,6 @@ class ListingAdmin(admin.ModelAdmin):
         return obj.deleted_at is not None
 
     def get_deleted_objects(self, objs, request):
-        # Страница «Вы уверены?» перечисляет, что удалится вместе с объектом, и запрещает удаление,
-        # если на него ссылаются через PROTECT (брони). Мягкое удаление ничего не стирает:
-        # брони, отзывы и просмотры остаются, поэтому в списке — только сами объявления.
         return [str(obj) for obj in objs], {Listing._meta.verbose_name_plural: len(objs)}, set(), []
 
     @admin.action(description="Восстановить выбранные (отменить удаление)", permissions=["change"])

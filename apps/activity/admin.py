@@ -4,8 +4,6 @@ from apps.activity.models import ListingVisit, SearchRecord
 
 
 class HistoryAdmin(admin.ModelAdmin):
-    """История пишется приложением (шаг 19), в админке её только смотрят: ни добавить, ни изменить."""
-
     list_filter = ("created_at",)
 
     def has_add_permission(self, request):
