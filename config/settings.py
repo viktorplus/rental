@@ -43,7 +43,9 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
 
     'rest_framework',
+
     'apps.common',
+    'apps.users',
 ]
 
 MIDDLEWARE = [
@@ -136,6 +138,10 @@ AUTH_PASSWORD_VALIDATORS = [
         'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
     },
 ]
+
+# Своя модель пользователя (вход по email). Задаётся ДО первого migrate: после него
+# сменить модель пользователя можно только с новой базой.
+AUTH_USER_MODEL = "users.User"
 
 
 # Internationalization
