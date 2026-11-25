@@ -48,6 +48,8 @@ INSTALLED_APPS = [
     'apps.users',
     'apps.listings',
     'apps.bookings',
+    'apps.reviews',
+    'apps.activity',
 ]
 
 MIDDLEWARE = [
