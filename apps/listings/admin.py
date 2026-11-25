@@ -26,6 +26,9 @@ class DistrictAdmin(admin.ModelAdmin):
     list_select_related = ("city",)
     autocomplete_fields = ("city",)
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("city")
+
 
 @admin.register(Address)
 class AddressAdmin(admin.ModelAdmin):
@@ -34,6 +37,9 @@ class AddressAdmin(admin.ModelAdmin):
     search_fields = ("street", "postal_code", "city__name")
     list_select_related = ("city", "district")
     autocomplete_fields = ("city", "district")
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("city")
 
 @admin.register(Listing)
 class ListingAdmin(admin.ModelAdmin):

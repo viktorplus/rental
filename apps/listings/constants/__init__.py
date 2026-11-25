@@ -1,6 +1,5 @@
 from decimal import Decimal
 
-
 POSTAL_CODE_LENGTH = 5
 POSTAL_CODE_REGEX = r"^\d{5}$"
 

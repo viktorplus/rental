@@ -3,6 +3,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
+
 from apps.listings.models import Listing
 from apps.users.constants import LANDLORD_GROUP
 

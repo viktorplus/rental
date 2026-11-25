@@ -23,6 +23,7 @@ class Booking(BaseModel):
     status = models.CharField("статус", max_length=20, choices=BookingStatus, default=BookingStatus.PENDING)
     total_price = models.DecimalField("сумма, EUR", max_digits=10, decimal_places=2,
                                       validators=[MinValueValidator(Decimal("0.01"))])
+    cancelled_at = models.DateTimeField("отменена", null=True, blank=True)
 
     class Meta:
         db_table = "bookings"
@@ -35,6 +36,11 @@ class Booking(BaseModel):
                                    name="booking_max_nights"),
             models.CheckConstraint(condition=Q(total_price__gt=0), name="booking_total_price_positive"),
             models.CheckConstraint(condition=Q(status__in=BookingStatus.values), name="booking_status_valid"),
+            models.CheckConstraint(
+                condition=Q(status=BookingStatus.CANCELLED, cancelled_at__isnull=False)
+                | (~Q(status=BookingStatus.CANCELLED) & Q(cancelled_at__isnull=True)),
+                name="booking_cancelled_at_matches_status",
+            ),
         ]
         indexes = [
             models.Index(fields=["listing", "start_date", "end_date"], name="booking_listing_dates_idx"),
@@ -44,6 +50,11 @@ class Booking(BaseModel):
         return f"{self.listing} {self.start_date}–{self.end_date} ({self.get_status_display()})"
 
     def clean(self):
+        super().clean()
+        if self.status == BookingStatus.CANCELLED and self.cancelled_at is None:
+            self.cancelled_at = timezone.now()
+        if self.status != BookingStatus.CANCELLED:
+            self.cancelled_at = None
         if not self._state.adding or self.start_date is None:
             return
         today = timezone.localdate()

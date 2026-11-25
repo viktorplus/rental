@@ -33,5 +33,6 @@ class Address(BaseModel):
         return f"{self.street} {self.house_number}, {self.postal_code} {self.city}"
 
     def clean(self):
+        super().clean()
         if self.district_id and self.city_id and self.district.city_id != self.city_id:
             raise ValidationError({"district": "District belongs to another city"})

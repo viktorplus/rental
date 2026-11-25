@@ -58,7 +58,9 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, **options):
         if options["clear"] and not settings.DEBUG:
-            raise CommandError("--clear удаляет данные и запрещён при DEBUG=False (сервер). Запускайте его только на своём компьютере.")
+            raise CommandError(
+                "--clear удаляет данные и запрещён при DEBUG=False (сервер). "
+                "Запускайте его только на своём компьютере.")
         password = os.environ.get("SEED_USER_PASSWORD")
         if not password:
             raise CommandError("Set SEED_USER_PASSWORD in .env")
@@ -158,9 +160,11 @@ class Command(BaseCommand):
                 nights = random.randint(2, 10)
                 end = start + timedelta(days=nights)
                 tenant = random.choice([t for t in tenants if t != listing.owner])
+                status = self.status_for(start, end, today)
                 bookings.append(Booking(
                     listing=listing, tenant=tenant, start_date=start, end_date=end,
-                    status=self.status_for(start, end, today), total_price=listing.price * nights,
+                    status=status, total_price=listing.price * nights,
+                    cancelled_at=timezone.now() if status == BookingStatus.CANCELLED else None,
                 ))
                 start = end + timedelta(days=random.randint(3, 25))
         Booking.objects.bulk_create(bookings)
