@@ -32,7 +32,7 @@ class DistrictAdmin(admin.ModelAdmin):
 
 @admin.register(Address)
 class AddressAdmin(admin.ModelAdmin):
-    list_display = ("street", "house_number", "postal_code", "city", "district")
+    list_display = ("street", "house_number", "apartment", "postal_code", "city", "district")
     list_filter = ("city__land",)
     search_fields = ("street", "postal_code", "city__name")
     list_select_related = ("city", "district")

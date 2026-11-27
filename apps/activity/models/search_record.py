@@ -14,6 +14,10 @@ class SearchRecord(BaseModel):
         verbose_name = "поисковый запрос"
         verbose_name_plural = "поисковые запросы"
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["keyword"], name="search_keyword_idx"),
+            models.Index(fields=["-created_at"], name="search_created_idx"),
+        ]
 
     def __str__(self):
         return self.keyword

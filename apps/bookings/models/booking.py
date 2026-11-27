@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import F, Q
 from django.utils import timezone
@@ -11,6 +11,7 @@ from django.utils import timezone
 from apps.bookings.choices import BookingStatus
 from apps.bookings.constants import MAX_DAYS_AHEAD, MAX_NIGHTS
 from apps.common.models import BaseModel
+from apps.listings.constants import MAX_GUESTS, MIN_GUESTS
 
 
 class Booking(BaseModel):
@@ -20,6 +21,8 @@ class Booking(BaseModel):
                                verbose_name="арендатор")
     start_date = models.DateField("заезд")
     end_date = models.DateField("выезд")
+    guests = models.PositiveSmallIntegerField("гостей", default=MIN_GUESTS,
+                                              validators=[MinValueValidator(MIN_GUESTS), MaxValueValidator(MAX_GUESTS)])
     status = models.CharField("статус", max_length=20, choices=BookingStatus, default=BookingStatus.PENDING)
     total_price = models.DecimalField("сумма, EUR", max_digits=10, decimal_places=2,
                                       validators=[MinValueValidator(Decimal("0.01"))])
@@ -36,6 +39,8 @@ class Booking(BaseModel):
                                    name="booking_max_nights"),
             models.CheckConstraint(condition=Q(total_price__gt=0), name="booking_total_price_positive"),
             models.CheckConstraint(condition=Q(status__in=BookingStatus.values), name="booking_status_valid"),
+            models.CheckConstraint(condition=Q(guests__gte=MIN_GUESTS, guests__lte=MAX_GUESTS),
+                        name="booking_guests_range"),
             models.CheckConstraint(
                 condition=Q(status=BookingStatus.CANCELLED, cancelled_at__isnull=False)
                 | (~Q(status=BookingStatus.CANCELLED) & Q(cancelled_at__isnull=True)),
@@ -49,14 +54,21 @@ class Booking(BaseModel):
     def __str__(self):
         return f"{self.listing} {self.start_date}–{self.end_date} ({self.get_status_display()})"
 
-    def clean(self):
-        super().clean()
-        if self.status == BookingStatus.CANCELLED and self.cancelled_at is None:
-            self.cancelled_at = timezone.now()
+    def save(self, *args, **kwargs):
+        # в save(), а не в clean(): DRF и сериализаторы full_clean() не вызывают clean()
         if self.status != BookingStatus.CANCELLED:
             self.cancelled_at = None
+        elif self.cancelled_at is None:
+            self.cancelled_at = timezone.now()
+        super().save(*args, **kwargs)
+
+    def clean(self):
+        super().clean()
         if not self._state.adding or self.start_date is None:
             return
+        # предел объявления — не CHECK: max_guests лежит в другой таблице
+        if self.listing_id and self.guests and self.guests > self.listing.max_guests:
+            raise ValidationError({"guests": f"This listing accepts at most {self.listing.max_guests} guests"})
         today = timezone.localdate()
         if self.start_date < today:
             raise ValidationError({"start_date": "Start date cannot be in the past"})

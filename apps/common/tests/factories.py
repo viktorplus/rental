@@ -5,7 +5,6 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.utils import timezone
 
-from apps.bookings.choices import BookingStatus
 from apps.bookings.models import Booking
 from apps.listings.models import Address, City, Land, Listing
 
@@ -28,11 +27,11 @@ def create_staff(email, *permissions):
     return staff
 
 
-def create_address(street="Torstraße", house_number=None):
+def create_address(street="Torstraße", house_number=None, apartment=""):
     land, _ = Land.objects.get_or_create(name="Berlin")
     city, _ = City.objects.get_or_create(land=land, name="Berlin")
     return Address.objects.create(street=street, house_number=house_number or str(next(_house_numbers)),
-                                  postal_code="10119", city=city)
+                                  apartment=apartment, postal_code="10119", city=city)
 
 
 def create_listing(owner=None, address=None, **fields):
@@ -43,8 +42,6 @@ def create_listing(owner=None, address=None, **fields):
 
 def booking_data(listing, tenant, start_in=10, nights=3, **fields):
     start = timezone.localdate() + timedelta(days=start_in)
-    if fields.get("status") == BookingStatus.CANCELLED:
-        fields.setdefault("cancelled_at", timezone.now())
     return {"listing": listing, "tenant": tenant, "start_date": start, "end_date": start + timedelta(days=nights),
             "total_price": listing.price * max(nights, 1), **fields}
 

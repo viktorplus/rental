@@ -16,6 +16,7 @@ from apps.activity.models import ListingVisit, SearchRecord
 from apps.bookings.choices import BookingStatus
 from apps.bookings.models import Booking
 from apps.listings.choices import HousingType
+from apps.listings.constants import MAX_GUESTS
 from apps.listings.models import Address, City, District, Land, Listing
 from apps.reviews.models import Review
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
@@ -125,16 +126,18 @@ class Command(BaseCommand):
     def create_listings(self, cities, landlords):
         listings = []
         for n in range(LISTINGS):
+            housing_type = random.choice(HousingType.values)
             while True:
                 city = random.choice(cities)
                 district = city.districts.order_by("?").first()
                 address, _ = Address.objects.get_or_create(
                     city=city, postal_code=fake.postcode(), street=fake.street_name(),
-                    house_number=fake.building_number(), defaults={"district": district},
+                    house_number=fake.building_number(),
+                    apartment="" if housing_type == HousingType.HOUSE else str(random.randint(1, 40)),
+                    defaults={"district": district},
                 )
                 if not Listing.objects.filter(address=address).exists():
                     break
-            housing_type = random.choice(HousingType.values)
             rooms = random.randint(*ROOMS[housing_type])
             listings.append(Listing.objects.create(
                 owner=landlords[-1] if n == 0 else random.choice(landlords[:-1]),
@@ -143,6 +146,7 @@ class Command(BaseCommand):
                 description=fake.paragraph(nb_sentences=4),
                 price=Decimal(random.randrange(3500, 25000, 50)) / 100,
                 rooms=rooms,
+                max_guests=min(rooms * 2, MAX_GUESTS),
                 housing_type=housing_type,
                 is_active=random.random() > 0.1,
             ))
@@ -163,7 +167,9 @@ class Command(BaseCommand):
                 status = self.status_for(start, end, today)
                 bookings.append(Booking(
                     listing=listing, tenant=tenant, start_date=start, end_date=end,
+                    guests=random.randint(1, listing.max_guests),
                     status=status, total_price=listing.price * nights,
+                    # bulk_create не вызывает save(), поэтому время отмены ставим сами
                     cancelled_at=timezone.now() if status == BookingStatus.CANCELLED else None,
                 ))
                 start = end + timedelta(days=random.randint(3, 25))

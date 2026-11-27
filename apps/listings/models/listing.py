@@ -5,7 +5,7 @@ from django.db.models import Case, F, Q, Value, When
 
 from apps.common.models import BaseModel, OrderedModel, SoftDeleteModel
 from apps.listings.choices import HousingType
-from apps.listings.constants import MAX_ROOMS, MIN_PRICE, MIN_ROOMS
+from apps.listings.constants import DEFAULT_MAX_GUESTS, MAX_GUESTS, MAX_ROOMS, MIN_GUESTS, MIN_PRICE, MIN_ROOMS
 
 
 class Listing(BaseModel, SoftDeleteModel, OrderedModel):
@@ -19,6 +19,9 @@ class Listing(BaseModel, SoftDeleteModel, OrderedModel):
                                 validators=[MinValueValidator(MIN_PRICE)])
     rooms = models.PositiveSmallIntegerField("комнат",
                                              validators=[MinValueValidator(MIN_ROOMS), MaxValueValidator(MAX_ROOMS)])
+    max_guests = models.PositiveSmallIntegerField("макс. гостей", default=DEFAULT_MAX_GUESTS,
+                                                  validators=[MinValueValidator(MIN_GUESTS),
+                                                              MaxValueValidator(MAX_GUESTS)])
     housing_type = models.CharField("тип жилья", max_length=20, choices=HousingType)
     is_active = models.BooleanField("активно", default=True)
 
@@ -31,6 +34,8 @@ class Listing(BaseModel, SoftDeleteModel, OrderedModel):
             models.CheckConstraint(condition=Q(price__gt=0), name="listing_price_positive"),
             models.CheckConstraint(condition=Q(rooms__gte=MIN_ROOMS, rooms__lte=MAX_ROOMS),
                                    name="listing_rooms_range"),
+            models.CheckConstraint(condition=Q(max_guests__gte=MIN_GUESTS, max_guests__lte=MAX_GUESTS),
+                                   name="listing_max_guests_range"),
             models.CheckConstraint(condition=Q(housing_type__in=HousingType.values),
                                    name="listing_housing_type_valid"),
             models.UniqueConstraint(F("address"), Case(When(deleted_at__isnull=True, then=Value(1))),

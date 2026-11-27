@@ -16,7 +16,7 @@ class CancelInAdminTests(TestCase):
         response = self.client.post(url, {
             "listing": booking.listing_id, "tenant": booking.tenant_id,
             "start_date": booking.start_date, "end_date": booking.end_date,
-            "status": BookingStatus.CANCELLED, "total_price": booking.total_price,
+            "status": BookingStatus.CANCELLED, "total_price": booking.total_price, "guests": booking.guests,
         })
         self.assertEqual(response.status_code, 302)
         booking.refresh_from_db()

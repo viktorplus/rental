@@ -15,6 +15,9 @@ class ListingVisit(BaseModel):
         verbose_name = "просмотр объявления"
         verbose_name_plural = "просмотры объявлений"
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["-created_at"], name="visit_created_idx"),
+        ]
 
     def __str__(self):
         return f"{self.listing} ({self.created_at:%Y-%m-%d %H:%M})"

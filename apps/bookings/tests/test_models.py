@@ -48,9 +48,17 @@ class BookingConstraintTests(BookingTestCase):
         self.assert_rejected_by_db(total_price=0)
 
     def test_cancelled_at_matches_status(self):
-        self.assert_rejected_by_db(status=BookingStatus.CANCELLED, cancelled_at=None)
-        self.assert_rejected_by_db(status=BookingStatus.PENDING, cancelled_at=timezone.now())
+        # save() сам выравнивает cancelled_at, поэтому CHECK проверяем через bulk_create: он save() не вызывает
+        for status, cancelled_at in [(BookingStatus.CANCELLED, None), (BookingStatus.PENDING, timezone.now())]:
+            with self.assertRaises(IntegrityError), transaction.atomic():
+                Booking.objects.bulk_create([self.booking(status=status, cancelled_at=cancelled_at)])
         self.booking(status=BookingStatus.CANCELLED, cancelled_at=timezone.now()).save()
+
+    def test_guests_between_1_and_20(self):
+        self.assert_rejected_by_db(guests=0)
+        self.assert_rejected_by_db(guests=21)
+        self.booking(guests=1).save()
+        self.booking(guests=20).save()
 
     def test_factory_sets_cancelled_at_for_cancelled_booking(self):
         booking = create_booking(self.listing, self.tenant, status=BookingStatus.CANCELLED)
@@ -88,12 +96,38 @@ class BookingCleanTests(BookingTestCase):
         booking.status = "completed"
         booking.full_clean()
 
-    def test_full_clean_sets_and_clears_cancelled_at(self):
-        booking = create_booking(self.listing, self.tenant)
+    def test_more_guests_than_listing_accepts_reported_on_guests(self):
+        self.booking(guests=self.listing.max_guests).full_clean()
+        with self.assertRaises(ValidationError) as ctx:
+            self.booking(guests=self.listing.max_guests + 1).full_clean()
+        self.assertIn("guests", ctx.exception.message_dict)
+
+
+class BookingCancelTests(BookingTestCase):
+
+    def cancel(self, booking):
         booking.status = BookingStatus.CANCELLED
-        booking.full_clean()
-        booking.save()
+        booking.save(update_fields=["status", "cancelled_at", "updated_at"])
+
+    def test_cancel_by_save_sets_cancelled_at_without_full_clean(self):
+        booking = create_booking(self.listing, self.tenant)
+        self.cancel(booking)
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingStatus.CANCELLED)
         self.assertIsNotNone(booking.cancelled_at)
+
+    def test_saving_again_keeps_cancelled_at(self):
+        booking = create_booking(self.listing, self.tenant)
+        self.cancel(booking)
+        cancelled_at = booking.cancelled_at
+        booking.save()
+        booking.refresh_from_db()
+        self.assertEqual(booking.cancelled_at, cancelled_at)
+
+    def test_leaving_cancelled_clears_cancelled_at(self):
+        booking = create_booking(self.listing, self.tenant)
+        self.cancel(booking)
         booking.status = BookingStatus.PENDING
-        booking.full_clean()
+        booking.save()
+        booking.refresh_from_db()
         self.assertIsNone(booking.cancelled_at)

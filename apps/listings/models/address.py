@@ -10,6 +10,8 @@ from apps.listings.constants import POSTAL_CODE_LENGTH, POSTAL_CODE_REGEX
 class Address(BaseModel):
     street = models.CharField("улица", max_length=150)
     house_number = models.CharField("номер дома", max_length=10)
+    # пусто — дом целиком
+    apartment = models.CharField("квартира", max_length=20, blank=True)
     postal_code = models.CharField(
         "индекс", max_length=POSTAL_CODE_LENGTH,
         validators=[RegexValidator(POSTAL_CODE_REGEX, "Postal code must be 5 digits")],
@@ -25,12 +27,13 @@ class Address(BaseModel):
         verbose_name_plural = "адреса"
         ordering = ["street", "house_number"]
         constraints = [
-            models.UniqueConstraint("city", "postal_code", Lower("street"), Lower("house_number"),
+            models.UniqueConstraint("city", "postal_code", Lower("street"), Lower("house_number"), Lower("apartment"),
                                     name="unique_address", violation_error_message="Address already exists"),
         ]
 
     def __str__(self):
-        return f"{self.street} {self.house_number}, {self.postal_code} {self.city}"
+        apartment = f", apt. {self.apartment}" if self.apartment else ""
+        return f"{self.street} {self.house_number}{apartment}, {self.postal_code} {self.city}"
 
     def clean(self):
         super().clean()

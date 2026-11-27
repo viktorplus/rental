@@ -5,10 +5,11 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.management import CommandError, call_command
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, F, OuterRef
 from django.test import TestCase, override_settings
 
 from apps.bookings.models import Booking
+from apps.listings.choices import HousingType
 from apps.listings.models import Land, Listing
 from apps.reviews.models import Review
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
@@ -50,6 +51,12 @@ class SeedCommandTests(TestCase):
     def test_seed_gives_one_live_listing_per_address(self):
         seed("--clear")
         self.assertEqual(Listing.objects.values("address").distinct().count(), Listing.objects.count())
+
+    def test_seed_fills_guests_and_flats(self):
+        seed("--clear")
+        self.assertFalse(Booking.objects.filter(guests__gt=F("listing__max_guests")).exists())
+        self.assertFalse(Listing.objects.filter(housing_type=HousingType.HOUSE).exclude(address__apartment="").exists())
+        self.assertFalse(Listing.objects.exclude(housing_type=HousingType.HOUSE).filter(address__apartment="").exists())
 
     def test_clear_refuses_to_run_without_debug(self):
         seed()

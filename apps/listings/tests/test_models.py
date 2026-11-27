@@ -26,6 +26,13 @@ class ListingConstraintTests(TestCase):
         create_listing(owner=self.owner, title="one", rooms=1)
         create_listing(owner=self.owner, title="twenty", rooms=20)
 
+    def test_max_guests_between_1_and_20(self):
+        self.assert_rejected_by_db(title="no guests", max_guests=0)
+        self.assert_rejected_by_db(title="21 guests", max_guests=21)
+        create_listing(owner=self.owner, title="one", max_guests=1)
+        create_listing(owner=self.owner, title="twenty", max_guests=20)
+        self.assertEqual(create_listing(owner=self.owner, title="default").max_guests, 2)
+
     def test_unknown_housing_type_rejected(self):
         self.assert_rejected_by_db(title="castle", housing_type="castle")
 
@@ -133,6 +140,21 @@ class PlaceTests(TestCase):
         create_address(street="Torstraße", house_number="5a")
         with self.assertRaises(IntegrityError), transaction.atomic():
             create_address(street="torstraße", house_number="5A")
+
+    def test_flats_of_one_house_are_different_addresses(self):
+        create_address(house_number="7", apartment="1")
+        create_address(house_number="7", apartment="2")
+        self.assertEqual(Address.objects.filter(house_number="7").count(), 2)
+
+    def test_same_flat_in_other_case_rejected(self):
+        create_address(house_number="7", apartment="3a")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            create_address(house_number="7", apartment="3A")
+
+    def test_address_without_flat_is_valid(self):
+        address = create_address(house_number="7")
+        address.full_clean()
+        self.assertEqual(address.apartment, "")
 
     def test_district_must_belong_to_address_city(self):
         land = Land.objects.create(name="Bayern")
