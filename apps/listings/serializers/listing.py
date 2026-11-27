@@ -1,3 +1,7 @@
+"""Address and listing serializers: separate classes for writing and for reading."""
+
+from typing import Any
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
@@ -5,15 +9,15 @@ from apps.listings.models import Address, Listing
 
 
 class AddressWriteSerializer(serializers.ModelSerializer):
+    """An address in the listing input: the format of the fields and the district rule of the model."""
+
+    # An address that already exists is not an error: the listing service finds it or creates a new one.
     class Meta:
         model = Address
         fields = ("city", "district", "street", "house_number", "apartment", "postal_code")
-        # существующий адрес не ошибка; DRF 3.18 из unique_address (выражения Lower) проверку и так не строит,
-        # строка страхует, если ключ перепишут на fields=[...]
-        validators = []
 
-    def validate(self, attrs):
-        # правило «район из того же города» уже есть в Address.clean()
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Run the model rule: the district must belong to the city of the address."""
         try:
             Address(**attrs).clean()
         except DjangoValidationError as exc:
@@ -22,12 +26,16 @@ class AddressWriteSerializer(serializers.ModelSerializer):
 
 
 class ListingUpdateSerializer(serializers.ModelSerializer):
+    """Input of a listing edit: everything but the address; the description limit comes from the model field."""
+
     class Meta:
         model = Listing
         fields = ("title", "description", "price", "rooms", "max_guests", "housing_type", "is_active")
 
 
 class ListingCreateSerializer(ListingUpdateSerializer):
+    """Input of a new listing: the same fields and a nested address."""
+
     address = AddressWriteSerializer()
 
     class Meta(ListingUpdateSerializer.Meta):
@@ -35,16 +43,22 @@ class ListingCreateSerializer(ListingUpdateSerializer):
 
 
 class AddressSerializer(serializers.ModelSerializer):
-    city = serializers.CharField(source="city.name")
-    land = serializers.CharField(source="city.land.name")
-    district = serializers.CharField(source="district.name", default=None)
+    """An address in an API response: the city, land and district as names."""
+
+    # Explicitly declared fields are not touched by read_only_fields: read_only=True is set here.
+    city = serializers.CharField(source="city.name", read_only=True)
+    land = serializers.CharField(source="city.land.name", read_only=True)
+    district = serializers.CharField(source="district.name", default=None, read_only=True)
 
     class Meta:
         model = Address
         fields = ("street", "house_number", "apartment", "postal_code", "district", "city", "land")
+        read_only_fields = fields
 
 
 class ListingSerializer(serializers.ModelSerializer):
+    """A listing in an API response."""
+
     address = AddressSerializer(read_only=True)
 
     class Meta:

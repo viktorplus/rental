@@ -2,11 +2,11 @@
 __pycache__/
 *.py[cod]
 
-# Виртуальное окружение: у каждого своё, ставится из requirements.txt
+# Virtual environment: everyone has their own, installed from requirements.txt
 .venv/
 venv/
 
-# Секреты: .env в git не попадает, образец .env.example — попадает
+# Secrets: .env is not committed, the template .env.example is
 .env
 .env.*
 !.env.example
@@ -19,7 +19,7 @@ logs/
 media/
 staticfiles/
 
-# Тесты и линтеры
+# Tests and linters
 .coverage
 htmlcov/
 .pytest_cache/
@@ -31,7 +31,10 @@ htmlcov/
 .vscode/
 *.code-workspace
 
-# ОС
+# OS
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Local notes, not part of the repository
+README.md

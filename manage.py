@@ -1,8 +1,11 @@
+"""Entry point for Django commands: runserver, migrate, test and others."""
+
 import os
 import sys
 
 
-def main():
+def main() -> None:
+    """Point Django to the settings module and pass the command-line arguments to it."""
     os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
     try:
         from django.core.management import execute_from_command_line

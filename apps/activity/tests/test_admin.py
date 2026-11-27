@@ -1,0 +1,59 @@
+"""Tests of the history admin: lists make no extra queries, records are not added or changed by hand."""
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+
+from apps.activity.models import ListingVisit, SearchRecord
+from apps.common.tests.factories import create_listing, create_user
+from apps.reviews.tests.test_admin import changelist_query_count
+from apps.users.constants import LANDLORD_GROUP
+
+
+class HistoryAdminTests(TestCase):
+    """Admin of listing visits and search queries."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        """Create a superuser and a listing owner."""
+        cls.admin = get_user_model().objects.create_superuser(email="admin@example.com", first_name="Admin",
+                                                              last_name="User")
+        cls.owner = create_user("owner@example.com", LANDLORD_GROUP)
+
+    def setUp(self) -> None:
+        """Log in to the admin as the superuser."""
+        self.client.force_login(self.admin)
+
+    def test_visit_list_query_count_does_not_grow_with_rows(self) -> None:
+        """The number of visit list queries does not grow with the number of visits (list_select_related)."""
+        def add_visits(count: int) -> None:
+            """Add visits of new listings by new users."""
+            for i in range(count):
+                guest = create_user(f"guest{ListingVisit.objects.count()}-{i}@example.com")
+                ListingVisit.objects.create(listing=create_listing(owner=self.owner), user=guest)
+
+        add_visits(2)
+        few = changelist_query_count(self.client, "activity_listingvisit")
+        add_visits(4)
+        many = changelist_query_count(self.client, "activity_listingvisit")
+        self.assertEqual(few, many)
+
+    def test_search_list_query_count_does_not_grow_with_rows(self) -> None:
+        """The number of search list queries does not grow with the number of searches (list_select_related)."""
+        def add_searches(count: int) -> None:
+            """Add search queries by new users."""
+            for i in range(count):
+                guest = create_user(f"seeker{SearchRecord.objects.count()}-{i}@example.com")
+                SearchRecord.objects.create(keyword="berlin", user=guest)
+
+        add_searches(2)
+        few = changelist_query_count(self.client, "activity_searchrecord")
+        add_searches(4)
+        many = changelist_query_count(self.client, "activity_searchrecord")
+        self.assertEqual(few, many)
+
+    def test_history_cannot_be_added_by_hand(self) -> None:
+        """The add pages of history records are closed even for a superuser."""
+        for name in ("activity_listingvisit_add", "activity_searchrecord_add"):
+            with self.subTest(page=name):
+                self.assertEqual(self.client.get(reverse(f"admin:{name}")).status_code, 403)

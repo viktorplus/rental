@@ -1,5 +1,8 @@
+"""Housing booking for dates."""
+
 from datetime import timedelta
 from decimal import Decimal
+from typing import Any
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -7,70 +10,149 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import F, Q
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 
 from apps.bookings.choices import BookingStatus
 from apps.bookings.constants import MAX_DAYS_AHEAD, MAX_NIGHTS
 from apps.common.models import BaseModel
-from apps.listings.constants import MAX_GUESTS, MIN_GUESTS
+from apps.listings.constants import MAX_GUESTS, MIN_GUESTS, MIN_PRICE
 
 
 class Booking(BaseModel):
+    """Booking: a tenant takes a listing from the check-in date to the check-out date."""
+
+    # Where a status may move to; the other four statuses are final. clean() checks every status change against
+    # this table, so the admin form and the services follow the same rule.
+    ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
+        BookingStatus.PENDING: frozenset({BookingStatus.CONFIRMED, BookingStatus.REJECTED, BookingStatus.CANCELLED,
+                                          BookingStatus.EXPIRED}),
+        BookingStatus.CONFIRMED: frozenset({BookingStatus.CANCELLED, BookingStatus.COMPLETED}),
+        BookingStatus.REJECTED: frozenset(),
+        BookingStatus.CANCELLED: frozenset(),
+        BookingStatus.COMPLETED: frozenset(),
+        BookingStatus.EXPIRED: frozenset(),
+    }
+
     listing = models.ForeignKey("listings.Listing", on_delete=models.PROTECT, related_name="bookings",
-                                verbose_name="объявление")
+                                verbose_name=_("listing"))
     tenant = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="bookings",
-                               verbose_name="арендатор")
-    start_date = models.DateField("заезд")
-    end_date = models.DateField("выезд")
-    guests = models.PositiveSmallIntegerField("гостей", default=MIN_GUESTS,
+                               verbose_name=_("tenant"))
+    start_date = models.DateField(_("check-in"))
+    end_date = models.DateField(_("check-out"))
+    guests = models.PositiveSmallIntegerField(_("guests"), default=MIN_GUESTS,
                                               validators=[MinValueValidator(MIN_GUESTS), MaxValueValidator(MAX_GUESTS)])
-    status = models.CharField("статус", max_length=20, choices=BookingStatus, default=BookingStatus.PENDING)
-    total_price = models.DecimalField("сумма, EUR", max_digits=10, decimal_places=2,
-                                      validators=[MinValueValidator(Decimal("0.01"))])
-    cancelled_at = models.DateTimeField("отменена", null=True, blank=True)
+    status = models.CharField(_("status"), max_length=20, choices=BookingStatus, default=BookingStatus.PENDING)
+    # A copy of the listing price at booking time: the owner may change the price later, the booking keeps its own.
+    price_per_night = models.DecimalField(_("price per night, EUR"), max_digits=8, decimal_places=2,
+                                          validators=[MinValueValidator(MIN_PRICE)])
+    cancelled_at = models.DateTimeField(_("cancelled at"), null=True, blank=True)
+    # An empty string rather than NULL, as Django does for strings; empty for a cancelled booking means
+    # the tenant cancelled it.
+    cancellation_reason = models.CharField(_("cancellation reason"), max_length=500, blank=True, default="")
 
     class Meta:
         db_table = "bookings"
-        verbose_name = "бронь"
-        verbose_name_plural = "брони"
+        verbose_name = _("Booking")
+        verbose_name_plural = _("Bookings")
         ordering = ["-start_date"]
         constraints = [
             models.CheckConstraint(condition=Q(end_date__gt=F("start_date")), name="booking_end_after_start"),
             models.CheckConstraint(condition=Q(end_date__lte=F("start_date") + timedelta(days=MAX_NIGHTS)),
                                    name="booking_max_nights"),
-            models.CheckConstraint(condition=Q(total_price__gt=0), name="booking_total_price_positive"),
+            models.CheckConstraint(condition=Q(price_per_night__gt=0), name="booking_price_per_night_positive"),
             models.CheckConstraint(condition=Q(status__in=BookingStatus.values), name="booking_status_valid"),
             models.CheckConstraint(condition=Q(guests__gte=MIN_GUESTS, guests__lte=MAX_GUESTS),
-                        name="booking_guests_range"),
+                                   name="booking_guests_range"),
+            # A cancelled booking has a cancellation time, and only it has one.
             models.CheckConstraint(
                 condition=Q(status=BookingStatus.CANCELLED, cancelled_at__isnull=False)
                 | (~Q(status=BookingStatus.CANCELLED) & Q(cancelled_at__isnull=True)),
                 name="booking_cancelled_at_matches_status",
             ),
+            models.CheckConstraint(condition=Q(status=BookingStatus.CANCELLED) | Q(cancellation_reason=""),
+                                   name="booking_reason_only_when_cancelled"),
         ]
         indexes = [
             models.Index(fields=["listing", "start_date", "end_date"], name="booking_listing_dates_idx"),
         ]
 
-    def __str__(self):
-        return f"{self.listing} {self.start_date}–{self.end_date} ({self.get_status_display()})"
+    def __str__(self) -> str:
+        # Dates and status only: the listing title would cost one more query for every row of a list.
+        return f"{self.start_date}–{self.end_date} ({self.get_status_display()})"
 
-    def save(self, *args, **kwargs):
-        # в save(), а не в clean(): DRF и сериализаторы full_clean() не вызывают clean()
+    @property
+    def nights(self) -> int | None:
+        """Number of nights between check-in and check-out; None while a date is missing."""
+        if self.start_date is None or self.end_date is None:
+            return None
+        return (self.end_date - self.start_date).days
+
+    @property
+    def total_price(self) -> Decimal | None:
+        """Sum of the booking: night price times nights; None while the price or a date is missing."""
+        nights = self.nights
+        if self.price_per_night is None or nights is None:
+            return None
+        return self.price_per_night * nights
+
+    def align_cancellation(self) -> None:
+        """Make the cancellation fields follow the status: a cancelled booking gets its time, others lose both."""
         if self.status != BookingStatus.CANCELLED:
             self.cancelled_at = None
+            self.cancellation_reason = ""
         elif self.cancelled_at is None:
             self.cancelled_at = timezone.now()
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Align the cancellation fields with the status, then save the booking."""
+        # A safety net for writes that skip full_clean(): DRF and bulk scripts call save() only.
+        self.align_cancellation()
         super().save(*args, **kwargs)
 
-    def clean(self):
+    def clean(self) -> None:
+        """Align the cancellation fields, check the dates, then a new booking or the status change of a saved one."""
         super().clean()
-        if not self._state.adding or self.start_date is None:
-            return
-        # предел объявления — не CHECK: max_guests лежит в другой таблице
+        # Here, before full_clean() checks the database constraints: a booking just switched to cancelled already
+        # has its cancellation time, so booking_cancelled_at_matches_status passes.
+        self.align_cancellation()
+        self._check_dates()
+        if self._state.adding:
+            self._check_new_booking()
+        else:
+            self._check_status_change()
+
+    def _check_dates(self) -> None:
+        """Check-out after check-in and at most MAX_NIGHTS nights; each check runs once both dates are set."""
+        nights = self.nights
+        if nights is not None and nights < 1:
+            raise ValidationError({"end_date": _("Check-out must be after check-in")})
+        if nights is not None and nights > MAX_NIGHTS:
+            raise ValidationError({"end_date": _("Booking cannot be longer than %(nights)s nights")
+                                   % {"nights": MAX_NIGHTS}})
+
+    def _check_new_booking(self) -> None:
+        """Check a new booking: roles, status pending, guests within the listing limit, check-in up to a year ahead."""
+        # Roles are checked by permission, not by group name; each check runs only when its field is set.
+        if self.listing_id and self.tenant_id == self.listing.owner_id:
+            raise ValidationError({"listing": _("You cannot book your own listing")})
+        if self.tenant_id and not self.tenant.has_perm("bookings.add_booking"):
+            raise ValidationError({"tenant": _("Only a tenant can book a listing")})
+        if self.status != BookingStatus.PENDING:
+            raise ValidationError({"status": _("A new booking must be pending")})
+        # The listing limit is not a CHECK: max_guests lives in another table.
         if self.listing_id and self.guests and self.guests > self.listing.max_guests:
-            raise ValidationError({"guests": f"This listing accepts at most {self.listing.max_guests} guests"})
+            raise ValidationError({"guests": _("This listing accepts at most %(max_guests)s guests")
+                                   % {"max_guests": self.listing.max_guests}})
         today = timezone.localdate()
-        if self.start_date < today:
-            raise ValidationError({"start_date": "Start date cannot be in the past"})
-        if self.start_date > today + timedelta(days=MAX_DAYS_AHEAD):
-            raise ValidationError({"start_date": f"Start date cannot be more than {MAX_DAYS_AHEAD} days ahead"})
+        if self.start_date and self.start_date < today:
+            raise ValidationError({"start_date": _("Start date cannot be in the past")})
+        if self.start_date and self.start_date > today + timedelta(days=MAX_DAYS_AHEAD):
+            raise ValidationError({"start_date": _("Start date cannot be more than %(days)s days ahead")
+                                   % {"days": MAX_DAYS_AHEAD}})
+
+    def _check_status_change(self) -> None:
+        """Check a status change of a saved booking against ALLOWED_TRANSITIONS; the old status takes one query."""
+        old = Booking.objects.filter(pk=self.pk).values_list("status", flat=True).first()
+        if old and old != self.status and self.status not in self.ALLOWED_TRANSITIONS[old]:
+            raise ValidationError({"status": _("Cannot change status from %(old)s to %(new)s")
+                                   % {"old": old, "new": self.status}})

@@ -1,42 +1,82 @@
+"""Review of a booking."""
+
 from datetime import timedelta
 
 from django.core.exceptions import ValidationError
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import MaxLengthValidator, MaxValueValidator, MinValueValidator
 from django.db import models
-from django.db.models import Q
+from django.db.models import Case, F, Q, Value, When
+from django.db.models.functions import Length
+from django.db.models.lookups import LessThanOrEqual
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 
-from apps.common.models import BaseModel
-from apps.reviews.constants import MAX_RATING, MIN_RATING, REVIEW_WINDOW_DAYS, REVIEWABLE_STATUSES
+from apps.common.models import BaseModel, SoftDeleteModel
+from apps.reviews.constants import (
+    COMMENT_MAX_LENGTH,
+    MAX_RATING,
+    MIN_RATING,
+    REVIEW_WINDOW_DAYS,
+    REVIEWABLE_STATUSES,
+)
 
 
-class Review(BaseModel):
-    booking = models.OneToOneField("bookings.Booking", on_delete=models.PROTECT, related_name="review",
-                                   verbose_name="бронь")
+class Review(BaseModel, SoftDeleteModel):
+    """Tenant review of a booking: a rating and a comment; deleted softly, one live review per booking."""
+
+    booking = models.ForeignKey("bookings.Booking", on_delete=models.PROTECT, related_name="reviews",
+                                verbose_name=_("booking"))
     rating = models.PositiveSmallIntegerField(
-        "оценка", validators=[MinValueValidator(MIN_RATING), MaxValueValidator(MAX_RATING)],
+        _("rating"), validators=[MinValueValidator(MIN_RATING), MaxValueValidator(MAX_RATING)],
     )
-    comment = models.TextField("комментарий", blank=True)
+    # As with the listing description: the validator checks the length in the model, the CHECK in the database.
+    comment = models.TextField(_("comment"), max_length=COMMENT_MAX_LENGTH, blank=True,
+                               validators=[MaxLengthValidator(COMMENT_MAX_LENGTH)])
+    # Set by the service when the tenant edits the review; empty means the review was never edited.
+    edited_at = models.DateTimeField(_("edited at"), null=True, blank=True)
 
     class Meta:
         db_table = "reviews"
-        verbose_name = "отзыв"
-        verbose_name_plural = "отзывы"
+        verbose_name = _("Review")
+        verbose_name_plural = _("Reviews")
         ordering = ["-created_at"]
         constraints = [
             models.CheckConstraint(condition=Q(rating__gte=MIN_RATING, rating__lte=MAX_RATING),
                                    name="review_rating_range"),
+            models.CheckConstraint(condition=LessThanOrEqual(Length("comment"), COMMENT_MAX_LENGTH),
+                                   name="review_comment_max_length"),
+            # One live review per booking: for deleted ones the Case expression gives NULL,
+            # and NULLs are not compared in UNIQUE (the same trick as the live listing per address).
+            models.UniqueConstraint(F("booking"), Case(When(deleted_at__isnull=True, then=Value(1))),
+                                    name="unique_live_review_booking",
+                                    violation_error_message=_("This booking already has a review")),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.rating}/{MAX_RATING} (booking {self.booking_id})"
 
-    def clean(self):
+    def clean(self) -> None:
+        """Check a new review: the stay is over and the review window is still open."""
         super().clean()
         if not self._state.adding or self.booking_id is None:
             return
         today = timezone.localdate()
         if self.booking.status not in REVIEWABLE_STATUSES or today < self.booking.end_date:
-            raise ValidationError({"booking": "Only a stay that is over can be reviewed"})
+            raise ValidationError({"booking": _("Only a stay that is over can be reviewed")})
         if today > self.booking.end_date + timedelta(days=REVIEW_WINDOW_DAYS):
-            raise ValidationError({"booking": f"Review window of {REVIEW_WINDOW_DAYS} days after check-out is closed"})
+            raise ValidationError({"booking": _("Review window of %(days)s days after check-out is closed")
+                                   % {"days": REVIEW_WINDOW_DAYS}})
+
+    # The model answers only "is it allowed by the data"; the 60-day window and the action itself belong to the
+    # service. The counts come from facts already stored: edited_at and a softly deleted review of the same booking.
+    def can_edit(self) -> bool:
+        """Tell whether the review may be edited: it is live, never edited, and its booking has no deleted review."""
+        return not self.is_deleted and self.edited_at is None and not self._booking_has_deleted_review()
+
+    def can_delete(self) -> bool:
+        """Tell whether the review may be deleted: it is live and its booking has no deleted review."""
+        return not self.is_deleted and not self._booking_has_deleted_review()
+
+    def _booking_has_deleted_review(self) -> bool:
+        """Tell whether a review of the same booking was deleted before: the one deletion is already spent."""
+        return Review.all_objects.filter(booking_id=self.booking_id, deleted_at__isnull=False).exists()

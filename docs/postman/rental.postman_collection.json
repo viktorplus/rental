@@ -1,0 +1,29 @@
+{
+  "info": {
+    "name": "Rental API",
+    "description": "Requests to the housing rental API. The base_url variable holds the server address with the /api/v1 prefix.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000/api/v1"
+    }
+  ],
+  "item": [
+    {
+      "name": "health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/health/",
+          "host": ["{{base_url}}"],
+          "path": ["health", ""]
+        },
+        "description": "Server and database status. 200 when both respond, 503 when the database is unavailable."
+      },
+      "response": []
+    }
+  ]
+}

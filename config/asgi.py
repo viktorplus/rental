@@ -1,3 +1,5 @@
+"""ASGI entry point: an asynchronous server looks up the application variable."""
+
 import os
 
 from django.core.asgi import get_asgi_application

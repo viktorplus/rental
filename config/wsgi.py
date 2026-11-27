@@ -1,3 +1,5 @@
+"""WSGI entry point: an application server looks up the application variable."""
+
 import os
 
 from django.core.wsgi import get_wsgi_application

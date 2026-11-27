@@ -1,3 +1,5 @@
+"""Project settings: secrets and environment flags are read from the .env file."""
+
 from pathlib import Path
 
 from environ import Env
@@ -5,6 +7,7 @@ from environ import Env
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+# The .env file sits next to manage.py and is not committed; the template is .env.example.
 env = Env()
 Env.read_env(BASE_DIR / '.env')
 SECRET_KEY = env.str('SECRET_KEY')
@@ -23,6 +26,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
 
     'rest_framework',
+    'drf_spectacular',
 
     'apps.common',
     'apps.users',
@@ -62,6 +66,25 @@ TEMPLATES = [
 WSGI_APPLICATION = 'config.wsgi.application'
 
 
+# Every API error goes through one handler and comes in one shape: detail, code, fields.
+REST_FRAMEWORK = {
+    "EXCEPTION_HANDLER": "apps.common.errors.handlers.api_exception_handler",
+    # drf-spectacular builds the API schema for Swagger and ReDoc.
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Rental API",
+    "DESCRIPTION": "Housing rental backend: listings, search, bookings and reviews.",
+    "VERSION": "1.0.0",
+    # The common start of all addresses: Swagger groups them by the next part (health, listings, ...).
+    "SCHEMA_PATH_PREFIX": "/api/v1",
+    # The schema/ address itself is not listed among the addresses.
+    "SERVE_INCLUDE_SCHEMA": False,
+}
+
+
+# Database by the MYSQL flag: False for SQLite (the db.sqlite3 file), True for MySQL with the settings from .env.
 if env.bool("MYSQL", default=False):
     DATABASES = {
         "default": {
@@ -123,5 +146,55 @@ STATIC_URL = 'static/'
 MAILERS = {
     'default': {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+    },
+}
+
+
+# Logs: the logs/ folder is created on start and is not committed.
+LOGS_DIR = BASE_DIR / "logs"
+LOGS_DIR.mkdir(exist_ok=True)
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "verbose": {
+            "format": "{asctime} {levelname} {name}: {message}",
+            "style": "{",
+        },
+    },
+    "filters": {
+        "require_debug_true": {
+            "()": "django.utils.log.RequireDebugTrue",
+        },
+    },
+    "handlers": {
+        # The console only with DEBUG=True.
+        "console": {
+            "class": "logging.StreamHandler",
+            "filters": ["require_debug_true"],
+            "formatter": "verbose",
+        },
+        # The logs/app.log file: at 5 MB it is renamed to app.log.1, five old files are kept.
+        "file": {
+            "class": "logging.handlers.RotatingFileHandler",
+            "filename": LOGS_DIR / "app.log",
+            "maxBytes": 5 * 1024 * 1024,
+            "backupCount": 5,
+            "encoding": "utf-8",
+            "formatter": "verbose",
+        },
+    },
+    "loggers": {
+        # "apps" is the parent of every logging.getLogger(__name__) logger in the apps/ folder.
+        "apps": {
+            "handlers": ["console", "file"],
+            "level": "INFO",
+        },
+        # Server errors outside the API (in the admin, for example) are written here by Django with the traceback.
+        "django.request": {
+            "handlers": ["file"],
+            "level": "ERROR",
+        },
     },
 }

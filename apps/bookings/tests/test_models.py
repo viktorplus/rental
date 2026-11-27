@@ -1,5 +1,12 @@
+"""Tests of the booking model: database constraints, night price and sum, clean() checks, roles, statuses."""
+
+from datetime import timedelta
+from decimal import Decimal
+from typing import Any
+
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
 from django.utils import timezone
@@ -8,115 +15,272 @@ from apps.bookings.choices import BookingStatus
 from apps.bookings.constants import MAX_DAYS_AHEAD, MAX_NIGHTS
 from apps.bookings.models import Booking
 from apps.common.tests.factories import booking_data, create_booking, create_listing, create_user
+from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
+
+# The status table from the specification: where each status may move to.
+EXPECTED_TRANSITIONS = {
+    "pending": {"confirmed", "rejected", "cancelled", "expired"},
+    "confirmed": {"cancelled", "completed"},
+    "rejected": set(),
+    "cancelled": set(),
+    "completed": set(),
+    "expired": set(),
+}
 
 
 class BookingTestCase(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        cls.listing = create_listing()
-        cls.tenant = create_user("tenant@example.com")
+    """Common base: one listing and one tenant for the whole class."""
 
-    def booking(self, **kwargs):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        """Create a listing and a tenant in the tenant group."""
+        cls.listing = create_listing()
+        cls.tenant = create_user("tenant@example.com", TENANT_GROUP)
+
+    def booking(self, **kwargs: Any) -> Booking:
+        """Build an unsaved booking of this listing; the parameters are those of booking_data."""
         return Booking(**booking_data(self.listing, self.tenant, **kwargs))
+
+    def assert_error_on(self, field: str, booking: Booking) -> None:
+        """Check that the full check of the booking fails with an error on this field only."""
+        with self.assertRaises(ValidationError) as ctx:
+            booking.full_clean()
+        self.assertEqual(set(ctx.exception.message_dict), {field})
 
 
 class BookingConstraintTests(BookingTestCase):
+    """Rules the database holds: dates, nights, night price, status, guests, cancellation time and reason."""
 
-    def assert_rejected_by_db(self, **kwargs):
+    def assert_rejected_by_db(self, **kwargs: Any) -> None:
+        """Check that the database refuses a booking with these parameters."""
         with self.assertRaises(IntegrityError), transaction.atomic():
             self.booking(**kwargs).save()
 
-    def test_end_date_must_be_after_start_date(self):
+    def assert_update_rejected_by_db(self, sql: str, params: list[Any]) -> None:
+        """Check that the database refuses this raw UPDATE of the bookings table."""
+        create_booking(self.listing, self.tenant)
+        with self.assertRaises(IntegrityError), transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute(sql, params)
+
+    def test_table_stores_night_price_and_reason_but_no_sum(self) -> None:
+        """The bookings table has price_per_night and cancellation_reason columns and no total_price column."""
+        with connection.cursor() as cursor:
+            columns = {column.name for column in connection.introspection.get_table_description(cursor, "bookings")}
+        self.assertTrue({"price_per_night", "cancellation_reason"} <= columns)
+        self.assertNotIn("total_price", columns)
+
+    def test_end_date_must_be_after_start_date(self) -> None:
+        """Check-out strictly after check-in: zero and negative nights are refused."""
         self.assert_rejected_by_db(nights=0)
         self.assert_rejected_by_db(nights=-2)
 
-    def test_at_most_max_nights(self):
+    def test_at_most_max_nights(self) -> None:
+        """The database refuses more than MAX_NIGHTS nights and accepts exactly MAX_NIGHTS."""
         self.assert_rejected_by_db(nights=MAX_NIGHTS + 1)
         self.booking(nights=MAX_NIGHTS).save()
 
-    def test_unknown_status_rejected(self):
+    def test_unknown_status_rejected(self) -> None:
+        """The database refuses a status outside the list."""
         self.assert_rejected_by_db(status="paid")
 
-    def test_expired_status_is_saved(self):
-        booking = self.booking(start_in=-2)
-        booking.status = BookingStatus.EXPIRED
+    def test_expired_status_is_saved(self) -> None:
+        """The expired status is allowed and saved."""
+        booking = self.booking(start_in=-2, status=BookingStatus.EXPIRED)
         booking.save()
         booking.refresh_from_db()
         self.assertEqual(booking.status, "expired")
 
-    def test_total_price_must_be_positive(self):
-        self.assert_rejected_by_db(total_price=0)
+    def test_price_per_night_must_be_positive(self) -> None:
+        """A zero night price is refused."""
+        self.assert_rejected_by_db(price_per_night=0)
 
-    def test_cancelled_at_matches_status(self):
-        # save() сам выравнивает cancelled_at, поэтому CHECK проверяем через bulk_create: он save() не вызывает
+    def test_cancelled_at_matches_status(self) -> None:
+        """The database refuses a cancelled booking without a cancellation time and a live one with it."""
+        # save() aligns cancelled_at itself, so the CHECK is tested through bulk_create: it does not call save().
         for status, cancelled_at in [(BookingStatus.CANCELLED, None), (BookingStatus.PENDING, timezone.now())]:
             with self.assertRaises(IntegrityError), transaction.atomic():
                 Booking.objects.bulk_create([self.booking(status=status, cancelled_at=cancelled_at)])
         self.booking(status=BookingStatus.CANCELLED, cancelled_at=timezone.now()).save()
 
-    def test_guests_between_1_and_20(self):
+    def test_reason_of_not_cancelled_booking_rejected_by_db(self) -> None:
+        """The database refuses a cancellation reason of a booking that is not cancelled, even from raw SQL."""
+        self.assert_update_rejected_by_db("UPDATE bookings SET cancellation_reason = %s", ["Owner request"])
+
+    def test_guests_between_1_and_20(self) -> None:
+        """From 1 to 20 guests: the bounds pass, values beyond them do not."""
         self.assert_rejected_by_db(guests=0)
         self.assert_rejected_by_db(guests=21)
         self.booking(guests=1).save()
         self.booking(guests=20).save()
 
-    def test_factory_sets_cancelled_at_for_cancelled_booking(self):
+    def test_factory_sets_cancelled_at_for_cancelled_booking(self) -> None:
+        """The factory creates a cancelled booking through save(), so the cancellation time is already set."""
         booking = create_booking(self.listing, self.tenant, status=BookingStatus.CANCELLED)
         self.assertIsNotNone(booking.cancelled_at)
 
-    def test_listing_with_bookings_cannot_be_hard_deleted(self):
+    def test_listing_with_bookings_cannot_be_hard_deleted(self) -> None:
+        """A listing that has bookings cannot be deleted for real."""
         create_booking(self.listing, self.tenant)
         with self.assertRaises(ProtectedError):
             self.listing.hard_delete()
 
 
+class BookingPriceTests(BookingTestCase):
+    """The night price is stored, the number of nights and the sum are counted."""
+
+    def test_total_price_is_night_price_times_nights(self) -> None:
+        """Three nights at 80.50 make 241.50."""
+        booking = self.booking(nights=3, price_per_night=Decimal("80.50"))
+        self.assertEqual((booking.nights, booking.total_price), (3, Decimal("241.50")))
+
+    def test_sum_is_none_while_data_is_missing(self) -> None:
+        """Without dates there are no nights and no sum; without a night price there is no sum."""
+        self.assertEqual((Booking().nights, Booking().total_price), (None, None))
+        self.assertIsNone(self.booking(price_per_night=None).total_price)
+
+    def test_sum_keeps_night_price_when_listing_price_changes(self) -> None:
+        """The owner raises the listing price later: the sum of a saved booking stays the same."""
+        booking = create_booking(self.listing, self.tenant, nights=3)
+        self.listing.price = 200
+        self.listing.save()
+        booking.refresh_from_db()
+        self.assertEqual(booking.total_price, Decimal("240.00"))
+
+    def test_booking_without_sum_passes_full_clean(self) -> None:
+        """A booking built from listing, tenant, dates and night price passes the full check: no sum is asked."""
+        self.booking().full_clean()
+
+
 class BookingCleanTests(BookingTestCase):
+    """clean(): dates of every booking, check-in, guests and status of a new one, cancellation fields aligned."""
 
-    def assert_start_date_error(self, **kwargs):
-        with self.assertRaises(ValidationError) as ctx:
-            self.booking(**kwargs).full_clean()
-        self.assertIn("start_date", ctx.exception.message_dict)
+    def test_new_booking_cannot_start_in_the_past(self) -> None:
+        """Check-in yesterday is refused with an error on start_date."""
+        self.assert_error_on("start_date", self.booking(start_in=-1))
 
-    def test_new_booking_cannot_start_in_the_past(self):
-        self.assert_start_date_error(start_in=-1)
-
-    def test_new_booking_can_start_today(self):
+    def test_new_booking_can_start_today(self) -> None:
+        """Check-in today is allowed."""
         self.booking(start_in=0).full_clean()
 
-    def test_new_booking_not_further_than_max_days_ahead(self):
+    def test_new_booking_not_further_than_max_days_ahead(self) -> None:
+        """Check-in in MAX_DAYS_AHEAD days is allowed, one day later is not."""
         self.booking(start_in=MAX_DAYS_AHEAD).full_clean()
-        self.assert_start_date_error(start_in=MAX_DAYS_AHEAD + 1)
+        self.assert_error_on("start_date", self.booking(start_in=MAX_DAYS_AHEAD + 1))
 
-    def test_max_nights_reported_by_full_clean(self):
-        with self.assertRaises(ValidationError):
-            self.booking(nights=MAX_NIGHTS + 1).full_clean()
+    def test_check_out_after_check_in_for_new_and_saved_booking(self) -> None:
+        """Check-out not after check-in is an error on end_date, both for a new and for a saved booking."""
+        self.assert_error_on("end_date", self.booking(nights=0))
+        booking = create_booking(self.listing, self.tenant)
+        booking.end_date = booking.start_date
+        self.assert_error_on("end_date", booking)
 
-    def test_existing_past_booking_passes_full_clean(self):
-        booking = create_booking(self.listing, self.tenant, start_in=-20, nights=5)
-        booking.status = "completed"
+    def test_max_nights_for_new_and_saved_booking(self) -> None:
+        """More than MAX_NIGHTS nights is an error on end_date, both for a new and for a saved booking."""
+        self.assert_error_on("end_date", self.booking(nights=MAX_NIGHTS + 1))
+        booking = create_booking(self.listing, self.tenant)
+        booking.end_date = booking.start_date + timedelta(days=MAX_NIGHTS + 1)
+        self.assert_error_on("end_date", booking)
+
+    def test_saved_past_booking_passes_full_clean(self) -> None:
+        """A saved booking with past dates passes the check: check-in is checked for new bookings only."""
+        booking = create_booking(self.listing, self.tenant, start_in=-20, nights=5, status=BookingStatus.CONFIRMED)
+        booking.status = BookingStatus.COMPLETED
         booking.full_clean()
 
-    def test_more_guests_than_listing_accepts_reported_on_guests(self):
+    def test_more_guests_than_listing_accepts_reported_on_guests(self) -> None:
+        """More guests than the listing accepts is an error on the guests field."""
         self.booking(guests=self.listing.max_guests).full_clean()
-        with self.assertRaises(ValidationError) as ctx:
-            self.booking(guests=self.listing.max_guests + 1).full_clean()
-        self.assertIn("guests", ctx.exception.message_dict)
+        self.assert_error_on("guests", self.booking(guests=self.listing.max_guests + 1))
+
+    def test_new_booking_must_be_pending(self) -> None:
+        """A new booking in any status but pending is an error on the status field."""
+        for status in set(BookingStatus.values) - {"pending"}:
+            with self.subTest(status=status):
+                self.assert_error_on("status", self.booking(status=status))
+
+    def test_full_clean_clears_cancellation_of_not_cancelled_booking(self) -> None:
+        """full_clean() of a booking that is not cancelled passes and clears its cancellation time and reason."""
+        booking = self.booking(cancellation_reason="Owner request", cancelled_at=timezone.now())
+        booking.full_clean()
+        self.assertEqual((booking.cancelled_at, booking.cancellation_reason), (None, ""))
+
+    def test_clean_without_tenant_and_listing_does_not_fail(self) -> None:
+        """A partial booking with dates only passes clean(): this is how a serializer checks it."""
+        start = timezone.localdate() + timedelta(days=5)
+        Booking(start_date=start, end_date=start + timedelta(days=2)).clean()
+
+
+class BookingTransitionTests(BookingTestCase):
+    """A saved booking changes its status only along the ALLOWED_TRANSITIONS table."""
+
+    def saved_booking(self, status: str) -> Booking:
+        """Create a booking in this status and read it back from the database."""
+        return Booking.objects.get(pk=create_booking(self.listing, self.tenant, status=status).pk)
+
+    def test_table_is_class_attribute_with_final_statuses(self) -> None:
+        """The table is a class attribute: pending and confirmed lead on, the other four statuses are final."""
+        self.assertEqual({old: set(new) for old, new in Booking.ALLOWED_TRANSITIONS.items()}, EXPECTED_TRANSITIONS)
+
+    def test_allowed_transitions_pass(self) -> None:
+        """Every change listed in the table passes full_clean(), the change to cancelled included."""
+        for old, allowed in EXPECTED_TRANSITIONS.items():
+            for new in allowed:
+                with self.subTest(old=old, new=new):
+                    booking = self.saved_booking(old)
+                    booking.status = new
+                    booking.full_clean()
+
+    def test_forbidden_transitions_fail_on_status(self) -> None:
+        """Every change missing from the table, including any change out of a final status, fails on status."""
+        for old, allowed in EXPECTED_TRANSITIONS.items():
+            for new in set(EXPECTED_TRANSITIONS) - allowed - {old}:
+                with self.subTest(old=old, new=new):
+                    booking = self.saved_booking(old)
+                    booking.status = new
+                    with self.assertRaises(ValidationError) as ctx:
+                        booking.full_clean()
+                    self.assertEqual(set(ctx.exception.message_dict), {"status"})
+
+    def test_cancelling_saved_booking_passes_full_clean(self) -> None:
+        """A saved booking switched to cancelled, with or without a reason, passes full_clean() and keeps the time."""
+        for status in (BookingStatus.PENDING, BookingStatus.CONFIRMED):
+            for reason in ("", "Owner request"):
+                with self.subTest(status=status, reason=reason):
+                    booking = self.saved_booking(status)
+                    booking.status = BookingStatus.CANCELLED
+                    booking.cancellation_reason = reason
+                    booking.full_clean()
+                    booking.save()
+                    booking.refresh_from_db()
+                    self.assertIsNotNone(booking.cancelled_at)
+                    self.assertEqual(booking.cancellation_reason, reason)
+
+    def test_unchanged_final_status_passes(self) -> None:
+        """A booking in a final status stays editable while its status does not change."""
+        booking = self.saved_booking(BookingStatus.REJECTED)
+        booking.guests = 2
+        booking.full_clean()
 
 
 class BookingCancelTests(BookingTestCase):
+    """save() keeps the cancellation time and reason in line with the status."""
 
-    def cancel(self, booking):
+    def cancel(self, booking: Booking, reason: str = "") -> None:
+        """Cancel the booking through save() with update_fields, as a service will do it."""
         booking.status = BookingStatus.CANCELLED
-        booking.save(update_fields=["status", "cancelled_at", "updated_at"])
+        booking.cancellation_reason = reason
+        booking.save(update_fields=["status", "cancelled_at", "cancellation_reason", "updated_at"])
 
-    def test_cancel_by_save_sets_cancelled_at_without_full_clean(self):
+    def test_cancel_by_save_sets_cancelled_at_and_keeps_reason(self) -> None:
+        """Cancelling through save() sets the cancellation time and stores the reason without a full check."""
         booking = create_booking(self.listing, self.tenant)
-        self.cancel(booking)
+        self.cancel(booking, reason="Owner request")
         booking.refresh_from_db()
-        self.assertEqual(booking.status, BookingStatus.CANCELLED)
+        self.assertEqual((booking.status, booking.cancellation_reason), (BookingStatus.CANCELLED, "Owner request"))
         self.assertIsNotNone(booking.cancelled_at)
 
-    def test_saving_again_keeps_cancelled_at(self):
+    def test_saving_again_keeps_cancelled_at(self) -> None:
+        """Saving a cancelled booking again does not move the cancellation time."""
         booking = create_booking(self.listing, self.tenant)
         self.cancel(booking)
         cancelled_at = booking.cancelled_at
@@ -124,10 +288,60 @@ class BookingCancelTests(BookingTestCase):
         booking.refresh_from_db()
         self.assertEqual(booking.cancelled_at, cancelled_at)
 
-    def test_leaving_cancelled_clears_cancelled_at(self):
+    def test_leaving_cancelled_clears_time_and_reason(self) -> None:
+        """When a booking stops being cancelled (save() past clean()), the time and the reason are cleared."""
         booking = create_booking(self.listing, self.tenant)
-        self.cancel(booking)
+        self.cancel(booking, reason="Owner request")
         booking.status = BookingStatus.PENDING
         booking.save()
         booking.refresh_from_db()
-        self.assertIsNone(booking.cancelled_at)
+        self.assertEqual((booking.cancelled_at, booking.cancellation_reason), (None, ""))
+
+
+class BookingStrTests(BookingTestCase):
+    """The booking text does not go to the database."""
+
+    def test_str_shows_dates_and_status_without_queries(self) -> None:
+        """str() of a loaded booking makes no queries and does not show the listing."""
+        booking = Booking.objects.get(pk=create_booking(self.listing, self.tenant).pk)
+        with self.assertNumQueries(0):
+            text = str(booking)
+        self.assertIn(f"{booking.start_date}", text)
+        self.assertIn("Pending", text)
+        self.assertNotIn(self.listing.title, text)
+
+
+class BookingRoleTests(BookingTestCase):
+    """Roles in clean(): nobody books their own housing, only a user with the tenant permission books."""
+
+    def test_tenant_can_book_foreign_listing(self) -> None:
+        """A tenant of someone else's listing passes the check."""
+        self.booking().full_clean()
+
+    def test_owner_cannot_book_own_listing(self) -> None:
+        """The listing owner, even with the tenant permission, does not book their own housing: error on listing."""
+        owner = self.listing.owner
+        owner.groups.add(*self.tenant.groups.all())
+        self.assert_error_on("listing", Booking(**booking_data(self.listing, owner)))
+
+    def test_user_without_tenant_permission_cannot_book(self) -> None:
+        """A user without the bookings.add_booking permission does not book: error on tenant."""
+        landlord = create_user("landlord@example.com", LANDLORD_GROUP)
+        self.assert_error_on("tenant", Booking(**booking_data(self.listing, landlord)))
+
+    def test_landlord_with_tenant_role_can_book_foreign_listing(self) -> None:
+        """A landlord who is also a tenant books someone else's housing."""
+        both = create_user("both@example.com", LANDLORD_GROUP, TENANT_GROUP)
+        Booking(**booking_data(self.listing, both)).full_clean()
+
+    def test_superuser_passes_role_checks(self) -> None:
+        """A superuser passes the role checks: they have every permission."""
+        admin = get_user_model().objects.create_superuser(email="admin@example.com", first_name="Admin",
+                                                          last_name="User")
+        Booking(**booking_data(self.listing, admin)).full_clean()
+
+    def test_roles_checked_only_for_new_booking(self) -> None:
+        """A saved booking stays valid even when its tenant has lost the role."""
+        booking = create_booking(self.listing, self.tenant)
+        self.tenant.groups.clear()
+        Booking.objects.get(pk=booking.pk).full_clean()

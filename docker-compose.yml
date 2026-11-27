@@ -11,14 +11,14 @@ services:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
     ports:
-      # слева порт на компьютере (DB_PORT),
-      # справа — порт MySQL внутри контейнера
+      # left: the port on your computer (DB_PORT),
+      # right: the MySQL port inside the container
       - "127.0.0.1:${DB_PORT}:3306"
     volumes:
-      # именованный том: данные переживают docker compose down (но не down -v);
-      # на диске он называется <папка>_mysql_data
+      # named volume: the data survives docker compose down (but not down -v);
+      # on disk it is called <folder>_mysql_data
       - mysql_data:/var/lib/mysql
-      # скрипты из /docker-entrypoint-initdb.d выполняются один раз — при создании базы в пустом томе
+      # scripts in /docker-entrypoint-initdb.d run once: when the database is created in an empty volume
       - ./docker/mysql/grant-test-db.sh:/docker-entrypoint-initdb.d/grant-test-db.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]

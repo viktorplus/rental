@@ -1,24 +1,37 @@
-from django.contrib.auth import get_user_model
+"""User serializers: registration, profile and profile edit."""
+
+from typing import Any
+
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
-User = get_user_model()
+from apps.users.models import User
 
 
 class RegisterSerializer(serializers.Serializer):
+    """Input of a registration: name, last name, email, the password twice and the wish to let housing."""
+
     first_name = serializers.CharField(max_length=150)
+    last_name = serializers.CharField(max_length=150)
     email = serializers.EmailField(max_length=254)
-    # пробелы в пароле значимы, поэтому trim_whitespace=False
+    # Spaces in a password matter, hence trim_whitespace=False.
     password = serializers.CharField(write_only=True, trim_whitespace=False, style={"input_type": "password"})
+    password2 = serializers.CharField(write_only=True, trim_whitespace=False, style={"input_type": "password"})
     is_landlord = serializers.BooleanField(default=False)
 
-    def validate_email(self, email):
+    def validate_email(self, email: str) -> str:
+        """Bring the email to the form it is stored in: lower case, no spaces at the edges."""
         return User.objects.normalize_email(email)
 
-    def validate(self, attrs):
-        # «похожесть на имя и email» проверяется по несохранённому пользователю
-        user = User(email=attrs["email"], first_name=attrs["first_name"])
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Check that both passwords match, then check the password with Django's validators."""
+        # password2 only confirms password: the service does not need it, so it leaves validated_data here.
+        if attrs.pop("password2") != attrs["password"]:
+            raise serializers.ValidationError({"password2": _("Passwords do not match")})
+        # "Too similar to the name or email" is checked against an unsaved user.
+        user = User(email=attrs["email"], first_name=attrs["first_name"], last_name=attrs["last_name"])
         try:
             validate_password(attrs["password"], user)
         except DjangoValidationError as exc:
@@ -27,9 +40,19 @@ class RegisterSerializer(serializers.Serializer):
 
 
 class UserSerializer(serializers.ModelSerializer):
+    """A profile in an API response, groups as names. A separate class edits the profile: ProfileUpdateSerializer."""
+
     groups = serializers.SlugRelatedField(slug_field="name", many=True, read_only=True)
 
     class Meta:
         model = User
         fields = ("id", "email", "first_name", "last_name", "groups")
-        read_only_fields = ("id", "email")
+        read_only_fields = fields
+
+
+class ProfileUpdateSerializer(serializers.ModelSerializer):
+    """Input of a profile edit: only the first and last name; the email, role and any other keys are not read."""
+
+    class Meta:
+        model = User
+        fields = ("first_name", "last_name")

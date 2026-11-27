@@ -1,14 +1,22 @@
+"""Tests of the reviews admin and shared helpers that count admin queries."""
+
 from django.contrib.auth import get_user_model
 from django.db import connection
+from django.http import HttpResponse
 from django.test import TestCase
+from django.test.client import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from apps.bookings.choices import BookingStatus
+from apps.bookings.models import Booking
 from apps.common.tests.factories import create_booking, create_listing, create_user
 from apps.reviews.models import Review
+from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 
 
-def autocomplete_query_count(client, app_label, model_name, field_name):
+def autocomplete_query_count(client: Client, app_label: str, model_name: str, field_name: str) -> int:
+    """Count the database queries the admin search hint makes for this field."""
     params = {"app_label": app_label, "model_name": model_name, "field_name": field_name}
     with CaptureQueriesContext(connection) as queries:
         response = client.get(reverse("admin:autocomplete"), params)
@@ -16,30 +24,44 @@ def autocomplete_query_count(client, app_label, model_name, field_name):
     return len(queries)
 
 
-class ReviewStrTests(TestCase):
-
-    def test_str_does_not_query_booking_and_listing(self):
-        booking = create_booking(create_listing(), create_user("tenant@example.com"))
-        Review.objects.create(booking=booking, rating=5)
-        review = Review.objects.get()
-        with self.assertNumQueries(0):
-            str(review)
+def changelist_query_count(client: Client, model_label: str) -> int:
+    """Count the database queries the admin list page makes; model_label looks like "reviews_review"."""
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(reverse(f"admin:{model_label}_changelist"))
+    assert response.status_code == 200, response.status_code
+    return len(queries)
 
 
-class BookingAutocompleteQueryTests(TestCase):
+class AdminTestCase(TestCase):
+    """Common base: a superuser logged in, a listing and a tenant."""
 
     @classmethod
-    def setUpTestData(cls):
-        cls.admin = get_user_model().objects.create_superuser(email="admin@example.com", first_name="Admin")
+    def setUpTestData(cls) -> None:
+        """Create a superuser, a listing and a tenant."""
+        cls.admin = get_user_model().objects.create_superuser(email="admin@example.com", first_name="Admin",
+                                                              last_name="User")
         cls.listing = create_listing()
-        cls.tenant = create_user("tenant@example.com")
+        cls.tenant = create_user("tenant@example.com", TENANT_GROUP)
 
-    def add_bookings(self, count, offset):
+    def setUp(self) -> None:
+        """Log in to the admin as the superuser."""
+        self.client.force_login(self.admin)
+
+    def completed_booking(self, start_in: int = -10) -> Booking:
+        """Create a completed three-night booking of the tenant with check-in start_in days from today."""
+        return create_booking(self.listing, self.tenant, start_in=start_in, nights=3, status=BookingStatus.COMPLETED)
+
+
+class BookingAutocompleteQueryTests(AdminTestCase):
+    """The booking search hint in the review form does not make a query for every row."""
+
+    def add_bookings(self, count: int, offset: int) -> None:
+        """Add a few bookings whose dates do not overlap."""
         for i in range(count):
             create_booking(self.listing, self.tenant, start_in=10 + (offset + i) * 5)
 
-    def test_query_count_does_not_grow_with_rows(self):
-        self.client.force_login(self.admin)
+    def test_query_count_does_not_grow_with_rows(self) -> None:
+        """The number of hint queries does not grow with the number of bookings."""
         self.add_bookings(2, offset=0)
         few = autocomplete_query_count(self.client, "reviews", "review", "booking")
         self.add_bookings(4, offset=2)
@@ -47,25 +69,90 @@ class BookingAutocompleteQueryTests(TestCase):
         self.assertEqual(few, many)
 
 
-class ReviewAddInAdminTests(TestCase):
+class ReviewChangelistQueryTests(AdminTestCase):
+    """The review list does not make a query for every row."""
 
-    def setUp(self):
-        admin = get_user_model().objects.create_superuser(email="admin@example.com", first_name="Admin")
-        self.client.force_login(admin)
-        self.listing = create_listing()
-        self.tenant = create_user("tenant@example.com")
+    def test_query_count_does_not_grow_with_rows(self) -> None:
+        """The number of list queries does not grow with the number of reviews (list_select_related)."""
+        owner = create_user("landlord@example.com", LANDLORD_GROUP)
 
-    def post_review(self, booking):
+        def add_reviews(count: int) -> None:
+            """Add reviews of new completed bookings."""
+            for _ in range(count):
+                booking = create_booking(create_listing(owner=owner), self.tenant, start_in=-10, nights=3,
+                                         status=BookingStatus.COMPLETED)
+                Review.objects.create(booking=booking, rating=5)
+
+        add_reviews(2)
+        few = changelist_query_count(self.client, "reviews_review")
+        add_reviews(4)
+        many = changelist_query_count(self.client, "reviews_review")
+        self.assertEqual(few, many)
+
+
+class ReviewAddInAdminTests(AdminTestCase):
+    """The admin form for a new review applies the model checks."""
+
+    def post_review(self, booking: Booking) -> HttpResponse:
+        """Send the new review form for this booking with rating 5."""
         return self.client.post(reverse("admin:reviews_review_add"), {"booking": booking.pk, "rating": 5})
 
-    def test_pending_booking_is_rejected(self):
+    def test_pending_booking_is_rejected(self) -> None:
+        """The form refuses a review of a pending booking and names the reason."""
         response = self.post_review(create_booking(self.listing, self.tenant, start_in=-5, nights=3))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Only a stay that is over can be reviewed")
         self.assertFalse(Review.objects.exists())
 
-    def test_completed_booking_is_accepted(self):
-        response = self.post_review(create_booking(self.listing, self.tenant, start_in=-5, nights=3,
-                                                   status="completed"))
+    def test_completed_booking_is_accepted(self) -> None:
+        """The form accepts a review of a completed booking."""
+        response = self.post_review(self.completed_booking(start_in=-5))
         self.assertEqual(response.status_code, 302)
         self.assertEqual(Review.objects.count(), 1)
+
+
+class ReviewSoftDeleteAdminTests(AdminTestCase):
+    """Deleted reviews stay visible in the admin and come back with the "restore" action."""
+
+    def setUp(self) -> None:
+        """Log in and create a deleted review of a completed booking."""
+        super().setUp()
+        self.booking = self.completed_booking()
+        self.review = Review.objects.create(booking=self.booking, rating=5)
+        self.review.delete()
+
+    def listed(self, query: str = "") -> list[Review]:
+        """Return the reviews the list page shows with these parameters."""
+        response = self.client.get(reverse("admin:reviews_review_changelist") + query)
+        self.assertEqual(response.status_code, 200)
+        return list(response.context["cl"].result_list)
+
+    def restore(self) -> HttpResponse:
+        """Run the "restore" action on the deleted review and follow the redirect."""
+        return self.client.post(reverse("admin:reviews_review_changelist"),
+                                {"action": "restore", "_selected_action": [self.review.pk]}, follow=True)
+
+    def test_deleted_review_is_listed_and_filtered(self) -> None:
+        """The list shows the deleted review; the "deleted" filter keeps deleted reviews and hides live ones."""
+        live = Review.objects.create(booking=self.completed_booking(start_in=-20), rating=4)
+        self.assertEqual(set(self.listed()), {self.review, live})
+        self.assertEqual(self.listed("?deleted_at__isempty=0"), [self.review])
+
+    def test_restore_brings_review_back(self) -> None:
+        """The "restore" action clears the deletion date."""
+        self.assertContains(self.restore(), "Restored: 1")
+        self.review.refresh_from_db()
+        self.assertFalse(self.review.is_deleted)
+
+    def test_restore_reports_live_review_of_same_booking(self) -> None:
+        """While the booking has a live review, restoring the deleted one fails with a clear message."""
+        Review.objects.create(booking=self.booking, rating=3)
+        self.assertContains(self.restore(), "Not restored: this booking already has a live review")
+        self.review.refresh_from_db()
+        self.assertTrue(self.review.is_deleted)
+
+    def test_edited_at_is_read_only(self) -> None:
+        """The change form shows edited_at but has no input for it."""
+        response = self.client.get(reverse("admin:reviews_review_change", args=[self.review.pk]))
+        self.assertContains(response, "field-edited_at")
+        self.assertNotContains(response, 'name="edited_at"')

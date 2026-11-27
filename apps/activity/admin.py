@@ -1,20 +1,29 @@
+"""Admin of the history: listing visits and search queries."""
+
 from django.contrib import admin
+from django.http import HttpRequest
 
 from apps.activity.models import ListingVisit, SearchRecord
 
 
 class HistoryAdmin(admin.ModelAdmin):
+    """Base for the history: records are only viewed and deleted, never added or changed."""
+
     list_filter = ("created_at",)
 
-    def has_add_permission(self, request):
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        """The application writes the history; records are not added by hand."""
         return False
 
-    def has_change_permission(self, request, obj=None):
+    def has_change_permission(self, request: HttpRequest, obj: ListingVisit | SearchRecord | None = None) -> bool:
+        """The history is not changed."""
         return False
 
 
 @admin.register(SearchRecord)
 class SearchRecordAdmin(HistoryAdmin):
+    """Search queries."""
+
     list_display = ("keyword", "user", "created_at")
     search_fields = ("keyword", "user__email")
     list_select_related = ("user",)
@@ -22,6 +31,8 @@ class SearchRecordAdmin(HistoryAdmin):
 
 @admin.register(ListingVisit)
 class ListingVisitAdmin(HistoryAdmin):
+    """Listing visits."""
+
     list_display = ("listing", "user", "created_at")
     search_fields = ("listing__title", "user__email")
     list_select_related = ("listing", "user")

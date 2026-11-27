@@ -1,16 +1,21 @@
+"""Federal land: the top level of the place dictionary."""
+
 from django.db import models
+from django.utils.translation import gettext_lazy as _
 
 from apps.common.models import BaseModel
 
 
 class Land(BaseModel):
-    name = models.CharField("название", max_length=100, unique=True)
+    """Federal land of Germany; the name is unique."""
+
+    name = models.CharField(_("name"), max_length=100, unique=True)
 
     class Meta:
         db_table = "lands"
-        verbose_name = "земля"
-        verbose_name_plural = "земли"
+        verbose_name = _("Land")
+        verbose_name_plural = _("Lands")
         ordering = ["name"]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name

@@ -1,35 +1,56 @@
+"""Housing listing."""
+
 from django.conf import settings
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxLengthValidator, MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Case, F, Q, Value, When
+from django.db.models.functions import Length
+from django.db.models.lookups import LessThanOrEqual
+from django.utils.translation import gettext_lazy as _
 
 from apps.common.models import BaseModel, OrderedModel, SoftDeleteModel
 from apps.listings.choices import HousingType
-from apps.listings.constants import DEFAULT_MAX_GUESTS, MAX_GUESTS, MAX_ROOMS, MIN_GUESTS, MIN_PRICE, MIN_ROOMS
+from apps.listings.constants import (
+    DEFAULT_MAX_GUESTS,
+    DESCRIPTION_MAX_LENGTH,
+    MAX_GUESTS,
+    MAX_ROOMS,
+    MIN_GUESTS,
+    MIN_PRICE,
+    MIN_ROOMS,
+)
 
 
 class Listing(BaseModel, SoftDeleteModel, OrderedModel):
+    """Listing: housing at an address that the owner rents out by the night; deleted softly."""
+
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="listings",
-                              verbose_name="владелец")
+                              verbose_name=_("owner"))
     address = models.ForeignKey("listings.Address", on_delete=models.PROTECT, related_name="listings",
-                                verbose_name="адрес")
-    title = models.CharField("заголовок", max_length=200)
-    description = models.TextField("описание")
-    price = models.DecimalField("цена за ночь, EUR", max_digits=8, decimal_places=2,
+                                verbose_name=_("address"))
+    title = models.CharField(_("title"), max_length=200)
+    # max_length of a TextField only reaches forms and serializers: the model checks the length with
+    # the validator, the database with the CHECK below.
+    description = models.TextField(_("description"), max_length=DESCRIPTION_MAX_LENGTH,
+                                   validators=[MaxLengthValidator(DESCRIPTION_MAX_LENGTH)])
+    price = models.DecimalField(_("price per night, EUR"), max_digits=8, decimal_places=2,
                                 validators=[MinValueValidator(MIN_PRICE)])
-    rooms = models.PositiveSmallIntegerField("комнат",
+    rooms = models.PositiveSmallIntegerField(_("rooms"),
                                              validators=[MinValueValidator(MIN_ROOMS), MaxValueValidator(MAX_ROOMS)])
-    max_guests = models.PositiveSmallIntegerField("макс. гостей", default=DEFAULT_MAX_GUESTS,
+    max_guests = models.PositiveSmallIntegerField(_("max guests"), default=DEFAULT_MAX_GUESTS,
                                                   validators=[MinValueValidator(MIN_GUESTS),
                                                               MaxValueValidator(MAX_GUESTS)])
-    housing_type = models.CharField("тип жилья", max_length=20, choices=HousingType)
-    is_active = models.BooleanField("активно", default=True)
+    housing_type = models.CharField(_("housing type"), max_length=20, choices=HousingType)
+    is_active = models.BooleanField(_("active"), default=True)
 
     class Meta:
         db_table = "listings"
-        verbose_name = "объявление"
-        verbose_name_plural = "объявления"
+        verbose_name = _("Listing")
+        verbose_name_plural = _("Listings")
         ordering = ["sort_order", "-created_at"]
+        # Every rule stands twice: the field validator gives a readable error text, the CHECK in the database
+        # lets no wrong row through even when the write goes past the model checks.
         constraints = [
             models.CheckConstraint(condition=Q(price__gt=0), name="listing_price_positive"),
             models.CheckConstraint(condition=Q(rooms__gte=MIN_ROOMS, rooms__lte=MAX_ROOMS),
@@ -38,15 +59,27 @@ class Listing(BaseModel, SoftDeleteModel, OrderedModel):
                                    name="listing_max_guests_range"),
             models.CheckConstraint(condition=Q(housing_type__in=HousingType.values),
                                    name="listing_housing_type_valid"),
+            models.CheckConstraint(condition=LessThanOrEqual(Length("description"), DESCRIPTION_MAX_LENGTH),
+                                   name="listing_description_max_length"),
+            # One live listing per address: for deleted ones the Case expression gives NULL,
+            # and NULLs are not compared in UNIQUE.
             models.UniqueConstraint(F("address"), Case(When(deleted_at__isnull=True, then=Value(1))),
                                     name="unique_live_listing_address",
-                                    violation_error_message="A live listing at this address already exists"),
+                                    violation_error_message=_("A live listing at this address already exists")),
         ]
+        # Search shows active listings only, so is_active comes first in every search index.
         indexes = [
-            models.Index(fields=["price", "rooms"], name="listing_price_rooms_idx"),
-            models.Index(fields=["housing_type", "price"], name="listing_type_price_idx"),
-            models.Index(fields=["-created_at"], name="listing_created_idx"),
+            models.Index(fields=["is_active", "price", "rooms"], name="listing_price_rooms_idx"),
+            models.Index(fields=["is_active", "housing_type", "price"], name="listing_type_price_idx"),
+            models.Index(fields=["is_active", "-created_at"], name="listing_created_idx"),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.title
+
+    def clean(self) -> None:
+        """Check a new listing: the owner must have the landlord permission."""
+        super().clean()
+        # The permission is checked, not the group name; a partial object (no owner yet) is not checked.
+        if self._state.adding and self.owner_id and not self.owner.has_perm("listings.add_listing"):
+            raise ValidationError({"owner": _("Only a landlord can own a listing")})

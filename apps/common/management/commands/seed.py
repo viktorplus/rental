@@ -1,13 +1,15 @@
+"""The seed command: fills the database with demo data (Faker, German addresses)."""
+
 import os
 import random
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
+from typing import Any
 
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import Group
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 from django.utils import timezone
 from faker import Faker
@@ -20,8 +22,8 @@ from apps.listings.constants import MAX_GUESTS
 from apps.listings.models import Address, City, District, Land, Listing
 from apps.reviews.models import Review
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
+from apps.users.models import User
 
-User = get_user_model()
 fake = Faker("de_DE")
 
 GERMANY = {
@@ -51,17 +53,20 @@ SEARCHES = 80
 
 
 class Command(BaseCommand):
+    """Create lands, cities, users, listings, bookings, reviews and history."""
+
     help = "Fill the database with demo data (Faker de_DE)"
 
-    def add_arguments(self, parser):
+    def add_arguments(self, parser: CommandParser) -> None:
+        """The only flag --clear: erase the data first."""
         parser.add_argument("--clear", action="store_true", help="Delete demo data before filling")
 
     @transaction.atomic
-    def handle(self, *args, **options):
+    def handle(self, *args: Any, **options: Any) -> None:
+        """Check the environment and create the data step by step; all in one transaction."""
         if options["clear"] and not settings.DEBUG:
-            raise CommandError(
-                "--clear удаляет данные и запрещён при DEBUG=False (сервер). "
-                "Запускайте его только на своём компьютере.")
+            raise CommandError("--clear deletes data and is not allowed when DEBUG=False (a server). "
+                               "Run it only on your own computer.")
         password = os.environ.get("SEED_USER_PASSWORD")
         if not password:
             raise CommandError("Set SEED_USER_PASSWORD in .env")
@@ -75,10 +80,12 @@ class Command(BaseCommand):
         self.create_reviews(bookings)
         self.create_history(listings, landlords + tenants)
 
-    def clear(self):
+    def clear(self) -> None:
+        """Erase all data but the superusers, in an order that breaks no relation."""
         ListingVisit.objects.all().delete()
         SearchRecord.objects.all().delete()
-        Review.objects.all().delete()
+        # Review.objects would only mark live reviews as deleted: the bookings below would stay protected.
+        Review.all_objects.all().hard_delete()
         Booking.objects.all().delete()
         Listing.all_objects.all().hard_delete()
         Address.objects.all().delete()
@@ -88,7 +95,8 @@ class Command(BaseCommand):
         User.objects.filter(is_superuser=False).delete()
         self.stdout.write(self.style.WARNING("Old data deleted"))
 
-    def create_places(self):
+    def create_places(self) -> list[City]:
+        """Create the lands, cities and districts of GERMANY; return the cities."""
         cities = []
         for land_name, land_cities in GERMANY.items():
             land, _ = Land.objects.get_or_create(name=land_name)
@@ -101,31 +109,34 @@ class Command(BaseCommand):
             f"Lands: {Land.objects.count()}, cities: {City.objects.count()}, districts: {District.objects.count()}"))
         return cities
 
-    def create_users(self, password):
+    def create_users(self, password: str) -> tuple[list[User], list[User]]:
+        """Create landlords (already verified) and tenants with one password; return both lists."""
         password_hash = make_password(password)
         tenant_group = Group.objects.get(name=TENANT_GROUP)
         landlord_group = Group.objects.get(name=LANDLORD_GROUP)
 
-        def user(email, verified=False):
+        def user(email: str, verified: bool = False) -> User:
+            """Find the user by email or create them with a first and last name; verified ones get the date."""
             obj, _ = User.objects.get_or_create(email=email.lower(), defaults={
                 "first_name": fake.first_name(), "last_name": fake.last_name(), "password": password_hash,
                 "landlord_verified_at": timezone.now() - timedelta(days=random.randint(1, 60)) if verified else None,
             })
             return obj
 
-        landlords = [user(f"landlord{i}@example.com", verified=i < LANDLORDS) for i in range(1, LANDLORDS + 1)]
+        landlords = [user(f"landlord{i}@example.com", verified=True) for i in range(1, LANDLORDS + 1)]
         tenants = [user(f"tenant{i}@example.com") for i in range(1, TENANTS + 1)]
         landlord_group.user_set.add(*landlords)
         tenant_group.user_set.add(*tenants, *landlords[:BOTH_ROLES])
         tenants += landlords[:BOTH_ROLES]
         self.stdout.write(self.style.SUCCESS(
-            f"Users: {LANDLORDS} landlords ({LANDLORDS - 1} verified), {TENANTS} tenants, {BOTH_ROLES} in both groups "
+            f"Users: {LANDLORDS} landlords (all verified), {TENANTS} tenants, {BOTH_ROLES} in both groups "
             f"(password from SEED_USER_PASSWORD)"))
         return landlords, tenants
 
-    def create_listings(self, cities, landlords):
+    def create_listings(self, cities: list[City], landlords: list[User]) -> list[Listing]:
+        """Create LISTINGS listings; at most one live listing per address."""
         listings = []
-        for n in range(LISTINGS):
+        for _index in range(LISTINGS):
             housing_type = random.choice(HousingType.values)
             while True:
                 city = random.choice(cities)
@@ -140,7 +151,7 @@ class Command(BaseCommand):
                     break
             rooms = random.randint(*ROOMS[housing_type])
             listings.append(Listing.objects.create(
-                owner=landlords[-1] if n == 0 else random.choice(landlords[:-1]),
+                owner=random.choice(landlords),
                 address=address,
                 title=f"{TYPE_TITLES[housing_type]} in {district or city}, {rooms} Zi.",
                 description=fake.paragraph(nb_sentences=4),
@@ -153,12 +164,11 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(f"Listings: {len(listings)} created"))
         return listings
 
-    def create_bookings(self, listings, tenants):
+    def create_bookings(self, listings: list[Listing], tenants: list[User]) -> list[Booking]:
+        """Create chains of bookings without overlaps: from 150-180 days ago up to 120 days ahead."""
         today = timezone.localdate()
         bookings = []
         for listing in listings:
-            if listing.owner.landlord_verified_at is None:
-                continue
             start = today - timedelta(days=random.randint(150, 180))
             while start < today + timedelta(days=120):
                 nights = random.randint(2, 10)
@@ -168,8 +178,8 @@ class Command(BaseCommand):
                 bookings.append(Booking(
                     listing=listing, tenant=tenant, start_date=start, end_date=end,
                     guests=random.randint(1, listing.max_guests),
-                    status=status, total_price=listing.price * nights,
-                    # bulk_create не вызывает save(), поэтому время отмены ставим сами
+                    status=status, price_per_night=listing.price,
+                    # bulk_create does not call save(), so the cancellation time is set here
                     cancelled_at=timezone.now() if status == BookingStatus.CANCELLED else None,
                 ))
                 start = end + timedelta(days=random.randint(3, 25))
@@ -180,7 +190,8 @@ class Command(BaseCommand):
         return bookings
 
     @staticmethod
-    def status_for(start, end, today):
+    def status_for(start: date, end: date, today: date) -> str:
+        """Pick a booking status by the dates: past, current and future bookings get different statuses."""
         if end <= today:
             return random.choices([BookingStatus.COMPLETED, BookingStatus.CANCELLED, BookingStatus.REJECTED],
                                   weights=[75, 15, 10])[0]
@@ -189,7 +200,8 @@ class Command(BaseCommand):
         return random.choices([BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.CANCELLED],
                               weights=[50, 35, 15])[0]
 
-    def create_reviews(self, bookings):
+    def create_reviews(self, bookings: list[Booking]) -> None:
+        """Leave a review on about 70% of the completed bookings."""
         reviews = [
             Review(booking=b, rating=random.choices([5, 4, 3, 2, 1], weights=[45, 30, 13, 7, 5])[0],
                    comment=random.choice([fake.sentence(), fake.paragraph(nb_sentences=2), ""]))
@@ -198,7 +210,8 @@ class Command(BaseCommand):
         Review.objects.bulk_create(reviews)
         self.stdout.write(self.style.SUCCESS(f"Reviews: {len(reviews)} created"))
 
-    def create_history(self, listings, users):
+    def create_history(self, listings: list[Listing], users: list[User]) -> None:
+        """Create listing visits and search queries; some of them without a user."""
         who = [*users, None, None, None]
         visits = [ListingVisit(listing=listing, user=random.choice(who))
                   for listing in listings for _ in range(random.randint(0, 30))]

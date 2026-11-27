@@ -1,8 +1,12 @@
+"""Admin of users."""
+
 from django.contrib import admin, messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, QuerySet
+from django.http import HttpRequest
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 
 from apps.listings.models import Listing
 from apps.users.constants import LANDLORD_GROUP
@@ -11,11 +15,17 @@ User = get_user_model()
 
 
 class AwaitingVerificationFilter(admin.SimpleListFilter):
-    title = "проверка владельца"
+    """The "awaiting verification" filter: landlords who have a listing but no verification mark yet."""
+
+    title = _("landlord verification")
     parameter_name = "verification"
-    def lookups(self, request, model_admin):
-        return [("pending", "ждут проверки")]
-    def queryset(self, request, queryset):
+
+    def lookups(self, request: HttpRequest, model_admin: admin.ModelAdmin) -> list[tuple[str, str]]:
+        """The only item of the filter."""
+        return [("pending", _("awaiting verification"))]
+
+    def queryset(self, request: HttpRequest, queryset: QuerySet) -> QuerySet:
+        """Keep landlords without the verification mark who already have a listing."""
         if self.value() != "pending":
             return queryset
         has_listing = Exists(Listing.objects.filter(owner=OuterRef("pk")))
@@ -24,6 +34,8 @@ class AwaitingVerificationFilter(admin.SimpleListFilter):
 
 @admin.register(User)
 class UserAdmin(DjangoUserAdmin):
+    """User in the admin: the password is hashed, lists and forms use email instead of username."""
+
     ordering = ("email",)
     list_display = ("email", "first_name", "last_name", "is_staff", "is_active")
     list_filter = (AwaitingVerificationFilter, "is_staff", "is_superuser", "is_active", "groups")
@@ -32,16 +44,18 @@ class UserAdmin(DjangoUserAdmin):
     actions = ("verify_landlords",)
     fieldsets = (
         (None, {"fields": ("email", "password")}),
-        ("Личные данные", {"fields": ("first_name", "last_name")}),
-        ("Права", {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")}),
-        ("Проверка владельца", {"fields": ("landlord_verified_at",)}),
-        ("Даты", {"fields": ("last_login", "created_at", "updated_at")}),
+        (_("Personal info"), {"fields": ("first_name", "last_name")}),
+        (_("Permissions"), {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")}),
+        (_("Landlord verification"), {"fields": ("landlord_verified_at",)}),
+        (_("Important dates"), {"fields": ("last_login", "created_at", "updated_at")}),
     )
+    # the "Add user" form
     add_fieldsets = (
-        (None, {"classes": ("wide",), "fields": ("email", "first_name", "password1", "password2")}),
+        (None, {"classes": ("wide",), "fields": ("email", "first_name", "last_name", "password1", "password2")}),
     )
 
-    @admin.action(description="Верифицировать владельца", permissions=["change"])
-    def verify_landlords(self, request, queryset):
+    @admin.action(description=_("Verify landlord"), permissions=["change"])
+    def verify_landlords(self, request: HttpRequest, queryset: QuerySet) -> None:
+        """Mark the selected landlords as verified; already verified ones are left alone."""
         count = queryset.filter(landlord_verified_at__isnull=True).update(landlord_verified_at=timezone.now())
-        self.message_user(request, f"Верифицировано владельцев: {count}", messages.SUCCESS)
+        self.message_user(request, _("Landlords verified: %(count)s") % {"count": count}, messages.SUCCESS)

@@ -1,3 +1,5 @@
+"""Tests of the seed command: repeated runs, --clear guard on a server, the password and the data rules."""
+
 import os
 import secrets
 from io import StringIO
@@ -8,22 +10,28 @@ from django.core.management import CommandError, call_command
 from django.db.models import Exists, F, OuterRef
 from django.test import TestCase, override_settings
 
+from apps.activity.models import ListingVisit, SearchRecord
 from apps.bookings.models import Booking
 from apps.listings.choices import HousingType
-from apps.listings.models import Land, Listing
+from apps.listings.constants import MAX_GUESTS
+from apps.listings.models import Address, City, District, Land, Listing
 from apps.reviews.models import Review
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 
 User = get_user_model()
 
 
-def seed(*args, debug=True):
+def seed(*args: str, debug: bool = True) -> None:
+    """Run seed with a random password in the environment; debug turns DEBUG on or off."""
     with override_settings(DEBUG=debug), mock.patch.dict(os.environ, {"SEED_USER_PASSWORD": secrets.token_urlsafe(16)}):
         call_command("seed", *args, stdout=StringIO())
 
 
 class SeedCommandTests(TestCase):
-    def test_seed_twice_then_clear(self):
+    """What the command creates and how it protects itself."""
+
+    def test_seed_twice_then_clear(self) -> None:
+        """A second seed adds listings, --clear starts from scratch; bookings do not overlap."""
         seed()
         seed()
         self.assertEqual(Land.objects.count(), 7)
@@ -39,31 +47,76 @@ class SeedCommandTests(TestCase):
         self.assertTrue(Review.objects.exists())
         self.assertFalse(Review.objects.exclude(booking__status="completed").exists())
 
-    def test_seed_makes_verified_landlords_and_one_waiting(self):
+    def test_seed_makes_every_landlord_verified(self) -> None:
+        """Every demo landlord is verified and in the landlord group; the others have no mark."""
         seed("--clear")
         landlords = User.objects.filter(groups__name=LANDLORD_GROUP)
-        waiting = landlords.filter(landlord_verified_at__isnull=True)
-        self.assertEqual((landlords.count(), waiting.count()), (6, 1))
-        self.assertEqual(Listing.objects.filter(owner__in=waiting).count(), 1)
+        self.assertEqual(landlords.count(), 6)
+        self.assertFalse(landlords.filter(landlord_verified_at__isnull=True).exists())
         others = User.objects.exclude(groups__name=LANDLORD_GROUP)
         self.assertEqual((others.count(), others.filter(landlord_verified_at__isnull=False).count()), (12, 0))
 
-    def test_seed_gives_one_live_listing_per_address(self):
+    def test_demo_users_have_first_and_last_name(self) -> None:
+        """Every demo user has a first and a last name."""
+        seed("--clear")
+        self.assertFalse(User.objects.filter(first_name="").exists())
+        self.assertFalse(User.objects.filter(last_name="").exists())
+
+    def test_seed_gives_one_live_listing_per_address(self) -> None:
+        """Every address has exactly one listing."""
         seed("--clear")
         self.assertEqual(Listing.objects.values("address").distinct().count(), Listing.objects.count())
 
-    def test_seed_fills_guests_and_flats(self):
+    def test_seed_fills_guests_and_flats(self) -> None:
+        """A booking has no more guests than the listing accepts; every listing but a house has an apartment."""
         seed("--clear")
         self.assertFalse(Booking.objects.filter(guests__gt=F("listing__max_guests")).exists())
         self.assertFalse(Listing.objects.filter(housing_type=HousingType.HOUSE).exclude(address__apartment="").exists())
         self.assertFalse(Listing.objects.exclude(housing_type=HousingType.HOUSE).filter(address__apartment="").exists())
 
-    def test_clear_refuses_to_run_without_debug(self):
+    def test_seed_sets_max_guests_from_rooms(self) -> None:
+        """A listing accepts two guests per room, but no more than the overall limit."""
+        seed("--clear")
+        for listing in Listing.objects.all():
+            with self.subTest(rooms=listing.rooms):
+                self.assertEqual(listing.max_guests, min(listing.rooms * 2, MAX_GUESTS))
+
+    def test_night_price_comes_from_listing(self) -> None:
+        """The night price of every booking is the price of its listing."""
+        seed("--clear")
+        self.assertTrue(Booking.objects.exists())
+        self.assertFalse(Booking.objects.exclude(price_per_night=F("listing__price")).exists())
+
+    def test_seed_data_follows_role_rules(self) -> None:
+        """Nobody books their own housing; listing owners are landlords, booking tenants are tenants."""
+        seed("--clear")
+        self.assertTrue(Booking.objects.exists())
+        self.assertFalse(Booking.objects.filter(tenant=F("listing__owner")).exists())
+        for listing in Listing.objects.select_related("owner"):
+            self.assertTrue(listing.owner.has_perm("listings.add_listing"), listing.owner.email)
+        for tenant in User.objects.filter(bookings__isnull=False).distinct():
+            self.assertTrue(tenant.has_perm("bookings.add_booking"), tenant.email)
+
+    def test_seed_data_passes_full_clean(self) -> None:
+        """Every object the command creates passes the full model check: fields, clean() and constraints."""
+        seed("--clear")
+        for model in (Land, City, District, Address, User, Listing, Booking, Review, ListingVisit, SearchRecord):
+            objects = list(model._default_manager.all())
+            self.assertTrue(objects, model.__name__)
+            for obj in objects:
+                with self.subTest(model=model.__name__, pk=obj.pk):
+                    obj.full_clean()
+
+    def test_clear_refuses_to_run_without_debug(self) -> None:
+        """--clear with DEBUG=False refuses to run and erases nothing."""
         seed()
         with self.assertRaises(CommandError):
             seed("--clear", debug=False)
         self.assertEqual(Listing.objects.count(), 40)
 
-    def test_seed_requires_password(self):
-        with mock.patch.dict(os.environ, {"SEED_USER_PASSWORD": ""}), self.assertRaises(CommandError):
+    def test_seed_requires_password(self) -> None:
+        """Without SEED_USER_PASSWORD the command refuses in words and creates nothing."""
+        with mock.patch.dict(os.environ, {"SEED_USER_PASSWORD": ""}), self.assertRaises(CommandError) as ctx:
             call_command("seed", stdout=StringIO())
+        self.assertIn("SEED_USER_PASSWORD", str(ctx.exception))
+        self.assertFalse(Land.objects.exists())
