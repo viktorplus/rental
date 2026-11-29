@@ -241,6 +241,18 @@ class BookingTransitionTests(BookingTestCase):
                         booking.full_clean()
                     self.assertEqual(set(ctx.exception.message_dict), {"status"})
 
+    def test_forbidden_change_keeps_cancellation_fields(self) -> None:
+        """A refused change out of cancelled leaves the cancellation time and reason of the object as they were."""
+        booking = self.saved_booking(BookingStatus.CANCELLED)
+        Booking.objects.filter(pk=booking.pk).update(cancellation_reason="Owner request")
+        booking.refresh_from_db()
+        cancelled_at = booking.cancelled_at
+        booking.status = BookingStatus.CONFIRMED
+        with self.assertRaises(ValidationError) as ctx:
+            booking.full_clean()
+        self.assertEqual(set(ctx.exception.message_dict), {"status"})
+        self.assertEqual((booking.cancelled_at, booking.cancellation_reason), (cancelled_at, "Owner request"))
+
     def test_cancelling_saved_booking_passes_full_clean(self) -> None:
         """A saved booking switched to cancelled, with or without a reason, passes full_clean() and keeps the time."""
         for status in (BookingStatus.PENDING, BookingStatus.CONFIRMED):
@@ -296,6 +308,18 @@ class BookingCancelTests(BookingTestCase):
         booking.save()
         booking.refresh_from_db()
         self.assertEqual((booking.cancelled_at, booking.cancellation_reason), (None, ""))
+
+    def test_reason_limit_counts_characters_not_bytes(self) -> None:
+        """500 Cyrillic letters fit the reason and come back unchanged; 501 fail the full check on the reason."""
+        booking = create_booking(self.listing, self.tenant)
+        self.cancel(booking, reason="ж" * 500)
+        booking.refresh_from_db()
+        booking.full_clean()
+        self.assertEqual(booking.cancellation_reason, "ж" * 500)
+        booking.cancellation_reason += "ж"
+        with self.assertRaises(ValidationError) as ctx:
+            booking.full_clean()
+        self.assertEqual(set(ctx.exception.message_dict), {"cancellation_reason"})
 
 
 class BookingStrTests(BookingTestCase):

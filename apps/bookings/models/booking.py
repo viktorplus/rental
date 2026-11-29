@@ -110,16 +110,17 @@ class Booking(BaseModel):
         super().save(*args, **kwargs)
 
     def clean(self) -> None:
-        """Align the cancellation fields, check the dates, then a new booking or the status change of a saved one."""
+        """Check the status change of a saved booking, align the cancellation fields, then the dates and a new one."""
         super().clean()
+        # The status change first: a refused change leaves the cancellation fields of the object as they were.
+        if not self._state.adding:
+            self._check_status_change()
         # Here, before full_clean() checks the database constraints: a booking just switched to cancelled already
         # has its cancellation time, so booking_cancelled_at_matches_status passes.
         self.align_cancellation()
         self._check_dates()
         if self._state.adding:
             self._check_new_booking()
-        else:
-            self._check_status_change()
 
     def _check_dates(self) -> None:
         """Check-out after check-in and at most MAX_NIGHTS nights; each check runs once both dates are set."""

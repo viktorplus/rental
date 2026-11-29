@@ -79,6 +79,46 @@ class PlaceTests(TestCase):
             address.full_clean()
         self.assertIn("postal_code", ctx.exception.message_dict)
 
+    def test_database_refuses_wrong_address_past_the_model(self) -> None:
+        """A postal code of another length, an empty street or house number fail in the database without the model."""
+        address = create_address()
+        for fields in ({"postal_code": "8080"}, {"street": ""}, {"house_number": ""}):
+            with self.subTest(**fields), self.assertRaises(IntegrityError), transaction.atomic():
+                Address.objects.filter(pk=address.pk).update(**fields)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Address.objects.bulk_create([Address(street="", house_number="1", postal_code="10119", city=address.city)])
+
+    def test_text_limits_count_characters_not_bytes(self) -> None:
+        """Cyrillic letters up to the limit fit and come back unchanged; one more fails the full check on the field."""
+        address = create_address()
+        for field, limit in (("street", 150), ("house_number", 10), ("apartment", 20)):
+            with self.subTest(field=field):
+                setattr(address, field, "ж" * limit)
+                address.full_clean()
+                address.save()
+                address.refresh_from_db()
+                self.assertEqual(getattr(address, field), "ж" * limit)
+                setattr(address, field, "ж" * (limit + 1))
+                with self.assertRaises(ValidationError) as ctx:
+                    address.full_clean()
+                self.assertEqual(set(ctx.exception.message_dict), {field})
+                address.refresh_from_db()
+
+    def test_place_names_count_characters_not_bytes(self) -> None:
+        """A land, city and district name of 100 Cyrillic letters fits and comes back unchanged; 101 fails on name."""
+        city = create_address().city
+        for place in (city.land, city, District.objects.create(city=city, name="Mitte")):
+            with self.subTest(model=type(place).__name__):
+                place.name = "ж" * 100
+                place.full_clean()
+                place.save()
+                place.refresh_from_db()
+                self.assertEqual(place.name, "ж" * 100)
+                place.name = "ж" * 101
+                with self.assertRaises(ValidationError) as ctx:
+                    place.full_clean()
+                self.assertEqual(set(ctx.exception.message_dict), {"name"})
+
     def test_land_with_cities_is_protected(self) -> None:
         """A land that has cities cannot be deleted."""
         land = Land.objects.create(name="Bayern")
@@ -139,6 +179,24 @@ class ListingConstraintTests(TestCase):
         create_listing(owner=self.owner)
         with self.assertRaises(IntegrityError), transaction.atomic(), connection.cursor() as cursor:
             cursor.execute("UPDATE listings SET description = %s", ["x" * 5001])
+
+    def test_text_limits_count_characters_not_bytes(self) -> None:
+        """Cyrillic letters up to the limit pass the model and the CHECK; one more is refused by both."""
+        listing = create_listing(owner=self.owner)
+        for field, limit in (("title", 200), ("description", 5000)):
+            with self.subTest(field=field):
+                setattr(listing, field, "ж" * limit)
+                listing.full_clean()
+                listing.save()
+                listing.refresh_from_db()
+                self.assertEqual(getattr(listing, field), "ж" * limit)
+                setattr(listing, field, "ж" * (limit + 1))
+                with self.assertRaises(ValidationError) as ctx:
+                    listing.full_clean()
+                self.assertEqual(set(ctx.exception.message_dict), {field})
+                listing.refresh_from_db()
+        with self.assertRaises(IntegrityError), transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute("UPDATE listings SET description = %s", ["ж" * 5001])
 
     def test_second_live_listing_at_same_address_rejected(self) -> None:
         """One address can have only one live listing, even from another owner."""

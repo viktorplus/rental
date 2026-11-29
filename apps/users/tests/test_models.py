@@ -79,6 +79,21 @@ class UserTests(TestCase):
             user.full_clean()
         self.assertEqual(set(ctx.exception.message_dict), {"last_name"})
 
+    def test_name_limit_counts_characters_not_bytes(self) -> None:
+        """150 Cyrillic letters fit a name and come back unchanged; 151 fail the full check on that field."""
+        for field in ("first_name", "last_name"):
+            with self.subTest(field=field):
+                user = create_user(f"{field}@example.com")
+                setattr(user, field, "ж" * 150)
+                user.full_clean()
+                user.save()
+                user.refresh_from_db()
+                self.assertEqual(getattr(user, field), "ж" * 150)
+                setattr(user, field, "ж" * 151)
+                with self.assertRaises(ValidationError) as ctx:
+                    user.full_clean()
+                self.assertEqual(set(ctx.exception.message_dict), {field})
+
     def test_createsuperuser_asks_first_and_last_name(self) -> None:
         """Without prompts createsuperuser creates a superuser with a last name and refuses to run without one."""
         env = {"DJANGO_SUPERUSER_EMAIL": "admin@example.com", "DJANGO_SUPERUSER_FIRST_NAME": "Admin",

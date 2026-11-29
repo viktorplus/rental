@@ -1,5 +1,6 @@
 """Project settings: secrets and environment flags are read from the .env file."""
 
+import sys
 from pathlib import Path
 
 from environ import Env
@@ -153,6 +154,8 @@ MAILERS = {
 # Logs: the logs/ folder is created on start and is not committed.
 LOGS_DIR = BASE_DIR / "logs"
 LOGS_DIR.mkdir(exist_ok=True)
+# manage.py test writes to its own file: records of the tests do not mix with the records of the running server.
+LOG_FILE = LOGS_DIR / ("tests.log" if sys.argv[1:2] == ["test"] else "app.log")
 
 LOGGING = {
     "version": 1,
@@ -175,10 +178,10 @@ LOGGING = {
             "filters": ["require_debug_true"],
             "formatter": "verbose",
         },
-        # The logs/app.log file: at 5 MB it is renamed to app.log.1, five old files are kept.
+        # The LOG_FILE file: at 5 MB it is renamed with the ending .1, five old files are kept.
         "file": {
             "class": "logging.handlers.RotatingFileHandler",
-            "filename": LOGS_DIR / "app.log",
+            "filename": LOG_FILE,
             "maxBytes": 5 * 1024 * 1024,
             "backupCount": 5,
             "encoding": "utf-8",

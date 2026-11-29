@@ -3,7 +3,9 @@
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
-from django.db.models.functions import Lower
+from django.db.models import Q
+from django.db.models.functions import Length, Lower
+from django.db.models.lookups import Exact
 from django.utils.translation import gettext_lazy as _
 
 from apps.common.models import BaseModel
@@ -31,7 +33,13 @@ class Address(BaseModel):
         verbose_name = _("Address")
         verbose_name_plural = _("Addresses")
         ordering = ["street", "house_number"]
+        # The validators give a readable error text; the CHECKs keep a wrong row out of the database even when
+        # the write goes past the model checks. The digits-only rule stays a validator: SQLite has no REGEXP.
         constraints = [
+            models.CheckConstraint(condition=Exact(Length("postal_code"), POSTAL_CODE_LENGTH),
+                                   name="address_postal_code_length"),
+            models.CheckConstraint(condition=~Q(street=""), name="address_street_not_empty"),
+            models.CheckConstraint(condition=~Q(house_number=""), name="address_house_number_not_empty"),
             models.UniqueConstraint("city", "postal_code", Lower("street"), Lower("house_number"), Lower("apartment"),
                                     name="unique_address", violation_error_message=_("Address already exists")),
         ]

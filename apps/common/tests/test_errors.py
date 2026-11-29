@@ -196,17 +196,18 @@ class ErrorFormTests(SimpleTestCase):
                 self.assertIn("GET /fail/bug/ -> 500 server_error", logs.output[0])
 
     def test_unexpected_error_leaves_traceback_in_log_file(self) -> None:
-        """After a failed view the logs/app.log file has a record with the traceback and the exception text."""
+        """After a failed view the log file has a record with the traceback and the exception text."""
         marker = f"boom-{uuid.uuid4()}"
-        with mock.patch.dict(ERRORS, {"bug": lambda: RuntimeError(marker)}):
+        with mock.patch.dict(ERRORS, {"bug": lambda: RuntimeError(marker)}), self.assertLogs("django.request", "ERROR"):
             self.client.get("/fail/bug/")
-        record = (settings.LOGS_DIR / "app.log").read_text(encoding="utf-8").rpartition("-> 500 server_error")[2]
+        # manage.py test writes to logs/tests.log (settings.LOG_FILE), so logs/app.log of the server stays as it was.
+        record = settings.LOG_FILE.read_text(encoding="utf-8").rpartition("-> 500 server_error")[2]
         self.assertIn("Traceback (most recent call last)", record)
         self.assertIn(f"RuntimeError: {marker}", record)
 
     def test_database_error_gets_503(self) -> None:
         """A database connection error: 503 with the code database_unavailable, and an ERROR log record."""
-        with self.assertLogs("apps.common.errors", "ERROR") as logs:
+        with self.assertLogs("apps.common.errors", "ERROR") as logs, self.assertLogs("django.request", "ERROR"):
             response = self.client.get("/fail/database/")
         self.assert_error(response, 503, {"detail": "Database is unavailable.", "code": "database_unavailable"})
         self.assertIn("GET /fail/database/ -> 503 database_unavailable", logs.output[0])
@@ -215,7 +216,7 @@ class ErrorFormTests(SimpleTestCase):
         """Every error response has detail and code, and besides them only fields may appear."""
         responses = [self.client.post("/price/", {"price": 0}, format="json"), self.client.get("/price/"),
                      self.client.get("/staff/")]
-        with self.assertLogs("apps.common.errors", "WARNING"):
+        with self.assertLogs("apps.common.errors", "WARNING"), self.assertLogs("django.request", "WARNING"):
             responses += [self.client.get(f"/fail/{name}/") for name in ERRORS]
         for response in responses:
             with self.subTest(path=response.request["PATH_INFO"], status=response.status_code):
@@ -237,7 +238,8 @@ class ErrorRollbackTests(TestCase):
     def test_logged_error_rolls_back_request_transaction(self) -> None:
         """A record written before a domain, database or code error does not stay in the database."""
         for name, status in (("dates", 409), ("database", 503), ("bug", 500)):
-            with self.subTest(name=name), self.assertLogs("apps.common.errors", "WARNING"):
+            with (self.subTest(name=name), self.assertLogs("apps.common.errors", "WARNING"),
+                  self.assertLogs("django.request", "WARNING")):
                 response = self.client.post(f"/write/{name}/")
                 self.assertEqual(response.status_code, status)
                 self.assertFalse(Land.objects.exists())

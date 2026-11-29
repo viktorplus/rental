@@ -1,4 +1,4 @@
-"""Tests of the users admin: the "awaiting verification" filter and the "verify landlord" action."""
+"""Tests of the users admin: the "Add user" form, the "awaiting verification" filter, the "verify landlord" action."""
 
 from django.contrib.auth import get_user_model
 from django.http import HttpResponse
@@ -10,6 +10,7 @@ from apps.common.tests.factories import create_listing, create_staff, create_use
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 
 User = get_user_model()
+PASSWORD = "Kx9!veryStrong-pass"
 
 
 class VerificationAdminTests(TestCase):
@@ -87,3 +88,32 @@ class VerifyActionPermissionTests(TestCase):
                                                           "users.change_user"))
         self.assertContains(page, 'value="verify_landlords"')
         self.assertIsNotNone(self.waiting.landlord_verified_at)
+
+
+class AddUserFormTests(TestCase):
+    """The "Add user" form asks for the first and last name and saves them."""
+
+    def setUp(self) -> None:
+        """Log in to the admin as a superuser."""
+        self.client.force_login(User.objects.create_superuser(email="admin@example.com", first_name="Admin",
+                                                              last_name="User"))
+
+    def post_user(self, **fields: str) -> HttpResponse:
+        """Send the "Add user" form for anna@example.com with these changes."""
+        data = {"email": "anna@example.com", "first_name": "Anna", "last_name": "Berg", "password1": PASSWORD,
+                "password2": PASSWORD, **fields}
+        return self.client.post(reverse("admin:users_user_add"), data)
+
+    def test_form_saves_first_and_last_name(self) -> None:
+        """A filled form creates the user with the first and last name and a hashed password."""
+        self.assertEqual(self.post_user().status_code, 302)
+        user = User.objects.get(email="anna@example.com")
+        self.assertEqual((user.first_name, user.last_name), ("Anna", "Berg"))
+        self.assertTrue(user.check_password(PASSWORD))
+
+    def test_form_without_last_name_is_refused(self) -> None:
+        """Without a last name the form shows an error on last_name and creates nobody."""
+        response = self.post_user(last_name="")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list(response.context["adminform"].form.errors), ["last_name"])
+        self.assertFalse(User.objects.filter(email="anna@example.com").exists())

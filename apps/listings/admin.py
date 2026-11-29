@@ -61,7 +61,8 @@ class AddressAdmin(admin.ModelAdmin):
 class ListingAdmin(SoftDeleteAdmin):
     """Listings: deleted ones are visible too and come back with the "restore" action (the admin only)."""
 
-    list_display = ("title", "owner", "address", "price", "rooms", "housing_type", "is_active", "is_deleted")
+    list_display = ("title", "owner", "address", "price", "rooms", "max_guests", "housing_type", "is_active",
+                    "is_deleted")
     list_filter = ("is_active", "housing_type", ("deleted_at", admin.EmptyFieldListFilter), "address__city__land")
     search_fields = ("title", "owner__email", "address__street", "address__house_number", "address__apartment",
                      "address__city__name")

@@ -5,9 +5,9 @@ from django.http import HttpResponse
 from django.test import TestCase
 from django.urls import reverse
 
+from apps.common.tests.admin_helpers import autocomplete_query_count, changelist_query_count
 from apps.common.tests.factories import create_address, create_listing, create_staff, create_user
 from apps.listings.models import Address, District, Listing
-from apps.reviews.tests.test_admin import autocomplete_query_count, changelist_query_count
 from apps.users.constants import LANDLORD_GROUP
 from apps.users.models import User
 
@@ -130,6 +130,12 @@ class ListingChangelistTests(TestCase):
         response = self.client.get(reverse("admin:listings_address_changelist"))
         self.assertContains(response, "column-apartment")
         self.assertContains(response, "<td class=\"field-apartment\">3A</td>", html=False)
+
+    def test_listing_list_shows_max_guests(self) -> None:
+        """The listing list has a column with the guest limit next to the rooms."""
+        response = self.client.get(reverse("admin:listings_listing_changelist"))
+        self.assertContains(response, "column-max_guests")
+        self.assertContains(response, f'<td class="field-max_guests">{self.listing_a.max_guests}</td>', html=False)
 
     def test_address_search_by_apartment(self) -> None:
         """Searching addresses by apartment number finds only this apartment."""

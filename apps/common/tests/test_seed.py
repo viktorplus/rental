@@ -2,6 +2,7 @@
 
 import os
 import secrets
+from datetime import timedelta
 from io import StringIO
 from unittest import mock
 
@@ -9,12 +10,15 @@ from django.contrib.auth import get_user_model
 from django.core.management import CommandError, call_command
 from django.db.models import Exists, F, OuterRef
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from apps.activity.models import ListingVisit, SearchRecord
+from apps.bookings.choices import BookingStatus
 from apps.bookings.models import Booking
 from apps.listings.choices import HousingType
 from apps.listings.constants import MAX_GUESTS
 from apps.listings.models import Address, City, District, Land, Listing
+from apps.reviews.constants import REVIEW_WINDOW_DAYS
 from apps.reviews.models import Review
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 
@@ -80,6 +84,31 @@ class SeedCommandTests(TestCase):
         for listing in Listing.objects.all():
             with self.subTest(rooms=listing.rooms):
                 self.assertEqual(listing.max_guests, min(listing.rooms * 2, MAX_GUESTS))
+
+    def test_seed_reviews_lie_inside_review_window(self) -> None:
+        """Every review is of a stay that is over and ended no more than REVIEW_WINDOW_DAYS days ago."""
+        seed("--clear")
+        today = timezone.localdate()
+        self.assertTrue(Review.objects.exists())
+        self.assertFalse(Review.objects.filter(booking__end_date__lt=today - timedelta(days=REVIEW_WINDOW_DAYS))
+                         .exists())
+        self.assertFalse(Review.objects.filter(booking__end_date__gt=today).exists())
+
+    def test_tenant1_can_write_edit_and_delete_a_review(self) -> None:
+        """tenant1 has an own review open to edit and delete and a completed stay without a review.
+
+        The stay without a review ended in the first half of the window: it stays open for a review for weeks after
+        seed, not only on the day of the run.
+        """
+        seed("--clear")
+        today = timezone.localdate()
+        stays = Booking.objects.filter(tenant__email="tenant1@example.com", status=BookingStatus.COMPLETED,
+                                       end_date__range=(today - timedelta(days=REVIEW_WINDOW_DAYS), today))
+        fresh_start = today - timedelta(days=REVIEW_WINDOW_DAYS // 2)
+        self.assertTrue(stays.filter(reviews__isnull=True, end_date__gte=fresh_start).exists())
+        review = Review.objects.filter(booking__in=stays).first()
+        self.assertIsNotNone(review)
+        self.assertEqual((review.can_edit(), review.can_delete()), (True, True))
 
     def test_night_price_comes_from_listing(self) -> None:
         """The night price of every booking is the price of its listing."""

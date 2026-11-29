@@ -1,5 +1,6 @@
 """Tests of the history: what happens to visits and searches on deletion, table names, the visit text."""
 
+from django.core.exceptions import ValidationError
 from django.db import connection
 from django.test import TestCase
 
@@ -54,3 +55,15 @@ class HistoryNamesTests(TestCase):
         visit = ListingVisit.objects.get()
         with self.assertNumQueries(0):
             str(visit)
+
+    def test_keyword_limit_counts_characters_not_bytes(self) -> None:
+        """255 Cyrillic letters fit the keyword and come back unchanged; 256 fail the full check on keyword."""
+        record = SearchRecord(keyword="ж" * 255)
+        record.full_clean()
+        record.save()
+        record.refresh_from_db()
+        self.assertEqual(record.keyword, "ж" * 255)
+        record.keyword += "ж"
+        with self.assertRaises(ValidationError) as ctx:
+            record.full_clean()
+        self.assertEqual(set(ctx.exception.message_dict), {"keyword"})

@@ -23,7 +23,8 @@ class HealthTests(TestCase):
     def test_health_answers_503_when_database_is_down(self) -> None:
         """If the database does not respond, the answer is 503 in the common error shape and an ERROR log record."""
         database_down = mock.patch.object(connections["default"], "cursor", side_effect=OperationalError("gone away"))
-        with database_down, self.assertLogs("apps.common.errors", "ERROR") as logs:
+        with (database_down, self.assertLogs("apps.common.errors", "ERROR") as logs,
+              self.assertLogs("django.request", "ERROR")):
             response = self.client.get("/api/v1/health/")
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json(), {"detail": "Database is unavailable.", "code": "database_unavailable"})

@@ -5,8 +5,8 @@ from django.test import TestCase
 from django.urls import reverse
 
 from apps.activity.models import ListingVisit, SearchRecord
+from apps.common.tests.admin_helpers import changelist_query_count
 from apps.common.tests.factories import create_listing, create_user
-from apps.reviews.tests.test_admin import changelist_query_count
 from apps.users.constants import LANDLORD_GROUP
 
 

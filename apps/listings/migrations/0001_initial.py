@@ -3,6 +3,7 @@
 import django.core.validators
 import django.db.models.deletion
 import django.db.models.functions.text
+import django.db.models.lookups
 import uuid
 from django.db import migrations, models
 
@@ -89,6 +90,18 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name='district',
             constraint=models.UniqueConstraint(fields=('city', 'name'), name='unique_district_name_per_city'),
+        ),
+        migrations.AddConstraint(
+            model_name='address',
+            constraint=models.CheckConstraint(condition=django.db.models.lookups.Exact(django.db.models.functions.text.Length('postal_code'), 5), name='address_postal_code_length'),
+        ),
+        migrations.AddConstraint(
+            model_name='address',
+            constraint=models.CheckConstraint(condition=models.Q(('street', ''), _negated=True), name='address_street_not_empty'),
+        ),
+        migrations.AddConstraint(
+            model_name='address',
+            constraint=models.CheckConstraint(condition=models.Q(('house_number', ''), _negated=True), name='address_house_number_not_empty'),
         ),
         migrations.AddConstraint(
             model_name='address',

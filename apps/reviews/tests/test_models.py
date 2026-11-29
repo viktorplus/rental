@@ -76,6 +76,19 @@ class ReviewConstraintTests(ReviewTestCase):
         Review.objects.create(booking=self.booking, rating=5)
         self.raw_update_rejected("UPDATE reviews SET comment = %s", ["x" * (COMMENT_MAX_LENGTH + 1)])
 
+    def test_comment_limit_counts_characters_not_bytes(self) -> None:
+        """Cyrillic letters up to the limit pass the model and the CHECK; one more is refused by both."""
+        review = Review(booking=self.booking, rating=5, comment="ж" * COMMENT_MAX_LENGTH)
+        review.full_clean()
+        review.save()
+        review.refresh_from_db()
+        self.assertEqual(review.comment, "ж" * COMMENT_MAX_LENGTH)
+        review.comment += "ж"
+        with self.assertRaises(ValidationError) as ctx:
+            review.full_clean()
+        self.assertEqual(set(ctx.exception.message_dict), {"comment"})
+        self.raw_update_rejected("UPDATE reviews SET comment = %s", ["ж" * (COMMENT_MAX_LENGTH + 1)])
+
     def test_author_and_listing_come_from_booking(self) -> None:
         """The author and the listing of a review come from the booking: the review has no fields of its own."""
         review = Review.objects.create(booking=self.booking, rating=5)

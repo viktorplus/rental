@@ -1,35 +1,16 @@
-"""Tests of the reviews admin and shared helpers that count admin queries."""
+"""Tests of the reviews admin: the booking hint and the list make no extra queries, checks, soft delete."""
 
 from django.contrib.auth import get_user_model
-from django.db import connection
 from django.http import HttpResponse
 from django.test import TestCase
-from django.test.client import Client
-from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.bookings.choices import BookingStatus
 from apps.bookings.models import Booking
+from apps.common.tests.admin_helpers import autocomplete_query_count, changelist_query_count
 from apps.common.tests.factories import create_booking, create_listing, create_user
 from apps.reviews.models import Review
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
-
-
-def autocomplete_query_count(client: Client, app_label: str, model_name: str, field_name: str) -> int:
-    """Count the database queries the admin search hint makes for this field."""
-    params = {"app_label": app_label, "model_name": model_name, "field_name": field_name}
-    with CaptureQueriesContext(connection) as queries:
-        response = client.get(reverse("admin:autocomplete"), params)
-    assert response.status_code == 200, response.status_code
-    return len(queries)
-
-
-def changelist_query_count(client: Client, model_label: str) -> int:
-    """Count the database queries the admin list page makes; model_label looks like "reviews_review"."""
-    with CaptureQueriesContext(connection) as queries:
-        response = client.get(reverse(f"admin:{model_label}_changelist"))
-    assert response.status_code == 200, response.status_code
-    return len(queries)
 
 
 class AdminTestCase(TestCase):

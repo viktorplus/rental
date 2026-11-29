@@ -20,6 +20,7 @@ from apps.bookings.models import Booking
 from apps.listings.choices import HousingType
 from apps.listings.constants import MAX_GUESTS
 from apps.listings.models import Address, City, District, Land, Listing
+from apps.reviews.constants import REVIEW_WINDOW_DAYS
 from apps.reviews.models import Review
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 from apps.users.models import User
@@ -77,7 +78,7 @@ class Command(BaseCommand):
         landlords, tenants = self.create_users(password)
         listings = self.create_listings(cities, landlords)
         bookings = self.create_bookings(listings, tenants)
-        self.create_reviews(bookings)
+        self.create_reviews(bookings, tenants[0])
         self.create_history(listings, landlords + tenants)
 
     def clear(self) -> None:
@@ -183,6 +184,14 @@ class Command(BaseCommand):
                     cancelled_at=timezone.now() if status == BookingStatus.CANCELLED else None,
                 ))
                 start = end + timedelta(days=random.randint(3, 25))
+        # tenant1, the tenant of the demo scenarios, gets two completed stays inside the review window, one of them
+        # ended in its first half: create_reviews() leaves the latest one for a review written by hand, and the window
+        # of that stay stays open for weeks after seed.
+        window_start = today - timedelta(days=REVIEW_WINDOW_DAYS)
+        recent = [b for b in bookings if window_start <= b.end_date <= today]
+        fresh = random.choice([b for b in recent if b.end_date >= today - timedelta(days=REVIEW_WINDOW_DAYS // 2)])
+        for booking in (fresh, random.choice([b for b in recent if b is not fresh])):
+            booking.tenant, booking.status, booking.cancelled_at = tenants[0], BookingStatus.COMPLETED, None
         Booking.objects.bulk_create(bookings)
         past = sum(b.end_date <= today for b in bookings)
         self.stdout.write(self.style.SUCCESS(
@@ -200,12 +209,16 @@ class Command(BaseCommand):
         return random.choices([BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.CANCELLED],
                               weights=[50, 35, 15])[0]
 
-    def create_reviews(self, bookings: list[Booking]) -> None:
-        """Leave a review on about 70% of the completed bookings."""
+    def create_reviews(self, bookings: list[Booking], tenant: User) -> None:
+        """Review about 70% of the completed stays inside the review window; the latest stay of tenant stays without."""
+        # A stay that ended earlier is past the window: such a review could not have been written.
+        window_start = timezone.localdate() - timedelta(days=REVIEW_WINDOW_DAYS)
+        stays = [b for b in bookings if b.status == BookingStatus.COMPLETED and b.end_date >= window_start]
+        left, reviewed = sorted((b for b in stays if b.tenant == tenant), key=lambda b: b.end_date, reverse=True)[:2]
         reviews = [
             Review(booking=b, rating=random.choices([5, 4, 3, 2, 1], weights=[45, 30, 13, 7, 5])[0],
                    comment=random.choice([fake.sentence(), fake.paragraph(nb_sentences=2), ""]))
-            for b in bookings if b.status == BookingStatus.COMPLETED and random.random() < 0.7
+            for b in stays if b is reviewed or (b is not left and random.random() < 0.7)
         ]
         Review.objects.bulk_create(reviews)
         self.stdout.write(self.style.SUCCESS(f"Reviews: {len(reviews)} created"))
