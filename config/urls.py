@@ -18,6 +18,7 @@ urlpatterns = [
 
     # Every app keeps its addresses in its own urls.py; new apps include theirs here the same way.
     path("api/v1/", include("apps.common.urls")),
+    path("api/v1/", include("apps.listings.urls")),
 
     # Last: any other address under /api/ gets a JSON 404 instead of the Django HTML page.
     re_path(r"^api/", api_not_found),

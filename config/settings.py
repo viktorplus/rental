@@ -72,6 +72,10 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "apps.common.errors.handlers.api_exception_handler",
     # drf-spectacular builds the API schema for Swagger and ReDoc.
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # The schema shows addresses as the code and the API table do: listings/{pk}/, not listings/{id}/.
+    "SCHEMA_COERCE_PATH_PK": False,
+    # Every list comes in pages by this class; a short dictionary turns pages off with pagination_class = None.
+    "DEFAULT_PAGINATION_CLASS": "apps.common.paginators.DefaultPagination",
 }
 
 SPECTACULAR_SETTINGS = {

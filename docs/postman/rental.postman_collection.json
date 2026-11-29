@@ -8,6 +8,16 @@
     {
       "key": "base_url",
       "value": "http://127.0.0.1:8000/api/v1"
+    },
+    {
+      "key": "land_pk",
+      "value": "",
+      "description": "The id of a land from the lands response."
+    },
+    {
+      "key": "listing_pk",
+      "value": "",
+      "description": "The id of a listing from the listings response."
     }
   ],
   "item": [
@@ -22,6 +32,80 @@
           "path": ["health", ""]
         },
         "description": "Server and database status. 200 when both respond, 503 when the database is unavailable."
+      },
+      "response": []
+    },
+    {
+      "name": "lands",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/locations/lands/",
+          "host": ["{{base_url}}"],
+          "path": ["locations", "lands", ""]
+        },
+        "description": "All lands, one list without pages. Copy an id into the land_pk variable."
+      },
+      "response": []
+    },
+    {
+      "name": "cities",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/locations/cities/?land={{land_pk}}",
+          "host": ["{{base_url}}"],
+          "path": ["locations", "cities", ""],
+          "query": [
+            {
+              "key": "land",
+              "value": "{{land_pk}}",
+              "description": "The cities of one land; turn the parameter off to get all cities."
+            }
+          ]
+        },
+        "description": "Cities with their land and districts, one list without pages. A land that is not a UUID is 400 with fields.land."
+      },
+      "response": []
+    },
+    {
+      "name": "listings",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/listings/?page=1&page_size=20",
+          "host": ["{{base_url}}"],
+          "path": ["listings", ""],
+          "query": [
+            {
+              "key": "page",
+              "value": "1"
+            },
+            {
+              "key": "page_size",
+              "value": "20",
+              "description": "Up to 50: a larger value is cut to 50."
+            }
+          ]
+        },
+        "description": "Public listings in pages: count, next, previous, results. Copy an id into the listing_pk variable."
+      },
+      "response": []
+    },
+    {
+      "name": "listing",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/listings/{{listing_pk}}/",
+          "host": ["{{base_url}}"],
+          "path": ["listings", "{{listing_pk}}", ""]
+        },
+        "description": "One public listing. A hidden, deleted or unknown one is 404 listing_not_found."
       },
       "response": []
     }

@@ -34,3 +34,9 @@ class CitySerializer(serializers.ModelSerializer):
         model = City
         fields = ("id", "name", "land", "land_name", "districts")
         read_only_fields = fields
+
+
+class CityQuerySerializer(serializers.Serializer):
+    """The query string of the city list: ?land=<uuid>; a value that is not a UUID is a 400 field error."""
+
+    land = serializers.UUIDField(required=False)

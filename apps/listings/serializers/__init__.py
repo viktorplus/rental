@@ -5,7 +5,12 @@ from apps.listings.serializers.listing import (
     ListingSerializer,
     ListingUpdateSerializer,
 )
-from apps.listings.serializers.location import CitySerializer, DistrictSerializer, LandSerializer
+from apps.listings.serializers.location import (
+    CityQuerySerializer,
+    CitySerializer,
+    DistrictSerializer,
+    LandSerializer,
+)
 
-__all__ = ["AddressSerializer", "AddressWriteSerializer", "CitySerializer", "DistrictSerializer", "LandSerializer",
-           "ListingCreateSerializer", "ListingSerializer", "ListingUpdateSerializer"]
+__all__ = ["AddressSerializer", "AddressWriteSerializer", "CityQuerySerializer", "CitySerializer", "DistrictSerializer",
+           "LandSerializer", "ListingCreateSerializer", "ListingSerializer", "ListingUpdateSerializer"]
