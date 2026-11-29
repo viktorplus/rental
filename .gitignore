@@ -35,6 +35,3 @@ htmlcov/
 .DS_Store
 Thumbs.db
 desktop.ini
-
-# Local notes, not part of the repository
-README.md
