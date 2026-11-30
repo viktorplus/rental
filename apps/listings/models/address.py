@@ -7,6 +7,7 @@ from django.db.models import Q
 from django.db.models.functions import Length, Lower
 from django.db.models.lookups import Exact
 from django.utils.translation import gettext_lazy as _
+from simple_history.models import HistoricalRecords
 
 from apps.common.models import BaseModel
 from apps.listings.constants import POSTAL_CODE_LENGTH, POSTAL_CODE_REGEX
@@ -27,6 +28,8 @@ class Address(BaseModel):
                              verbose_name=_("city"))
     district = models.ForeignKey("listings.District", on_delete=models.PROTECT, related_name="addresses",
                                  null=True, blank=True, verbose_name=_("district"))
+
+    history = HistoricalRecords()
 
     class Meta:
         db_table = "addresses"

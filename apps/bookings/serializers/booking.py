@@ -5,34 +5,36 @@ from typing import Any
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
+from apps.bookings.constants import TENANT_NAME_STATUSES
 from apps.bookings.models import Booking
-from apps.listings.models import Listing
 
 
 class BookingCreateSerializer(serializers.ModelSerializer):
     """Input of a new booking: the listing, the dates and the number of guests."""
 
-    # Only live (objects skips deleted ones) and active listings: an unknown, deleted or hidden listing
-    # is a 400 error on the listing field, and validated_data holds the Listing object itself.
-    listing = serializers.PrimaryKeyRelatedField(queryset=Listing.objects.filter(is_active=True))
+    # Only the UUID: whether it names a listing that can be booked, the service decides with the one rule of a public
+    # listing, so an unknown, deleted, hidden or not yet public listing gets one answer.
+    listing = serializers.UUIDField()
 
     class Meta:
         model = Booking
         fields = ("listing", "start_date", "end_date", "guests")
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        """Run the model rules on a booking built from the input; their errors go to the fields."""
-        # The rules live in Booking.clean(): check-out after check-in, the night limit, check-in date, guests within
-        # the listing limit. DRF does not call clean() itself. The tenant and the night price are set by the service.
+        """Run the model rules that need no listing on a booking built from the input; their errors go to the fields."""
+        # The rules live in Booking.clean(): check-out after check-in, the night limit, the check-in date. DRF does not
+        # call clean() itself. The rules of the listing (guests within its limit, not one's own listing), the tenant
+        # and the night price are the service's: it finds the listing first.
+        fields = {name: value for name, value in attrs.items() if name != "listing"}
         try:
-            Booking(**attrs).clean()
+            Booking(**fields).clean()
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.message_dict) from exc
         return attrs
 
 
 class BookingSerializer(serializers.ModelSerializer):
-    """A booking in an API response: the night price, nights, the sum and the cancellation."""
+    """A booking in an API response: the night price, nights, the sum, the cancellation and the tenant's name."""
 
     # An explicitly declared field is not touched by read_only_fields: read_only=True is set here.
     # listing_title reads the listing of every booking: the view needs select_related("listing").
@@ -40,10 +42,19 @@ class BookingSerializer(serializers.ModelSerializer):
     # nights and total_price are model properties, not columns: their types are declared here.
     nights = serializers.IntegerField(read_only=True)
     total_price = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    # The landlord meets the guest at check-in, so the name is shown once the booking is confirmed; it reads the tenant
+    # of the booking: the view needs select_related("tenant").
+    tenant_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Booking
-        fields = ("id", "listing", "listing_title", "tenant", "start_date", "end_date", "guests", "status",
+        fields = ("id", "listing", "listing_title", "tenant_name", "start_date", "end_date", "guests", "status",
                   "price_per_night", "nights", "total_price", "cancelled_at", "cancellation_reason",
                   "created_at", "updated_at")
         read_only_fields = fields
+
+    def get_tenant_name(self, booking: Booking) -> str | None:
+        """The tenant's first and last name for a confirmed or completed booking, otherwise null."""
+        if booking.status not in TENANT_NAME_STATUSES:
+            return None
+        return booking.tenant.get_full_name()

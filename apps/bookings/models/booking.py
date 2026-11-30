@@ -11,6 +11,7 @@ from django.db import models
 from django.db.models import F, Q
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from simple_history.models import HistoricalRecords
 
 from apps.bookings.choices import BookingStatus
 from apps.bookings.constants import MAX_DAYS_AHEAD, MAX_NIGHTS
@@ -22,7 +23,7 @@ class Booking(BaseModel):
     """Booking: a tenant takes a listing from the check-in date to the check-out date."""
 
     # Where a status may move to; the other four statuses are final. clean() checks every status change against
-    # this table, so the admin form and the services follow the same rule.
+    # this table, and the services call full_clean() before they save a new status.
     ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
         BookingStatus.PENDING: frozenset({BookingStatus.CONFIRMED, BookingStatus.REJECTED, BookingStatus.CANCELLED,
                                           BookingStatus.EXPIRED}),
@@ -49,6 +50,8 @@ class Booking(BaseModel):
     # An empty string rather than NULL, as Django does for strings; empty for a cancelled booking means
     # the tenant cancelled it.
     cancellation_reason = models.CharField(_("cancellation reason"), max_length=500, blank=True, default="")
+
+    history = HistoricalRecords()
 
     class Meta:
         db_table = "bookings"

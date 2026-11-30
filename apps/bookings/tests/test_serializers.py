@@ -36,19 +36,22 @@ class BookingCreateSerializerTests(TestCase):
         return serializer.errors
 
     def test_valid_without_guests(self) -> None:
-        """The number of guests may be left out; the listing comes back as an object."""
+        """The number of guests may be left out; the listing comes back as its UUID."""
         serializer = BookingCreateSerializer(data=self.payload())
         self.assertTrue(serializer.is_valid(), serializer.errors)
-        self.assertEqual(serializer.validated_data["listing"], self.listing)
+        self.assertEqual(serializer.validated_data["listing"], self.listing.id)
 
-    def test_unknown_deleted_or_hidden_listing_is_field_error(self) -> None:
-        """A listing that does not exist, is deleted or is hidden: an error on the listing field."""
+    def test_listing_is_checked_as_uuid_only(self) -> None:
+        """A listing that is not a UUID is a field error; an unknown, deleted or hidden one passes alike."""
+        # Whether a UUID names a listing that can be booked, the service decides.
+        self.assertEqual(list(self.errors(listing="42")), ["listing"])
         deleted = create_listing(owner=self.listing.owner)
         deleted.delete()
         hidden = create_listing(owner=self.listing.owner, is_active=False)
         for listing_id in (uuid.uuid4(), deleted.id, hidden.id):
             with self.subTest(listing=listing_id):
-                self.assertEqual(list(self.errors(listing=str(listing_id))), ["listing"])
+                serializer = BookingCreateSerializer(data=self.payload(listing=str(listing_id)))
+                self.assertTrue(serializer.is_valid(), serializer.errors)
 
     def test_end_not_after_start(self) -> None:
         """Check-out on the check-in day or earlier: the model rule's error on the end_date field."""
@@ -71,10 +74,11 @@ class BookingCreateSerializerTests(TestCase):
             with self.subTest(guests=guests):
                 self.assertEqual(list(self.errors(guests=guests)), ["guests"])
 
-    def test_guests_limited_by_listing(self) -> None:
-        """More guests than the listing accepts: the model rule's error on the guests field."""
-        self.assertEqual(self.errors(guests=3), {"guests": ["This listing accepts at most 2 guests"]})
-        serializer = BookingCreateSerializer(data=self.payload(guests=2))
+    def test_listing_guest_limit_is_not_read(self) -> None:
+        """The input check does not read the listing, so a hidden listing tells nothing about its guest limit."""
+        # The service checks the limit after it knows the listing is public.
+        hidden = create_listing(owner=self.listing.owner, is_active=False, max_guests=2)
+        serializer = BookingCreateSerializer(data=self.payload(listing=str(hidden.id), guests=3))
         self.assertTrue(serializer.is_valid(), serializer.errors)
 
     def test_validated_data_builds_booking_that_passes_full_clean(self) -> None:
@@ -82,7 +86,8 @@ class BookingCreateSerializerTests(TestCase):
         serializer = BookingCreateSerializer(data=self.payload(guests=2))
         self.assertTrue(serializer.is_valid(), serializer.errors)
         tenant = create_user("tenant@example.com", TENANT_GROUP)
-        booking = Booking(**serializer.validated_data, tenant=tenant, price_per_night=self.listing.price)
+        data = {**serializer.validated_data, "listing": self.listing}
+        booking = Booking(**data, tenant=tenant, price_per_night=self.listing.price)
         booking.full_clean()
         booking.save()
         self.assertEqual(booking.total_price, self.listing.price * 3)
@@ -111,6 +116,18 @@ class BookingSerializerTests(TestCase):
         data = BookingSerializer(booking).data
         self.assertEqual(data["cancellation_reason"], "Water damage")
         self.assertIsNotNone(data["cancelled_at"])
+
+    def test_tenant_name_only_once_confirmed(self) -> None:
+        """The tenant's first and last name appear for a confirmed and a completed booking, null before and after."""
+        expected = {"pending": None, "rejected": None, "cancelled": None, "expired": None,
+                    "confirmed": "Test User", "completed": "Test User"}
+        for status, name in expected.items():
+            with self.subTest(status=status):
+                booking = create_booking(self.listing, self.tenant, start_in=-5 if status == "completed" else 10,
+                                         status=status)
+                data = BookingSerializer(booking).data
+                self.assertEqual(data["tenant_name"], name)
+                self.assertNotIn("tenant", data)
 
     def test_all_fields_read_only(self) -> None:
         """A booking in a response has no writable field."""

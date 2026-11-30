@@ -1,9 +1,8 @@
-"""Tests of the bookings admin: status changes on the form, sum column, list queries."""
+"""Tests of the bookings admin: view only, sum column, list queries."""
 
 from typing import Any
 
 from django.contrib.auth import get_user_model
-from django.http import HttpResponse
 from django.test import TestCase
 from django.urls import reverse
 
@@ -34,35 +33,29 @@ class BookingAdminTestCase(TestCase):
         return create_booking(create_listing(owner=self.owner), self.tenant, **fields)
 
 
-class StatusChangeInAdminTests(BookingAdminTestCase):
-    """The status changes through the change form, and only along the transition table."""
+class BookingViewOnlyAdminTests(BookingAdminTestCase):
+    """A booking is viewed in the admin, never added or changed there: the status changes through the API only."""
 
-    def post_status(self, booking: Booking, status: str, reason: str = "") -> HttpResponse:
-        """Send the change form of the booking with a new status and reason, the other fields unchanged."""
-        return self.client.post(reverse("admin:bookings_booking_change", args=[booking.pk]), {
-            "listing": booking.listing_id, "tenant": booking.tenant_id,
-            "start_date": booking.start_date, "end_date": booking.end_date, "guests": booking.guests,
-            "price_per_night": booking.price_per_night, "status": status, "cancellation_reason": reason,
-        })
+    def test_add_form_is_closed(self) -> None:
+        """The add form of a booking is closed even for a superuser."""
+        self.assertEqual(self.client.get(reverse("admin:bookings_booking_add")).status_code, 403)
 
-    def test_cancelling_in_admin_sets_time_and_keeps_reason(self) -> None:
-        """Changing the status to cancelled on the form sets the cancellation time and stores the reason."""
+    def test_change_form_shows_booking_but_refuses_changes(self) -> None:
+        """The booking page opens without inputs; posting a new status is refused and the status stays."""
         booking = self.booking()
-        response = self.post_status(booking, BookingStatus.CANCELLED, reason="Owner request")
-        self.assertEqual(response.status_code, 302)
+        url = reverse("admin:bookings_booking_change", args=[booking.pk])
+        page = self.client.get(url)
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, 'name="status"')
+        data = {"listing": booking.listing_id, "tenant": booking.tenant_id, "start_date": booking.start_date,
+                "end_date": booking.end_date, "guests": booking.guests,
+                "price_per_night": booking.price_per_night, "status": BookingStatus.CANCELLED}
+        self.assertEqual(self.client.post(url, data).status_code, 403)
+        version = booking.history.first().history_id
+        revert_url = reverse("admin:bookings_booking_simple_history", args=[booking.pk, version])
+        self.assertEqual(self.client.post(revert_url, data).status_code, 403)
         booking.refresh_from_db()
-        self.assertEqual((booking.status, booking.cancellation_reason), (BookingStatus.CANCELLED, "Owner request"))
-        self.assertIsNotNone(booking.cancelled_at)
-
-    def test_forbidden_transition_is_shown_on_form(self) -> None:
-        """A change out of a final status is refused: the form shows the error and the status stays."""
-        booking = self.booking(start_in=-10, status=BookingStatus.COMPLETED)
-        response = self.post_status(booking, BookingStatus.PENDING)
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(list(response.context["adminform"].form.errors), ["status"])
-        self.assertContains(response, "Cannot change status from completed to pending")
-        booking.refresh_from_db()
-        self.assertEqual(booking.status, BookingStatus.COMPLETED)
+        self.assertEqual(booking.status, BookingStatus.PENDING)
 
 
 class BookingChangelistTests(BookingAdminTestCase):

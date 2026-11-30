@@ -8,6 +8,7 @@ from django.db.models import Case, F, Q, Value, When
 from django.db.models.functions import Length
 from django.db.models.lookups import LessThanOrEqual
 from django.utils.translation import gettext_lazy as _
+from simple_history.models import HistoricalRecords
 
 from apps.common.models import BaseModel, OrderedModel, SoftDeleteModel
 from apps.listings.choices import HousingType
@@ -43,6 +44,8 @@ class Listing(BaseModel, SoftDeleteModel, OrderedModel):
                                                               MaxValueValidator(MAX_GUESTS)])
     housing_type = models.CharField(_("housing type"), max_length=20, choices=HousingType)
     is_active = models.BooleanField(_("active"), default=True)
+
+    history = HistoricalRecords()
 
     class Meta:
         db_table = "listings"

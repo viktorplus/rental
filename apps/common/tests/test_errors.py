@@ -6,7 +6,8 @@ from typing import Any
 from unittest import mock
 
 from django.conf import settings
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import NON_FIELD_ERRORS, PermissionDenied
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import OperationalError, connections
 from django.http import Http404
 from django.test import Client, SimpleTestCase, TestCase, override_settings
@@ -27,6 +28,11 @@ from apps.users.models import User
 # What the test view raises by the name in the address: one error for every branch of the handler.
 ERRORS: dict[str, Callable[[], Exception]] = {
     "validation": lambda: ValidationError("Dates overlap."),
+    # Django model rules (full_clean() in a service): with field names, without them, and the full_clean() form
+    # of an error without a field.
+    "model-fields": lambda: DjangoValidationError({"end_date": ["Check-out must be after check-in."]}),
+    "model-rule": lambda: DjangoValidationError("Listing is not available."),
+    "model-all": lambda: DjangoValidationError({NON_FIELD_ERRORS: ["Listing is not available."]}),
     "http404": Http404,
     "forbidden": PermissionDenied,
     "token": lambda: AuthenticationFailed(
@@ -125,6 +131,22 @@ class ErrorFormTests(SimpleTestCase):
         self.assert_error(self.client.get("/fail/validation/"), 400, {
             "detail": "Invalid input.", "code": "invalid", "fields": {"non_field_errors": ["Dates overlap."]},
         })
+
+    def test_model_error_lists_fields(self) -> None:
+        """A Django model rule broken in a service: 400, code invalid, the texts under the field names."""
+        self.assert_error(self.client.get("/fail/model-fields/"), 400, {
+            "detail": "Invalid input.", "code": "invalid",
+            "fields": {"end_date": ["Check-out must be after check-in."]},
+        })
+
+    def test_model_error_without_field_goes_to_non_field_errors(self) -> None:
+        """A Django model error without a field lies under non_field_errors, as a serializer error does."""
+        for name in ("model-rule", "model-all"):
+            with self.subTest(name=name):
+                self.assert_error(self.client.get(f"/fail/{name}/"), 400, {
+                    "detail": "Invalid input.", "code": "invalid",
+                    "fields": {"non_field_errors": ["Listing is not available."]},
+                })
 
     def test_broken_json_is_parse_error_without_fields(self) -> None:
         """A body that does not parse as JSON: 400 with the code parse_error and without fields."""
@@ -245,10 +267,12 @@ class ErrorRollbackTests(TestCase):
                 self.assertFalse(Land.objects.exists())
 
     def test_validation_error_rolls_back_request_transaction(self) -> None:
-        """A record written before a validation error does not stay in the database either."""
-        response = self.client.post("/write/validation/")
-        self.assertEqual(response.status_code, 400)
-        self.assertFalse(Land.objects.exists())
+        """A record written before a validation error of DRF or of a Django model does not stay either."""
+        for name in ("validation", "model-fields"):
+            with self.subTest(name=name):
+                response = self.client.post(f"/write/{name}/")
+                self.assertEqual(response.status_code, 400)
+                self.assertFalse(Land.objects.exists())
 
 
 class ApiNotFoundTests(SimpleTestCase):

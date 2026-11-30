@@ -57,12 +57,18 @@ class AddressSerializer(serializers.ModelSerializer):
 
 
 class ListingSerializer(serializers.ModelSerializer):
-    """A listing in an API response."""
+    """A listing in an API response; is_mine tells the caller whether the listing is theirs."""
 
     address = AddressSerializer(read_only=True)
+    is_mine = serializers.SerializerMethodField()
 
     class Meta:
         model = Listing
-        fields = ("id", "owner", "title", "description", "price", "rooms", "max_guests", "housing_type",
+        fields = ("id", "is_mine", "title", "description", "price", "rooms", "max_guests", "housing_type",
                   "is_active", "address", "created_at", "updated_at")
         read_only_fields = fields
+
+    def get_is_mine(self, listing: Listing) -> bool:
+        """True for the owner of the listing; false for anyone else, a guest and a response without a request."""
+        request = self.context.get("request")
+        return request is not None and listing.owner_id == request.user.pk

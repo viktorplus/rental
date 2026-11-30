@@ -2,9 +2,10 @@
 
 from typing import Any
 
-from django.test import TestCase
+from django.contrib.auth.models import AnonymousUser
+from django.test import RequestFactory, TestCase
 
-from apps.common.tests.factories import create_address, create_listing
+from apps.common.tests.factories import create_address, create_listing, create_user
 from apps.listings.constants import DESCRIPTION_MAX_LENGTH
 from apps.listings.models import City, District, Land
 from apps.listings.serializers import (
@@ -137,8 +138,19 @@ class ListingSerializerTests(TestCase):
         self.assertEqual(data["address"]["city"], "Berlin")
         self.assertEqual(data["address"]["land"], "Berlin")
         self.assertIsNone(data["address"]["district"])
-        for name in ("rating", "views_count", "is_public"):
+        for name in ("rating", "views_count", "is_public", "owner"):
             self.assertNotIn(name, data)
+
+    def test_is_mine_only_for_owner(self) -> None:
+        """is_mine is true for the owner; another user, a guest and a response without a request get false."""
+        listing = create_listing()
+        request = RequestFactory().get("/")
+        for user, expected in ((listing.owner, True), (create_user("other@example.com"), False),
+                               (AnonymousUser(), False)):
+            with self.subTest(user=str(user)):
+                request.user = user
+                self.assertIs(ListingSerializer(listing, context={"request": request}).data["is_mine"], expected)
+        self.assertIs(ListingSerializer(listing).data["is_mine"], False)
 
     def test_all_fields_read_only(self) -> None:
         """A listing and its nested address in a response have no writable field."""

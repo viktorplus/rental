@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
+from apps.users.constants import ROLE_GROUPS
 from apps.users.models import User
 
 
@@ -40,14 +41,19 @@ class RegisterSerializer(serializers.Serializer):
 
 
 class UserSerializer(serializers.ModelSerializer):
-    """A profile in an API response, groups as names. A separate class edits the profile: ProfileUpdateSerializer."""
+    """A profile in an API response, roles as names. A separate class edits the profile: ProfileUpdateSerializer."""
 
-    groups = serializers.SlugRelatedField(slug_field="name", many=True, read_only=True)
+    groups = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = ("id", "email", "first_name", "last_name", "groups")
         read_only_fields = fields
+
+    def get_groups(self, user: User) -> list[str]:
+        """The roles of the user in the order of ROLE_GROUPS; other groups, staff ones included, are not shown."""
+        names = {group.name for group in user.groups.all()}
+        return [name for name in ROLE_GROUPS if name in names]
 
 
 class ProfileUpdateSerializer(serializers.ModelSerializer):

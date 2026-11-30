@@ -5,12 +5,12 @@ from django.db.models import QuerySet
 from django.http import HttpRequest
 from django.utils.translation import gettext_lazy as _
 
-from apps.common.admin import SoftDeleteAdmin
+from apps.common.admin import ChangeHistoryAdmin, SoftDeleteAdmin
 from apps.listings.models import Address, City, District, Land, Listing
 
 
 @admin.register(Land)
-class LandAdmin(admin.ModelAdmin):
+class LandAdmin(ChangeHistoryAdmin):
     """Lands: list and search by name."""
 
     list_display = ("name",)
@@ -18,7 +18,7 @@ class LandAdmin(admin.ModelAdmin):
 
 
 @admin.register(City)
-class CityAdmin(admin.ModelAdmin):
+class CityAdmin(ChangeHistoryAdmin):
     """Cities: filter by land, the land comes in the same query."""
 
     list_display = ("name", "land")
@@ -28,7 +28,7 @@ class CityAdmin(admin.ModelAdmin):
 
 
 @admin.register(District)
-class DistrictAdmin(admin.ModelAdmin):
+class DistrictAdmin(ChangeHistoryAdmin):
     """Districts: the city is picked by search, not from a list of thousands of rows."""
 
     list_display = ("name", "city")
@@ -43,7 +43,7 @@ class DistrictAdmin(admin.ModelAdmin):
 
 
 @admin.register(Address)
-class AddressAdmin(admin.ModelAdmin):
+class AddressAdmin(ChangeHistoryAdmin):
     """Addresses: the apartment is in the list, the city and district are picked by search."""
 
     list_display = ("street", "house_number", "apartment", "postal_code", "city", "district")

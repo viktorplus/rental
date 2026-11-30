@@ -1,4 +1,8 @@
-"""Rule numbers of the bookings app: they are used both in model checks and in database constraints."""
+"""Rules of the bookings app: numbers used in model checks and database constraints, and status sets."""
+
+from apps.bookings.choices import BookingStatus
 
 MAX_NIGHTS = 30
 MAX_DAYS_AHEAD = 365
+# The landlord sees the name of the tenant once the booking is confirmed: they meet the guest at check-in.
+TENANT_NAME_STATUSES = (BookingStatus.CONFIRMED, BookingStatus.COMPLETED)

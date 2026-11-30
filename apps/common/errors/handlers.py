@@ -3,6 +3,8 @@
 import logging
 from typing import Any
 
+from django.core.exceptions import NON_FIELD_ERRORS
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import InterfaceError, OperationalError
 from django.http import HttpRequest, JsonResponse
 from django.urls import resolve
@@ -40,6 +42,13 @@ def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response:
     if isinstance(exc, DomainError):
         status_code, body = exc.status_code, {"detail": exc.detail, "code": exc.code}
         logger.warning("%s %s -> %s %s: %s", request.method, request.path, status_code, exc.code, exc.detail)
+    elif isinstance(exc, DjangoValidationError):
+        # A model rule checked by full_clean() in a service: the same 400 shape as a serializer error.
+        errors = exc.message_dict if hasattr(exc, "error_dict") else {NON_FIELD_ERRORS: exc.messages}
+        fields = {api_settings.NON_FIELD_ERRORS_KEY if name == NON_FIELD_ERRORS else name: texts
+                  for name, texts in errors.items()}
+        status_code = status.HTTP_400_BAD_REQUEST
+        body = {"detail": _("Invalid input."), "code": ValidationError.default_code, "fields": fields}
     elif isinstance(exc, (OperationalError, InterfaceError)):
         status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         body = {"detail": _("Database is unavailable."), "code": "database_unavailable"}

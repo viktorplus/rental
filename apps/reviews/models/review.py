@@ -10,6 +10,7 @@ from django.db.models.functions import Length
 from django.db.models.lookups import LessThanOrEqual
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from simple_history.models import HistoricalRecords
 
 from apps.common.models import BaseModel, SoftDeleteModel
 from apps.reviews.constants import (
@@ -34,6 +35,8 @@ class Review(BaseModel, SoftDeleteModel):
                                validators=[MaxLengthValidator(COMMENT_MAX_LENGTH)])
     # Set by the service when the tenant edits the review; empty means the review was never edited.
     edited_at = models.DateTimeField(_("edited at"), null=True, blank=True)
+
+    history = HistoricalRecords()
 
     class Meta:
         db_table = "reviews"

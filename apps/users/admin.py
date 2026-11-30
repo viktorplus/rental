@@ -3,15 +3,22 @@
 from django.contrib import admin, messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
+from django.db import transaction
 from django.db.models import Exists, OuterRef, QuerySet
 from django.http import HttpRequest
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from apps.common.admin import ChangeHistoryAdmin
 from apps.listings.models import Listing
-from apps.users.constants import LANDLORD_GROUP
+from apps.users.models import landlords
 
 User = get_user_model()
+
+
+def unverified_landlords(queryset: QuerySet) -> QuerySet:
+    """Keep the landlords of the queryset who have no verification mark yet: the rule of the filter and the action."""
+    return landlords(queryset).filter(landlord_verified_at__isnull=True)
 
 
 class AwaitingVerificationFilter(admin.SimpleListFilter):
@@ -29,18 +36,19 @@ class AwaitingVerificationFilter(admin.SimpleListFilter):
         if self.value() != "pending":
             return queryset
         has_listing = Exists(Listing.objects.filter(owner=OuterRef("pk")))
-        return queryset.filter(groups__name=LANDLORD_GROUP, landlord_verified_at__isnull=True).filter(has_listing)
+        return unverified_landlords(queryset).filter(has_listing)
 
 
 @admin.register(User)
-class UserAdmin(DjangoUserAdmin):
+class UserAdmin(ChangeHistoryAdmin, DjangoUserAdmin):
     """User in the admin: the password is hashed, lists and forms use email instead of username."""
 
     ordering = ("email",)
     list_display = ("email", "first_name", "last_name", "is_staff", "is_active")
     list_filter = (AwaitingVerificationFilter, "is_staff", "is_superuser", "is_active", "groups")
     search_fields = ("email", "first_name", "last_name")
-    readonly_fields = ("last_login", "created_at", "updated_at")
+    # The verification mark is set only by the "Verify landlord" action, which needs its own right.
+    readonly_fields = ("landlord_verified_at", "last_login", "created_at", "updated_at")
     actions = ("verify_landlords",)
     fieldsets = (
         (None, {"fields": ("email", "password")}),
@@ -54,8 +62,19 @@ class UserAdmin(DjangoUserAdmin):
         (None, {"classes": ("wide",), "fields": ("email", "first_name", "last_name", "password1", "password2")}),
     )
 
-    @admin.action(description=_("Verify landlord"), permissions=["change"])
+    def has_verify_landlord_permission(self, request: HttpRequest) -> bool:
+        """The "Verify landlord" action needs its own right: a moderator has it without the right to change users."""
+        return request.user.has_perm("users.verify_landlord")
+
+    @admin.action(description=_("Verify landlord"), permissions=["verify_landlord"])
     def verify_landlords(self, request: HttpRequest, queryset: QuerySet) -> None:
-        """Mark the selected landlords as verified; already verified ones are left alone."""
-        count = queryset.filter(landlord_verified_at__isnull=True).update(landlord_verified_at=timezone.now())
-        self.message_user(request, _("Landlords verified: %(count)s") % {"count": count}, messages.SUCCESS)
+        """Mark the selected landlords as verified; other users and already verified landlords are left alone."""
+        landlords = list(unverified_landlords(queryset))
+        now = timezone.now()
+        # Record by record: save() adds each mark to the history with the user who set it.
+        with transaction.atomic():
+            for landlord in landlords:
+                landlord.landlord_verified_at = now
+                landlord.save(update_fields=["landlord_verified_at"])
+        self.message_user(request, _("Landlords verified: %(count)s") % {"count": len(landlords)},
+                          messages.SUCCESS)

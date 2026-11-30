@@ -4,10 +4,13 @@ from typing import Any
 
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.db.models.functions import Lower
 from django.utils.translation import gettext_lazy as _
+from simple_history.models import HistoricalRecords
 
 from apps.common.models import BaseModel
+from apps.users.constants import LANDLORD_GROUP
 
 
 class UserManager(BaseUserManager):
@@ -68,6 +71,9 @@ class User(BaseModel, AbstractUser):
     # createsuperuser asks for these fields after the email
     REQUIRED_FIELDS = ["first_name", "last_name"]
 
+    # the history of a user keeps neither the password hash nor the time of the last login
+    history = HistoricalRecords(excluded_fields=["password", "last_login"])
+
     class Meta:
         db_table = "users"
         verbose_name = _("User")
@@ -76,6 +82,15 @@ class User(BaseModel, AbstractUser):
         constraints = [
             models.UniqueConstraint(Lower("email"), name="unique_user_email_ci"),
         ]
+        # the right of the admin action "Verify landlord"; changing users is a separate right
+        permissions = [("verify_landlord", _("Can verify landlords"))]
 
     def __str__(self) -> str:
         return self.email
+
+
+def landlords(queryset: QuerySet[User]) -> QuerySet[User]:
+    """Keep the landlords of the queryset: members of the landlord group, and superusers, who have every role."""
+    # EXISTS, not a JOIN on the groups: a user in several groups stays one row.
+    in_group = User.groups.through.objects.filter(user_id=OuterRef("pk"), group__name=LANDLORD_GROUP)
+    return queryset.filter(Q(Exists(in_group)) | Q(is_superuser=True))

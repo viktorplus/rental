@@ -8,11 +8,12 @@ from django.http import HttpRequest
 from django.utils.translation import gettext_lazy as _
 
 from apps.bookings.models import Booking
+from apps.common.admin import ChangeHistoryAdmin
 
 
 @admin.register(Booking)
-class BookingAdmin(admin.ModelAdmin):
-    """Bookings: the status changes on the form along the transition table; no deletion."""
+class BookingAdmin(ChangeHistoryAdmin):
+    """Bookings are only viewed here: the status changes through the API, where the booking rules are checked."""
 
     list_display = ("listing", "tenant", "start_date", "end_date", "status", "price_per_night", "total_price")
     list_filter = ("status", "start_date")
@@ -30,6 +31,14 @@ class BookingAdmin(admin.ModelAdmin):
     def total_price(self, obj: Booking) -> Decimal | None:
         """The sum column: the model property counts it from the night price and the nights."""
         return obj.total_price
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        """A booking is made by a tenant through the API, not by hand."""
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Booking | None = None) -> bool:
+        """A booking is not changed by hand: its status goes through the API along the transition table."""
+        return False
 
     def has_delete_permission(self, request: HttpRequest, obj: Booking | None = None) -> bool:
         """A booking cannot be deleted: it is cancelled, not erased."""

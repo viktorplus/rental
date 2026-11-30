@@ -1,6 +1,8 @@
 """Soft delete: the record stays in the table and gets a deletion date."""
 
-from django.db import models
+from datetime import datetime
+
+from django.db import models, transaction
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
@@ -10,7 +12,7 @@ class SoftDeleteQuerySet(models.QuerySet):
 
     def delete(self) -> int:
         """Mark every record of the queryset as deleted and return their number."""
-        return self.update(deleted_at=timezone.now())
+        return self._set_deleted_at(timezone.now())
 
     def hard_delete(self) -> tuple[int, dict[str, int]]:
         """Erase the records of the queryset from the table for real."""
@@ -18,7 +20,16 @@ class SoftDeleteQuerySet(models.QuerySet):
 
     def restore(self) -> int:
         """Clear the deletion date of every record of the queryset and return their number."""
-        return self.update(deleted_at=None)
+        return self._set_deleted_at(None)
+
+    def _set_deleted_at(self, value: datetime | None) -> int:
+        """Save the deletion date record by record, all or none: save() adds each change to the history."""
+        with transaction.atomic(using=self.db):
+            records = list(self)
+            for record in records:
+                record.deleted_at = value
+                record.save(update_fields=["deleted_at"])
+        return len(records)
 
 
 class SoftDeleteManager(models.Manager.from_queryset(SoftDeleteQuerySet)):

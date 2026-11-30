@@ -1,15 +1,29 @@
-"""Admin base for softly deleted models: deleted records stay visible and can be restored."""
+"""Admin bases: the change history of a record, and softly deleted records that stay visible and can be restored."""
 
 from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import QuerySet
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from django.utils.translation import gettext_lazy as _
+from simple_history.admin import SimpleHistoryAdmin
 
 from apps.common.models import SoftDeleteModel
 
 
-class SoftDeleteAdmin(admin.ModelAdmin):
+class ChangeHistoryAdmin(SimpleHistoryAdmin):
+    """Admin with the "History" page: who changed the record, when and what; reverting needs the change right."""
+
+    def history_form_view(self, request: HttpRequest, object_id: str, version_id: str,
+                          extra_context: dict | None = None) -> HttpResponse:
+        """Show a past version of the record; saving it is refused by the rule that hides the "Revert" button."""
+        # The library saves a posted past version for anyone who may view the history, past the rules of the form.
+        if request.method == "POST" and self.revert_disabled(request, self.get_object(request, object_id)):
+            raise PermissionDenied
+        return super().history_form_view(request, object_id, version_id, extra_context)
+
+
+class SoftDeleteAdmin(ChangeHistoryAdmin):
     """Admin of a SoftDeleteModel: lists deleted records too, shows a "deleted" column, offers "restore"."""
 
     # Text for a restore that breaks a "one live record" rule; every subclass names its own rule.

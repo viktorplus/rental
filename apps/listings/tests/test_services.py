@@ -11,11 +11,11 @@ from apps.listings.errors import ListingNotFoundError
 from apps.listings.models import City, Land
 from apps.listings.repositories import ListingRepository, LocationRepository
 from apps.listings.services import ListingService, LocationService
-from apps.users.constants import LANDLORD_GROUP
+from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 
 
 class ListingRepositoryTests(TestCase):
-    """Public listings: active, not deleted, of a landlord the admin has verified; the newest first."""
+    """Public listings: active, not deleted, of an active landlord the admin has verified; the newest first."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -40,6 +40,36 @@ class ListingRepositoryTests(TestCase):
         for listing_id in (self.hidden.pk, self.deleted.pk, self.unverified.pk, uuid.uuid4()):
             with self.subTest(listing_id=listing_id):
                 self.assertIsNone(repository.get_public_listing(listing_id))
+
+    def test_owner_turned_off_or_without_landlord_role_is_hidden(self) -> None:
+        """A verified owner the admin has turned off, or who is no longer in the landlord group, is not public."""
+        now = timezone.now()
+        turned_off = create_user("off@example.com", LANDLORD_GROUP, landlord_verified_at=now, is_active=False)
+        no_role = create_user("norole@example.com", TENANT_GROUP, landlord_verified_at=now)
+        repository = ListingRepository()
+        for owner in (turned_off, no_role):
+            listing = create_listing(owner=owner, title=owner.email)
+            with self.subTest(owner=owner.email):
+                self.assertNotIn(listing, repository.public_listings())
+                self.assertIsNone(repository.get_public_listing(listing.pk))
+
+    def test_superuser_without_roles_is_public(self) -> None:
+        """A verified superuser outside the role groups lists their listings like a landlord."""
+        superuser = create_user("root@example.com", landlord_verified_at=timezone.now(), is_superuser=True)
+        listing = create_listing(owner=superuser)
+        self.assertEqual(ListingRepository().get_public_listing(listing.pk), listing)
+
+    def test_owner_in_two_groups_gives_one_row(self) -> None:
+        """An owner in both role groups, a superuser too, gives one row per listing, not one per group."""
+        now = timezone.now()
+        landlord = create_user("both@example.com", TENANT_GROUP, LANDLORD_GROUP, landlord_verified_at=now)
+        superuser = create_user("root@example.com", TENANT_GROUP, LANDLORD_GROUP, landlord_verified_at=now,
+                                is_superuser=True)
+        listings = [create_listing(owner=landlord), create_listing(owner=superuser)]
+        public = list(ListingRepository().public_listings())
+        for listing in listings:
+            with self.subTest(owner=listing.owner.email):
+                self.assertEqual(public.count(listing), 1)
 
 
 class LocationRepositoryTests(TestCase):

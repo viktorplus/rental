@@ -2,11 +2,12 @@
 
 from typing import Any
 
+from django.contrib.auth.models import Group
 from django.test import TestCase
 from django.utils import timezone
 
 from apps.common.tests.factories import create_user
-from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
+from apps.users.constants import LANDLORD_GROUP, MODERATOR_GROUP, TENANT_GROUP
 from apps.users.serializers import ProfileUpdateSerializer, RegisterSerializer, UserSerializer
 
 STRONG_PASSWORD = "Kx9!veryStrong-pass"
@@ -69,10 +70,17 @@ class RegisterSerializerTests(TestCase):
 class UserSerializerTests(TestCase):
     """A profile in an API response."""
 
-    def test_groups_are_names(self) -> None:
-        """Groups come as role names."""
-        user = create_user("both@example.com", TENANT_GROUP, LANDLORD_GROUP)
-        self.assertCountEqual(UserSerializer(user).data["groups"], [TENANT_GROUP, LANDLORD_GROUP])
+    def test_groups_are_role_names_in_role_order(self) -> None:
+        """A user in both roles gets both names, in the order of ROLE_GROUPS whatever order they were added in."""
+        user = create_user("both@example.com", LANDLORD_GROUP, TENANT_GROUP)
+        self.assertEqual(UserSerializer(user).data["groups"], [TENANT_GROUP, LANDLORD_GROUP])
+
+    def test_groups_other_than_roles_are_not_shown(self) -> None:
+        """The moderator group and a group made in the admin are not roles: the profile does not show them."""
+        Group.objects.create(name="newsletter")
+        user = create_user("staff@example.com", TENANT_GROUP, MODERATOR_GROUP, "newsletter")
+        self.assertEqual(UserSerializer(user).data["groups"], [TENANT_GROUP])
+        self.assertEqual(UserSerializer(create_user("nobody@example.com", "newsletter")).data["groups"], [])
 
     def test_all_fields_read_only(self) -> None:
         """A profile in a response has no writable field: a separate serializer edits the profile."""

@@ -14,7 +14,7 @@ from django.test import TestCase
 
 from apps.common.tests.factories import create_listing, create_user
 from apps.listings.models import Listing
-from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
+from apps.users.constants import LANDLORD_GROUP, MODERATOR_GROUP, TENANT_GROUP
 
 User = get_user_model()
 
@@ -22,9 +22,10 @@ User = get_user_model()
 class UserTests(TestCase):
     """Login by email, case-insensitive unique email, first and last name, role groups."""
 
-    def test_role_groups_exist_after_migrate(self) -> None:
-        """After the migrations the database has exactly two role groups."""
-        self.assertEqual(set(Group.objects.values_list("name", flat=True)), {TENANT_GROUP, LANDLORD_GROUP})
+    def test_groups_exist_after_migrate(self) -> None:
+        """After the migrations the database has exactly the two role groups and the moderator group."""
+        self.assertEqual(set(Group.objects.values_list("name", flat=True)),
+                         {TENANT_GROUP, LANDLORD_GROUP, MODERATOR_GROUP})
 
     def test_email_is_login_and_domain_is_normalized(self) -> None:
         """The email is the login and is stored in lower case."""
@@ -123,6 +124,11 @@ class GroupPermissionTests(TestCase):
     def test_tenant_books_and_reviews_only(self) -> None:
         """A tenant can only book and leave reviews."""
         self.assertEqual(self.codenames(TENANT_GROUP), {"bookings.add_booking", "reviews.add_review"})
+
+    def test_moderator_verifies_landlords_and_views_users_and_listings(self) -> None:
+        """A moderator verifies landlords and views users and listings; changing users is not among them."""
+        self.assertEqual(self.codenames(MODERATOR_GROUP),
+                         {"users.verify_landlord", "users.view_user", "listings.view_listing"})
 
     def test_user_gets_permissions_from_group(self) -> None:
         """A user gets the permissions of their group and only them."""

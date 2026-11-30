@@ -2,6 +2,7 @@
 
 from django.db import models
 from django.utils.translation import gettext_lazy as _
+from simple_history.models import HistoricalRecords
 
 from apps.common.models import BaseModel
 
@@ -12,6 +13,8 @@ class District(BaseModel):
     name = models.CharField(_("name"), max_length=100)
     city = models.ForeignKey("listings.City", on_delete=models.PROTECT, related_name="districts",
                              verbose_name=_("city"))
+
+    history = HistoricalRecords()
 
     class Meta:
         db_table = "districts"
