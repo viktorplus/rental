@@ -4,6 +4,16 @@
     "description": "Requests to the housing rental API. The base_url variable holds the server address with the /api/v1 prefix.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access}}",
+        "type": "string"
+      }
+    ]
+  },
   "variable": [
     {
       "key": "base_url",
@@ -18,12 +28,30 @@
       "key": "listing_pk",
       "value": "",
       "description": "The id of a listing from the listings response."
+    },
+    {
+      "key": "password",
+      "value": "",
+      "description": "The password of the demo users: SEED_USER_PASSWORD from your .env. Fill it in yourself."
+    },
+    {
+      "key": "access",
+      "value": "",
+      "description": "The access token: the login and refresh requests save it here."
+    },
+    {
+      "key": "refresh",
+      "value": "",
+      "description": "The refresh token: the login and refresh requests save it here."
     }
   ],
   "item": [
     {
       "name": "health",
       "request": {
+        "auth": {
+          "type": "noauth"
+        },
         "method": "GET",
         "header": [],
         "url": {
@@ -38,6 +66,9 @@
     {
       "name": "lands",
       "request": {
+        "auth": {
+          "type": "noauth"
+        },
         "method": "GET",
         "header": [],
         "url": {
@@ -52,6 +83,9 @@
     {
       "name": "cities",
       "request": {
+        "auth": {
+          "type": "noauth"
+        },
         "method": "GET",
         "header": [],
         "url": {
@@ -73,6 +107,9 @@
     {
       "name": "listings",
       "request": {
+        "auth": {
+          "type": "noauth"
+        },
         "method": "GET",
         "header": [],
         "url": {
@@ -98,6 +135,9 @@
     {
       "name": "listing",
       "request": {
+        "auth": {
+          "type": "noauth"
+        },
         "method": "GET",
         "header": [],
         "url": {
@@ -106,6 +146,191 @@
           "path": ["listings", "{{listing_pk}}", ""]
         },
         "description": "One public listing. A hidden, deleted or unknown one is 404 listing_not_found."
+      },
+      "response": []
+    },
+    {
+      "name": "register",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"first_name\": \"Anna\", \"last_name\": \"Berg\", \"email\": \"anna@example.com\", \"password\": \"{{password}}\", \"password2\": \"{{password}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/auth/register/",
+          "host": ["{{base_url}}"],
+          "path": ["auth", "register", ""]
+        },
+        "description": "A new user, the password twice. 202 with one sentence, no profile and no tokens: log in after it. A taken email gets the same 202 and changes nothing."
+      },
+      "response": []
+    },
+    {
+      "name": "login",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 200) {",
+              "    const tokens = pm.response.json();",
+              "    pm.collectionVariables.set(\"access\", tokens.access);",
+              "    pm.collectionVariables.set(\"refresh\", tokens.refresh);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"tenant1@example.com\", \"password\": \"{{password}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/auth/login/",
+          "host": ["{{base_url}}"],
+          "path": ["auth", "login", ""]
+        },
+        "description": "Login by email: access and refresh in the body and in HttpOnly cookies. The test script saves both tokens into the collection variables. Wrong password or unknown email: 401 no_active_account; the 11th attempt in a minute: 429."
+      },
+      "response": []
+    },
+    {
+      "name": "refresh",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 200) {",
+              "    const tokens = pm.response.json();",
+              "    pm.collectionVariables.set(\"access\", tokens.access);",
+              "    pm.collectionVariables.set(\"refresh\", tokens.refresh);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"refresh\": \"{{refresh}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/auth/refresh/",
+          "host": ["{{base_url}}"],
+          "path": ["auth", "refresh", ""]
+        },
+        "description": "A new pair; the old refresh token goes to the blacklist, so the test script saves the new one."
+      },
+      "response": []
+    },
+    {
+      "name": "me",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/auth/me/",
+          "host": ["{{base_url}}"],
+          "path": ["auth", "me", ""]
+        },
+        "description": "The profile of the logged-in user. Without a token 401 not_authenticated."
+      },
+      "response": []
+    },
+    {
+      "name": "me (edit names)",
+      "request": {
+        "method": "PATCH",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"first_name\": \"Anja\", \"email\": \"boss@example.com\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/auth/me/",
+          "host": ["{{base_url}}"],
+          "path": ["auth", "me", ""]
+        },
+        "description": "Only the first and last name change; the email in the body, groups and other keys are ignored."
+      },
+      "response": []
+    },
+    {
+      "name": "become-landlord",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/auth/become-landlord/",
+          "host": ["{{base_url}}"],
+          "path": ["auth", "become-landlord", ""]
+        },
+        "description": "A tenant becomes a landlord too: 200 with the profile. Without login 401, without the tenant role 403."
+      },
+      "response": []
+    },
+    {
+      "name": "logout",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"refresh\": \"{{refresh}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/auth/logout/",
+          "host": ["{{base_url}}"],
+          "path": ["auth", "logout", ""]
+        },
+        "description": "Logout: 204, the refresh token goes to the blacklist, the cookies are deleted."
       },
       "response": []
     }

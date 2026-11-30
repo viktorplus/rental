@@ -26,6 +26,10 @@ htmlcov/
 .ruff_cache/
 .mypy_cache/
 
+# Files the curl examples write in the project folder: login cookies (tokens) and request bodies
+cookies.txt
+body.json
+
 # IDE
 .idea/
 .vscode/

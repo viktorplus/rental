@@ -1,6 +1,7 @@
 """Project settings: secrets and environment flags are read from the .env file."""
 
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 from environ import Env
@@ -16,6 +17,8 @@ SECRET_KEY = env.str('SECRET_KEY')
 
 DEBUG = env.bool('DEBUG', default=False)
 ALLOWED_HOSTS = env.list('ALLOWED_HOSTS', default=[])
+# The login cookies go only over HTTPS when True: True on a server with HTTPS, False on runserver.
+JWT_COOKIE_SECURE = env.bool("JWT_COOKIE_SECURE", default=False)
 
 
 INSTALLED_APPS = [
@@ -29,6 +32,8 @@ INSTALLED_APPS = [
     'simple_history',
     'rest_framework',
     'drf_spectacular',
+    # The refresh token blacklist: logout and rotation put tokens there; it has its own tables, hence migrate.
+    'rest_framework_simplejwt.token_blacklist',
 
     'apps.common',
     'apps.users',
@@ -46,6 +51,8 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     # the change history writes the user of the request as the author of each change
     'simple_history.middleware.HistoryRequestMiddleware',
+    # The access_token cookie becomes the Authorization header, if the request has no header of its own.
+    'apps.users.middleware.JWTCookieMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -79,6 +86,32 @@ REST_FRAMEWORK = {
     "SCHEMA_COERCE_PATH_PK": False,
     # Every list comes in pages by this class; a short dictionary turns pages off with pagination_class = None.
     "DEFAULT_PAGINATION_CLASS": "apps.common.paginators.DefaultPagination",
+    # Who came: the access token from the "Authorization: Bearer <token>" header.
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ],
+    # Login is needed by default (no token: 401); open addresses set AllowAny themselves.
+    # A forgotten setting closes an address instead of opening it.
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
+    ],
+    # Rates of the throttle scopes: "login" is 10 attempts a minute from one address, the 11th gets 429.
+    "DEFAULT_THROTTLE_RATES": {
+        "login": "10/min",
+    },
+    # No proxy stands in front of Django: the limit counts the connection address (REMOTE_ADDR), not the
+    # X-Forwarded-For header, which the client writes itself and could change in every request.
+    "NUM_PROXIES": 0,
+}
+
+SIMPLE_JWT = {
+    # A short access token: a stolen one soon stops working; the refresh token saves logging in again.
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
+    # Refresh gives a new refresh token too, and the old one goes to the blacklist.
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+    "AUTH_HEADER_TYPES": ("Bearer",),
 }
 
 SPECTACULAR_SETTINGS = {

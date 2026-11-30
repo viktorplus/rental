@@ -4,7 +4,7 @@ Backend приложения для аренды жилья на Django REST Fra
 
 ## Стек
 
-Python 3.14, Django 6.1, Django REST Framework, drf-spectacular (Swagger), MySQL 8.4 в Docker, SQLite для
+Python 3.14, Django 6.1, Django REST Framework, drf-spectacular (Swagger), вход по JWT (djangorestframework-simplejwt), MySQL 8.4 в Docker, SQLite для
 разработки, django-environ (`.env`), Faker (демо-данные), ruff.
 
 ## Запуск
@@ -52,7 +52,19 @@ docker compose up -d --wait db
 | `locations/lands/`, `locations/cities/?land=` | GET | все |
 | `listings/` | GET (страницы: `page`, `page_size`) | все |
 | `listings/{pk}/` | GET | все |
+| `auth/register/` | POST | все |
+| `auth/login/`, `auth/refresh/`, `auth/logout/` | POST | все |
+| `auth/me/` | GET, PATCH | вошедший |
+| `auth/become-landlord/` | POST | арендатор |
 | `schema/`, `docs/`, `schema/redoc/` | GET | все |
+
+### Вход
+
+`auth/login/` по email и паролю отдаёт токены `access` и `refresh` — в теле ответа и в куках HttpOnly. Запрос с
+входом — заголовок `Authorization: Bearer <access>` (в Swagger — кнопка Authorize) или кука `access_token`.
+`auth/refresh/` выдаёт новую пару, `auth/logout/` отправляет `refresh` в чёрный список и удаляет куки.
+Регистрация отвечает 202 одинаково для свободного и занятого email. Флаг `Secure` кук задаёт `JWT_COOKIE_SECURE`
+в `.env`: `True` на сервере с HTTPS, `False` на `runserver`.
 
 ## Тесты и проверка кода
 
