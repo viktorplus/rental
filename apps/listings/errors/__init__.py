@@ -2,7 +2,7 @@
 
 from django.utils.translation import gettext_lazy as _
 
-from apps.common.errors import NotFoundError
+from apps.common.errors import ConflictError, NotFoundError
 
 
 class ListingNotFoundError(NotFoundError):
@@ -10,3 +10,10 @@ class ListingNotFoundError(NotFoundError):
 
     code = "listing_not_found"
     detail = _("Listing not found.")
+
+
+class AddressTakenError(ConflictError):
+    """A live listing already stands at this address: one address, one live listing."""
+
+    code = "address_taken"
+    detail = _("A live listing at this address already exists.")

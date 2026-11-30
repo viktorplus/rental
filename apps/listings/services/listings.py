@@ -1,18 +1,30 @@
 """The listing service."""
 
+import logging
+from typing import Any
 from uuid import UUID
 
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.db.models import QuerySet
+from django.utils.translation import gettext_lazy as _
 
-from apps.listings.errors import ListingNotFoundError
-from apps.listings.models import Listing
+from apps.listings.errors import AddressTakenError, ListingNotFoundError
+from apps.listings.models import Address, Listing
 from apps.listings.repositories import ListingRepository
+from apps.users.models import User
+
+logger = logging.getLogger(__name__)
+
+# The unique indexes that two listings sent at the same moment to one address run into: the live listing on the
+# address, or the address itself when both requests are creating it.
+ADDRESS_CONSTRAINTS = ("unique_live_listing_address", "unique_address")
 
 
 class ListingService:
     """Listing rules: it returns data or raises an error from errors/, and knows nothing about HTTP.
 
-    Every write added later goes through a service, which calls full_clean() before save().
+    Every write goes through the service, which calls full_clean() before save().
     """
 
     def __init__(self, repository: ListingRepository | None = None) -> None:
@@ -23,9 +35,63 @@ class ListingService:
         """Return the public listings."""
         return self.repository.public_listings()
 
-    def get_listing(self, listing_id: UUID) -> Listing:
-        """Return a public listing; a deleted, hidden, unverified-owner or unknown one is ListingNotFoundError."""
-        listing = self.repository.get_public_listing(listing_id)
+    def get_listing(self, listing_id: UUID, user: User | None = None) -> Listing:
+        """Return a listing this user may see: a public one or their own live one; otherwise ListingNotFoundError."""
+        listing = self.repository.visible_listing(listing_id, user)
         if listing is None:
             raise ListingNotFoundError()
         return listing
+
+    def my_listings(self, user: User) -> QuerySet[Listing]:
+        """Return all live listings of this owner, hidden ones too."""
+        return self.repository.owner_listings(user)
+
+    def create_listing(self, owner: User, data: dict[str, Any]) -> Listing:
+        """Create a listing of this owner; the address is found or created, a taken address is AddressTakenError.
+
+        A known address sent with another district is a ValidationError on the address: the district is not lost.
+        """
+        fields = dict(data)  # a copy: the caller's data stays as it was
+        address_data = fields.pop("address")
+        try:
+            # One transaction: if the listing fails, a new address created for it is rolled back too.
+            with transaction.atomic():
+                address = self.repository.find_address(address_data)
+                if address is None:
+                    address = Address(**address_data)
+                    address.full_clean()
+                    self.repository.create_address(address)
+                elif address_data.get("district") not in (None, address.district):
+                    # The address is found without the district; a district that differs from the stored one
+                    # (or a district for an address stored without one) is an error, not silently dropped.
+                    raise ValidationError({"address": [_("This address is already registered with another district.")]})
+                if self.repository.live_listing_exists_at(address):
+                    raise AddressTakenError()
+                listing = Listing(owner=owner, address=address, **fields)
+                # The model rules run before save(). One live listing per address is left to the check above and
+                # to the database: its unique index decides between two listings that come at the same moment.
+                listing.full_clean(validate_constraints=False)
+                self.repository.create(listing)
+        except IntegrityError as exc:
+            # Both requests passed the check, the unique index let only one of them in. Any other database error
+            # is not about the address and stays itself.
+            if any(name in str(exc) for name in ADDRESS_CONSTRAINTS):
+                raise AddressTakenError() from exc
+            raise
+        logger.info("Listing %s created by %s", listing.pk, owner.pk)
+        return listing
+
+    def update_listing(self, listing: Listing, data: dict[str, Any]) -> Listing:
+        """Save the new values of the listing; the address is not among them, so there is no address conflict."""
+        for field, value in data.items():
+            setattr(listing, field, value)
+        listing.full_clean()
+        # updated_at is set by save() only when it is among the saved fields.
+        self.repository.update(listing, [*data, "updated_at"])
+        logger.info("Listing %s updated: %s", listing.pk, ", ".join(data))
+        return listing
+
+    def delete_listing(self, listing: Listing) -> None:
+        """Delete the listing softly: the admin can restore it, the API cannot."""
+        self.repository.soft_delete(listing)
+        logger.info("Listing %s deleted", listing.pk)

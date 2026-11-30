@@ -51,12 +51,23 @@ docker compose up -d --wait db
 | `health/` | GET | все |
 | `locations/lands/`, `locations/cities/?land=` | GET | все |
 | `listings/` | GET (страницы: `page`, `page_size`) | все |
+| `listings/` | POST | арендодатель |
+| `listings/my/` | GET | арендодатель (свои объявления) |
 | `listings/{pk}/` | GET | все |
+| `listings/{pk}/` | PATCH, DELETE | владелец объявления |
 | `auth/register/` | POST | все |
 | `auth/login/`, `auth/refresh/`, `auth/logout/` | POST | все |
 | `auth/me/` | GET, PATCH | вошедший |
 | `auth/become-landlord/` | POST | арендатор |
 | `schema/`, `docs/`, `schema/redoc/` | GET | все |
+
+### Объявления арендодателя
+
+`POST listings/` создаёт объявление с вложенным адресом: известный адрес берётся из базы, новый создаётся. На
+одном адресе — одно живое объявление, второе получает 409 `address_taken`. `PATCH listings/{pk}/` правит своё
+объявление (`is_active: false` скрывает его из каталога), `DELETE` — мягкое удаление, ответ 204; восстанавливает
+администратор в админке. Скрытое или ещё не проверенное объявление владелец видит по `listings/{pk}/` и в
+`listings/my/`; остальным оно отвечает 404 `listing_not_found`. Чужое публичное объявление править нельзя — 403.
 
 ### Вход
 

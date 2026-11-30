@@ -6,18 +6,12 @@ from typing import Any
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
-from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.common.tests.factories import create_address, create_listing, create_user
+from apps.common.tests.factories import create_address, create_landlord, create_listing, create_user
 from apps.listings.models import City, District, Land, Listing
 from apps.users.constants import LANDLORD_GROUP
 from apps.users.models import User
-
-
-def create_landlord(email: str = "verified@example.com") -> User:
-    """Create a landlord whom the admin has already verified: only such a landlord's listings are public."""
-    return create_user(email, LANDLORD_GROUP, landlord_verified_at=timezone.now())
 
 
 class LocationApiTests(TestCase):
@@ -135,10 +129,10 @@ class ListingApiTests(TestCase):
         response = self.client.get("/api/v1/")
         self.assertEqual((response.status_code, response.json()), (404, {"detail": "Not found.", "code": "not_found"}))
 
-    def test_catalog_is_read_only_here(self) -> None:
-        """Writing to the catalog does not exist yet: 405."""
+    def test_writing_needs_login(self) -> None:
+        """The catalog is read without login, but a new listing needs it: 401."""
         response = self.client.post("/api/v1/listings/", {}, format="json")
-        self.assertEqual((response.status_code, response.json()["code"]), (405, "method_not_allowed"))
+        self.assertEqual((response.status_code, response.json()["code"]), (401, "not_authenticated"))
 
 
 class ListingPageTests(TestCase):

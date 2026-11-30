@@ -9,18 +9,13 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
-from apps.common.tests.factories import create_user
+from apps.common.tests.factories import bearer, create_user
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 from apps.users.models import User
 
 PASSWORD = "Kx9!veryStrong-pass"
 # A fast hasher: the tests create and check passwords many times, the real one is slow on purpose.
 FAST_PASSWORDS = override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
-
-
-def bearer(user: User) -> dict[str, str]:
-    """Return the Authorization header with a fresh access token of the user."""
-    return {"HTTP_AUTHORIZATION": f"Bearer {RefreshToken.for_user(user).access_token}"}
 
 
 @FAST_PASSWORDS

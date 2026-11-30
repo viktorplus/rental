@@ -1,10 +1,13 @@
 """Database queries for listings."""
 
+from collections.abc import Iterable
+from typing import Any
 from uuid import UUID
 
-from django.db.models import QuerySet
+from django.db.models import QuerySet, Value
+from django.db.models.functions import Lower
 
-from apps.listings.models import Listing
+from apps.listings.models import Address, Listing
 from apps.users.models import User, landlords
 
 
@@ -28,3 +31,56 @@ class ListingRepository:
         """Return the public listing with this pk, or None: what to do then is the service's choice."""
         # first() instead of get(): no record gives None, not an exception.
         return self.public_listings().filter(pk=listing_id).first()
+
+    def owner_listings(self, user: User) -> QuerySet[Listing]:
+        """Return all live listings of this owner, hidden ones and unverified ones too; the newest first."""
+        # The same JOIN as in public_listings(): ListingSerializer reads the address, city, land and district.
+        return (
+            Listing.objects.filter(owner=user)
+            .select_related("address__city__land", "address__district")
+            # pk last: listings created at the same moment keep one order, the pages do not overlap
+            .order_by("-created_at", "pk")
+        )
+
+    def visible_listing(self, listing_id: UUID, user: User | None) -> Listing | None:
+        """Return the listing with this pk if this user may see it: a public one, or their own live one."""
+        if user is None or not user.is_authenticated:
+            return self.get_public_listing(listing_id)
+        # One query: public OR own. A deleted listing is in neither, Listing.objects leaves it out.
+        return (self.public_listings() | self.owner_listings(user)).filter(pk=listing_id).first()
+
+    def find_address(self, data: dict[str, Any]) -> Address | None:
+        """Return the address with these parts, compared the way the unique_address constraint compares them."""
+        # unique_address compares the city, the postal code and the lower case of street, house and apartment.
+        # The same comparison here: the address the database would call a duplicate is found, not created again.
+        return (
+            Address.objects.alias(street_key=Lower("street"), house_key=Lower("house_number"),
+                                  apartment_key=Lower("apartment"))
+            .filter(city=data["city"], postal_code=data["postal_code"], street_key=Lower(Value(data["street"])),
+                    house_key=Lower(Value(data["house_number"])),
+                    apartment_key=Lower(Value(data.get("apartment", ""))))
+            .first()
+        )
+
+    def create_address(self, address: Address) -> Address:
+        """Save a new address."""
+        address.save()
+        return address
+
+    def live_listing_exists_at(self, address: Address) -> bool:
+        """Answer whether a live listing stands at this address; a deleted one does not count."""
+        return Listing.objects.filter(address=address).exists()
+
+    def create(self, listing: Listing) -> Listing:
+        """Save a new listing."""
+        listing.save()
+        return listing
+
+    def update(self, listing: Listing, fields: Iterable[str]) -> Listing:
+        """Save only these fields of the listing."""
+        listing.save(update_fields=list(fields))
+        return listing
+
+    def soft_delete(self, listing: Listing) -> None:
+        """Mark the listing deleted: the row stays with deleted_at, Listing.objects no longer returns it."""
+        listing.delete()

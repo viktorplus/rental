@@ -25,6 +25,11 @@
       "description": "The id of a land from the lands response."
     },
     {
+      "key": "city_pk",
+      "value": "",
+      "description": "The id of a city from the cities response: the city of a new listing."
+    },
+    {
       "key": "listing_pk",
       "value": "",
       "description": "The id of a listing from the listings response."
@@ -331,6 +336,134 @@
           "path": ["auth", "logout", ""]
         },
         "description": "Logout: 204, the refresh token goes to the blacklist, the cookies are deleted."
+      },
+      "response": []
+    },
+    {
+      "name": "login (landlord)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 200) {",
+              "    const tokens = pm.response.json();",
+              "    pm.collectionVariables.set(\"access\", tokens.access);",
+              "    pm.collectionVariables.set(\"refresh\", tokens.refresh);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"landlord1@example.com\", \"password\": \"{{password}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/auth/login/",
+          "host": ["{{base_url}}"],
+          "path": ["auth", "login", ""]
+        },
+        "description": "Login as the demo landlord landlord1@example.com; the test script saves both tokens. The requests for the landlord's listings go after it."
+      },
+      "response": []
+    },
+    {
+      "name": "listing create",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 201) {",
+              "    pm.collectionVariables.set(\"listing_pk\", pm.response.json().id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"title\": \"Altbau-am-Park\", \"description\": \"Hell\", \"price\": \"85.00\", \"rooms\": 2, \"max_guests\": 3, \"housing_type\": \"apartment\", \"is_active\": true, \"address\": {\"city\": \"{{city_pk}}\", \"street\": \"Invalidenstrasse\", \"house_number\": \"12\", \"apartment\": \"4\", \"postal_code\": \"10115\"}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/listings/",
+          "host": ["{{base_url}}"],
+          "path": ["listings", ""]
+        },
+        "description": "A new listing of the landlord: 201. An address that exists is found, a new one is created. A live listing at the address already: 409 address_taken. The test script saves the new id into listing_pk."
+      },
+      "response": []
+    },
+    {
+      "name": "listing patch",
+      "request": {
+        "method": "PATCH",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"price\": \"90.00\", \"is_active\": false}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/listings/{{listing_pk}}/",
+          "host": ["{{base_url}}"],
+          "path": ["listings", "{{listing_pk}}", ""]
+        },
+        "description": "The owner changes the listing; is_active false hides it from the catalog. The address does not change. Another landlord's public listing: 403, a hidden one: 404. PUT is 405."
+      },
+      "response": []
+    },
+    {
+      "name": "listings my",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/listings/my/",
+          "host": ["{{base_url}}"],
+          "path": ["listings", "my", ""]
+        },
+        "description": "All live listings of the landlord in pages, hidden ones too. A tenant: 403."
+      },
+      "response": []
+    },
+    {
+      "name": "listing delete",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/listings/{{listing_pk}}/",
+          "host": ["{{base_url}}"],
+          "path": ["listings", "{{listing_pk}}", ""]
+        },
+        "description": "The owner deletes the listing softly: 204. It leaves the catalog and my listings; only the admin can restore it."
       },
       "response": []
     }
