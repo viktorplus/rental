@@ -68,9 +68,10 @@ class ListingService:
                 if self.repository.live_listing_exists_at(address):
                     raise AddressTakenError()
                 listing = Listing(owner=owner, address=address, **fields)
-                # The model rules run before save(). One live listing per address is left to the check above and
-                # to the database: its unique index decides between two listings that come at the same moment.
-                listing.full_clean(validate_constraints=False)
+                # The model rules and constraints run before save(). The address alone is left out: a taken one is
+                # 409 from the check above, and the unique index of the database decides between two listings that
+                # come at the same moment.
+                listing.full_clean(exclude={"address"})
                 self.repository.create(listing)
         except IntegrityError as exc:
             # Both requests passed the check, the unique index let only one of them in. Any other database error

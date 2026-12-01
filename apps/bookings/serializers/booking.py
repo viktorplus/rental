@@ -12,8 +12,10 @@ from apps.bookings.models import Booking
 class BookingCreateSerializer(serializers.ModelSerializer):
     """Input of a new booking: the listing, the dates and the number of guests."""
 
-    # Only the UUID: whether it names a listing that can be booked, the service decides with the one rule of a public
-    # listing, so an unknown, deleted, hidden or not yet public listing gets one answer.
+    # A UUID, not PrimaryKeyRelatedField: the booking service finds the listing itself by the one rule of a public
+    # listing, as the catalog does, and locks its row. An unknown, deleted, hidden or not yet public listing gets
+    # 404 listing_not_found, as in the catalog. PrimaryKeyRelatedField would look the listing up a second time,
+    # without the lock, and would answer 400.
     listing = serializers.UUIDField()
 
     class Meta:

@@ -217,7 +217,7 @@
           "host": ["{{base_url}}"],
           "path": ["auth", "login", ""]
         },
-        "description": "Login by email: access and refresh in the body and in HttpOnly cookies. The test script saves both tokens into the collection variables. Wrong password or unknown email: 401 no_active_account; more attempts in a minute than the login rate of DEFAULT_THROTTLE_RATES allows: 429."
+        "description": "Login by email: access and refresh in the body. The test script saves both tokens into the collection variables. Wrong password or unknown email: 401 no_active_account; more attempts in a minute than the login rate of DEFAULT_THROTTLE_RATES allows: 429."
       },
       "response": []
     },
@@ -335,7 +335,7 @@
           "host": ["{{base_url}}"],
           "path": ["auth", "logout", ""]
         },
-        "description": "Logout: 204, the refresh token goes to the blacklist, the cookies are deleted."
+        "description": "Logout: 204, the refresh token goes to the blacklist."
       },
       "response": []
     },

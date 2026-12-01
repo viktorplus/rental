@@ -1,5 +1,7 @@
 """Tests of the users admin: the "Add user" form, the "awaiting verification" filter, the "verify landlord" action."""
 
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.http import HttpResponse
 from django.test import TestCase
@@ -67,6 +69,14 @@ class VerificationAdminTests(TestCase):
         self.tenant.refresh_from_db()
         self.assertIsNotNone(root.landlord_verified_at)
         self.assertIsNone(self.tenant.landlord_verified_at)
+
+    def test_action_moves_updated_at(self) -> None:
+        """The verification mark is a change of the user: updated_at gets the time of the action."""
+        past = timezone.now() - timedelta(days=1)
+        User.objects.filter(pk=self.waiting.pk).update(updated_at=past)
+        self.client.post(self.url, {"action": "verify_landlords", "_selected_action": [self.waiting.pk]})
+        self.waiting.refresh_from_db()
+        self.assertGreater(self.waiting.updated_at, past)
 
 
 class VerifyActionPermissionTests(TestCase):

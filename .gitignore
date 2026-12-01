@@ -26,8 +26,7 @@ htmlcov/
 .ruff_cache/
 .mypy_cache/
 
-# Files the curl examples write in the project folder: login cookies (tokens) and request bodies
-cookies.txt
+# Files the curl examples write in the project folder: request bodies
 body.json
 
 # IDE

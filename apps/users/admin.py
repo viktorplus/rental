@@ -75,6 +75,6 @@ class UserAdmin(ChangeHistoryAdmin, DjangoUserAdmin):
         with transaction.atomic():
             for landlord in to_verify:
                 landlord.landlord_verified_at = now
-                landlord.save(update_fields=["landlord_verified_at"])
+                landlord.save(update_fields=["landlord_verified_at", "updated_at"])
         self.message_user(request, _("Landlords verified: %(count)s") % {"count": len(to_verify)},
                           messages.SUCCESS)

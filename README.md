@@ -71,11 +71,10 @@ docker compose up -d --wait db
 
 ### Вход
 
-`auth/login/` по email и паролю отдаёт токены `access` и `refresh` — в теле ответа и в куках HttpOnly. Запрос с
-входом — заголовок `Authorization: Bearer <access>` (в Swagger — кнопка Authorize) или кука `access_token`.
-`auth/refresh/` выдаёт новую пару, `auth/logout/` отправляет `refresh` в чёрный список и удаляет куки.
-Регистрация отвечает 202 одинаково для свободного и занятого email. Флаг `Secure` кук задаёт `JWT_COOKIE_SECURE`
-в `.env`: `True` на сервере с HTTPS, `False` на `runserver`.
+`auth/login/` по email и паролю отдаёт токены `access` и `refresh` в теле ответа. Запрос с входом — заголовок
+`Authorization: Bearer <access>` (в Swagger — кнопка Authorize). `auth/refresh/` выдаёт новую пару,
+`auth/logout/` отправляет `refresh` в чёрный список; оба берут `refresh` из тела запроса. Регистрация отвечает
+202 одинаково для свободного и занятого email.
 
 ## Тесты и проверка кода
 

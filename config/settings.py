@@ -17,8 +17,6 @@ SECRET_KEY = env.str('SECRET_KEY')
 
 DEBUG = env.bool('DEBUG', default=False)
 ALLOWED_HOSTS = env.list('ALLOWED_HOSTS', default=[])
-# The login cookies go only over HTTPS when True: True on a server with HTTPS, False on runserver.
-JWT_COOKIE_SECURE = env.bool("JWT_COOKIE_SECURE", default=False)
 
 
 INSTALLED_APPS = [
@@ -51,8 +49,6 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     # the change history writes the user of the request as the author of each change
     'simple_history.middleware.HistoryRequestMiddleware',
-    # The access_token cookie becomes the Authorization header, if the request has no header of its own.
-    'apps.users.middleware.JWTCookieMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]

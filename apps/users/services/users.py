@@ -32,7 +32,7 @@ class UserService:
         user.set_password(data["password"])
         # The model rules run before save(). Email uniqueness is left to the check below and to the database:
         # its unique index decides between two registrations that come at the same moment.
-        user.full_clean(validate_unique=False, validate_constraints=False)
+        user.full_clean(validate_unique=False, validate_constraints=False)  # guard: a taken email gets the same 202
         if self.repository.email_exists(data["email"]):
             return
         try:

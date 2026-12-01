@@ -6,6 +6,13 @@ from django.db import models, transaction
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+UPDATED_AT = "updated_at"
+
+
+def has_updated_at(model: type[models.Model]) -> bool:
+    """Tell whether the model has the updated_at field: a deletion or a restore must then move it too."""
+    return any(field.name == UPDATED_AT for field in model._meta.concrete_fields)
+
 
 class SoftDeleteQuerySet(models.QuerySet):
     """Queryset whose delete() sets the deletion date instead of erasing rows."""
@@ -28,7 +35,7 @@ class SoftDeleteQuerySet(models.QuerySet):
             records = list(self)
             for record in records:
                 record.deleted_at = value
-                record.save(update_fields=["deleted_at"])
+                record.save(update_fields=record.deletion_fields())
         return len(records)
 
 
@@ -52,9 +59,9 @@ class SoftDeleteModel(models.Model):
         abstract = True
 
     def delete(self, using: str | None = None, keep_parents: bool = False) -> None:
-        """Mark the record as deleted: set the date and save this field only."""
+        """Mark the record as deleted: set the date and save only the deletion fields."""
         self.deleted_at = timezone.now()
-        self.save(update_fields=["deleted_at"])
+        self.save(update_fields=self.deletion_fields())
 
     def hard_delete(self, using: str | None = None, keep_parents: bool = False) -> tuple[int, dict[str, int]]:
         """Erase the record from the table for real."""
@@ -63,7 +70,11 @@ class SoftDeleteModel(models.Model):
     def restore(self) -> None:
         """Bring a deleted record back: clear the deletion date."""
         self.deleted_at = None
-        self.save(update_fields=["deleted_at"])
+        self.save(update_fields=self.deletion_fields())
+
+    def deletion_fields(self) -> list[str]:
+        """Fields a deletion or a restore saves: auto_now fills updated_at only when it is in update_fields."""
+        return ["deleted_at", UPDATED_AT] if has_updated_at(type(self)) else ["deleted_at"]
 
     @property
     def is_deleted(self) -> bool:

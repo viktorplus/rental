@@ -1,13 +1,11 @@
-"""Tests of registration, login, token refresh, logout, the profile and the HttpOnly cookies, through HTTP."""
+"""Tests of registration, login, token refresh, logout and the profile, through HTTP."""
 
-from datetime import timedelta
 from typing import Any
 
 from django.contrib.auth.models import Group
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
-from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from apps.common.tests.factories import bearer, create_user
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
@@ -45,7 +43,7 @@ class RegisterTests(AuthApiTestCase):
         return self.client.post("/api/v1/auth/register/", {**self.DATA, **data}, format="json")
 
     def test_free_email_gets_202_and_a_tenant(self) -> None:
-        """202 with one sentence: no profile, no tokens, no cookies; the user is a tenant with a hashed password."""
+        """202 with one sentence: no profile, no tokens; the user is a tenant with a hashed password."""
         response = self.register()
         self.assertEqual((response.status_code, response.json()), (202, self.ACCEPTED))
         self.assertEqual(response.cookies, {})
@@ -129,7 +127,7 @@ class LoginTests(AuthApiTestCase):
 
 
 class TokenTests(AuthApiTestCase):
-    """auth/refresh/ and auth/logout/: rotation, the blacklist, the refresh token from the body or the cookie."""
+    """auth/refresh/ and auth/logout/: rotation, the blacklist, the refresh token only from the body."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -143,7 +141,6 @@ class TokenTests(AuthApiTestCase):
     def test_refresh_rotates_and_old_refresh_is_rejected(self) -> None:
         """Refresh gives a new pair with a new refresh token; the old one used again gets 401 token_not_valid."""
         old = self.login("tenant@example.com").json()["refresh"]
-        self.client.cookies.clear()
         response = self.refresh(old)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(set(response.json()), {"access", "refresh"})
@@ -151,96 +148,43 @@ class TokenTests(AuthApiTestCase):
         again = self.refresh(old)
         self.assertEqual((again.status_code, again.json()["code"]), (401, "token_not_valid"))
 
-    def test_refresh_takes_token_from_cookie_without_body(self) -> None:
-        """A browser cannot read its HttpOnly cookie: without refresh in the body the cookie is used."""
+    def test_refresh_without_token_in_body_gets_400(self) -> None:
+        """After a login the body has no refresh token: 400, the field is required; nothing else is read."""
         self.login("tenant@example.com")
-        response = self.refresh()
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.cookies["refresh_token"].value, response.json()["refresh"])
-
-    def test_no_refresh_anywhere_gets_400(self) -> None:
-        """Neither the body nor the cookie has a refresh token: 400, the field is required."""
         response = self.refresh()
         self.assertEqual((response.status_code, response.json()["fields"]), (400, {
             "refresh": ["This field is required."],
         }))
 
-    def test_logout_blacklists_refresh_and_deletes_cookies(self) -> None:
-        """204; the refresh token is in the blacklist, so refresh with it gets 401; both cookies are deleted."""
+    def test_logout_blacklists_refresh(self) -> None:
+        """204; the refresh token is in the blacklist, so refresh with it gets 401."""
         refresh = self.login("tenant@example.com").json()["refresh"]
         response = self.client.post("/api/v1/auth/logout/", {"refresh": refresh}, format="json")
         self.assertEqual(response.status_code, 204)
-        for name in ("access_token", "refresh_token"):
-            with self.subTest(cookie=name):
-                self.assertEqual((response.cookies[name].value, response.cookies[name]["max-age"]), ("", 0))
         self.assertEqual(self.refresh(refresh).status_code, 401)
 
-    def test_logout_with_bad_refresh_still_deletes_cookies(self) -> None:
-        """A broken or already revoked refresh token: 401 token_not_valid, but both cookies are deleted anyway."""
-        self.login("tenant@example.com")
+    def test_logout_with_bad_refresh_gets_401(self) -> None:
+        """A broken or already revoked refresh token: 401 token_not_valid."""
         response = self.client.post("/api/v1/auth/logout/", {"refresh": "not-a-token"}, format="json")
         self.assertEqual((response.status_code, response.json()["code"]), (401, "token_not_valid"))
-        for name in ("access_token", "refresh_token"):
-            with self.subTest(cookie=name):
-                self.assertEqual((response.cookies[name].value, response.cookies[name]["max-age"]), ("", 0))
 
-    def test_logout_by_cookie_without_body(self) -> None:
-        """Logout of a browser: the refresh token comes from the cookie and goes to the blacklist."""
+    def test_logout_without_token_in_body_gets_400(self) -> None:
+        """After a login the body has no refresh token: 400, the field is required, the token stays valid."""
         refresh = self.login("tenant@example.com").json()["refresh"]
-        self.assertEqual(self.client.post("/api/v1/auth/logout/").status_code, 204)
-        self.assertEqual(self.refresh(refresh).status_code, 401)
+        response = self.client.post("/api/v1/auth/logout/", {}, format="json")
+        self.assertEqual((response.status_code, response.json()["fields"]), (400, {
+            "refresh": ["This field is required."],
+        }))
+        self.assertEqual(self.refresh(refresh).status_code, 200)
 
-
-class CookieTests(AuthApiTestCase):
-    """The login and refresh responses set HttpOnly cookies; Secure comes from the JWT_COOKIE_SECURE setting."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        """Create a tenant with a known password."""
-        cls.user = create_user("tenant@example.com", TENANT_GROUP, password=PASSWORD)
-
-    def test_login_sets_httponly_lax_cookies_for_token_lifetime(self) -> None:
-        """Both cookies: HttpOnly, SameSite=Lax, path /, max-age = the token lifetime, no Secure by default."""
-        response = self.login("tenant@example.com")
-        tokens = response.json()
-        for name, key, max_age in (("access_token", "access", 15 * 60), ("refresh_token", "refresh", 24 * 3600)):
-            with self.subTest(cookie=name):
-                cookie = response.cookies[name]
-                self.assertEqual(cookie.value, tokens[key])
-                self.assertEqual((cookie["httponly"], cookie["samesite"], cookie["path"], cookie["max-age"]),
-                                 (True, "Lax", "/", max_age))
-                self.assertEqual(cookie["secure"], "")
-
-    def test_secure_flag_follows_setting(self) -> None:
-        """JWT_COOKIE_SECURE=True (a server with HTTPS): the cookies are sent only over HTTPS."""
-        with self.settings(JWT_COOKIE_SECURE=True):
-            response = self.login("tenant@example.com")
-        self.assertTrue(response.cookies["access_token"]["secure"])
-        self.assertTrue(response.cookies["refresh_token"]["secure"])
-
-    def test_access_cookie_without_header_logs_in(self) -> None:
-        """The middleware turns the access_token cookie into the Authorization header."""
-        self.client.cookies["access_token"] = str(RefreshToken.for_user(self.user).access_token)
-        response = self.client.get("/api/v1/auth/me/")
-        self.assertEqual((response.status_code, response.json()["email"]), (200, "tenant@example.com"))
-
-    def test_header_wins_over_cookie(self) -> None:
-        """Both a header and a cookie: the header decides who is logged in."""
-        other = create_user("other@example.com", TENANT_GROUP)
-        self.client.cookies["access_token"] = str(RefreshToken.for_user(self.user).access_token)
-        response = self.client.get("/api/v1/auth/me/", **bearer(other))
-        self.assertEqual(response.json()["email"], "other@example.com")
-
-    def test_expired_or_broken_cookie_is_left_out(self) -> None:
-        """A dead access_token cookie does not log in: open addresses answer 200, closed ones 401 not_authenticated."""
-        expired = AccessToken.for_user(self.user)
-        expired.set_exp(lifetime=-timedelta(minutes=1))
-        for name, token in (("expired", str(expired)), ("broken", "not-a-token")):
-            with self.subTest(cookie=name):
-                self.client.cookies["access_token"] = token
-                self.assertEqual(self.client.get("/api/v1/listings/").status_code, 200)
-                response = self.client.get("/api/v1/auth/me/")
-                self.assertEqual((response.status_code, response.json()["code"]), (401, "not_authenticated"))
+    def test_answers_carry_tokens_only_in_the_body(self) -> None:
+        """Login, refresh and logout set nothing in the browser: no Set-Cookie header in any of them."""
+        login = self.login("tenant@example.com")
+        refresh = self.refresh(login.json()["refresh"])
+        logout = self.client.post("/api/v1/auth/logout/", {"refresh": refresh.json()["refresh"]}, format="json")
+        for name, response in (("login", login), ("refresh", refresh), ("logout", logout)):
+            with self.subTest(answer=name):
+                self.assertEqual(response.cookies, {})
 
 
 class AccessTests(AuthApiTestCase):

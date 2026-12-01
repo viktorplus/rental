@@ -2,6 +2,7 @@
 
 import uuid
 from typing import Any
+from unittest import mock
 
 from django.db import connection
 from django.test import TestCase
@@ -128,6 +129,21 @@ class ListingCreateTests(ListingWriteTestCase):
         self.assertEqual((response.status_code, response.json()["code"]), (400, "invalid"))
         self.assertEqual(set(response.json()["fields"]), {"price", "address"})
         self.assertIn("postal_code", response.json()["fields"]["address"])
+
+    def test_constraint_without_field_validator_is_400(self) -> None:
+        """The price validator is gone, its CHECK stays: the model check of the service answers 400, not 500.
+
+        Django keeps Field.validators as a cached_property: its value lives in the field's __dict__, so
+        mock.patch.dict over that __dict__ takes the validators away for this test and puts them back after.
+        """
+        price = Listing._meta.get_field("price")
+        with mock.patch.dict(price.__dict__, {"validators": []}):
+            response = self.post(self.landlord, {**self.listing_data(), "price": "0"})
+        self.assertEqual((response.status_code, response.json()["code"]), (400, "invalid"))
+        self.assertEqual(response.json()["fields"], {
+            "non_field_errors": ["Constraint “listing_price_positive” is violated."],
+        })
+        self.assertFalse(Listing.objects.exists())
 
     def test_unverified_landlord_sees_new_listing_only_in_my(self) -> None:
         """A landlord the admin has not verified yet: the listing is created and in my, but not in the catalog."""
