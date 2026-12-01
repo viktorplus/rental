@@ -1,0 +1,53 @@
+"""Catalog filters: the query parameters of listings/ that narrow the public listings down."""
+
+from typing import Any
+
+from django import forms
+from django.db.models import Q, QuerySet
+from django.utils.translation import gettext_lazy as _
+from django_filters import CharFilter, ChoiceFilter, FilterSet, NumberFilter
+
+from apps.listings.choices import HousingType
+from apps.listings.models import Listing
+
+# Pairs of range parameters: the lower bound may not be above the upper one.
+RANGES = (("price_min", "price_max"), ("rooms_min", "rooms_max"))
+
+
+class ListingFilterForm(forms.Form):
+    """The form django-filter checks the parameters with: on top of each value, the ranges as a whole."""
+
+    def clean(self) -> dict[str, Any]:
+        """Turn a range whose lower bound is above the upper one into an error of the lower parameter."""
+        cleaned = super().clean()
+        for low, high in RANGES:
+            if cleaned.get(low) is not None and cleaned.get(high) is not None and cleaned[low] > cleaned[high]:
+                self.add_error(low, _("Must not be greater than %(high)s.") % {"high": high})
+        return cleaned
+
+
+class ListingFilter(FilterSet):
+    """Price and rooms from-to, the housing type and the place; an empty parameter is not applied.
+
+    A wrong value is a form error: DjangoFilterBackend raises it as a ValidationError, the common handler answers
+    400 invalid with the parameter under fields.
+    """
+
+    price_min = NumberFilter(field_name="price", lookup_expr="gte")
+    price_max = NumberFilter(field_name="price", lookup_expr="lte")
+    rooms_min = NumberFilter(field_name="rooms", lookup_expr="gte")
+    rooms_max = NumberFilter(field_name="rooms", lookup_expr="lte")
+    housing_type = ChoiceFilter(choices=HousingType.choices)
+    location = CharFilter(method="filter_location", label=_("Part of the city, district or land name"))
+
+    class Meta:
+        model = Listing
+        fields = ["price_min", "price_max", "rooms_min", "rooms_max", "housing_type", "location"]
+        form = ListingFilterForm
+
+    def filter_location(self, queryset: QuerySet[Listing], name: str, value: str) -> QuerySet[Listing]:
+        """Leave the listings whose city, district or land name contains the text, ignoring letter case."""
+        # One condition with OR over three tables: the address, city, district and land are already joined
+        # for the answer (select_related), and a foreign key never multiplies the rows.
+        return queryset.filter(Q(address__city__name__icontains=value) | Q(address__district__name__icontains=value)
+                               | Q(address__city__land__name__icontains=value))

@@ -466,6 +466,65 @@
         "description": "The owner deletes the listing softly: 204. It leaves the catalog and my listings; only the admin can restore it."
       },
       "response": []
+    },
+    {
+      "name": "listings search",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/listings/?location=berlin&price_min=50&price_max=150&rooms_min=1&rooms_max=3&housing_type=apartment&search=altbau&ordering=price",
+          "host": ["{{base_url}}"],
+          "path": ["listings", ""],
+          "query": [
+            {
+              "key": "location",
+              "value": "berlin",
+              "description": "Part of the city, district or land name."
+            },
+            {
+              "key": "price_min",
+              "value": "50",
+              "description": "Night price from, inclusive."
+            },
+            {
+              "key": "price_max",
+              "value": "150",
+              "description": "Night price up to, inclusive."
+            },
+            {
+              "key": "rooms_min",
+              "value": "1",
+              "description": "Rooms from."
+            },
+            {
+              "key": "rooms_max",
+              "value": "3",
+              "description": "Rooms up to."
+            },
+            {
+              "key": "housing_type",
+              "value": "apartment",
+              "description": "apartment, house, studio or room."
+            },
+            {
+              "key": "search",
+              "value": "altbau",
+              "description": "Words in the title or description."
+            },
+            {
+              "key": "ordering",
+              "value": "price",
+              "description": "price or created_at; with a minus - descending."
+            }
+          ]
+        },
+        "description": "The catalog with filters, search and ordering; untick a parameter in Params to switch it off. A wrong value, an unknown ordering or min above max: 400 invalid with the parameter under fields."
+      },
+      "response": []
     }
   ]
 }

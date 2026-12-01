@@ -30,6 +30,8 @@ INSTALLED_APPS = [
     'simple_history',
     'rest_framework',
     'drf_spectacular',
+    # Catalog filters by query parameters: FilterSet classes and DjangoFilterBackend.
+    'django_filters',
     # The refresh token blacklist: logout and rotation put tokens there; it has its own tables, hence migrate.
     'rest_framework_simplejwt.token_blacklist',
 

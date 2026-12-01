@@ -32,7 +32,7 @@ class ApiDocsTests(SimpleTestCase):
         self.assertEqual(set(schema["components"]["schemas"]["Health"]["properties"]), {"status", "database"})
 
     def test_schema_describes_catalog(self) -> None:
-        """The catalog addresses are in the schema: ?land= of the cities, page parameters, {pk} as in the code."""
+        """The catalog addresses are in the schema: ?land= of the cities, filters and pages, {pk} as in the code."""
         paths = self.client.get("/api/v1/schema/", {"format": "json"}).json()["paths"]
         self.assertLessEqual({"/api/v1/locations/lands/", "/api/v1/locations/cities/", "/api/v1/listings/",
                               "/api/v1/listings/{pk}/"}, set(paths))
@@ -42,7 +42,10 @@ class ApiDocsTests(SimpleTestCase):
             return [parameter["name"] for parameter in paths[path]["get"].get("parameters", [])]
 
         self.assertEqual(parameters("/api/v1/locations/cities/"), ["land"])
-        self.assertEqual(parameters("/api/v1/listings/"), ["page", "page_size"])
+        self.assertEqual(parameters("/api/v1/listings/"), [
+            "housing_type", "location", "ordering", "page", "page_size", "price_max", "price_min", "rooms_max",
+            "rooms_min", "search"])
+        self.assertEqual(parameters("/api/v1/listings/my/"), ["page", "page_size"])
         self.assertEqual(parameters("/api/v1/listings/{pk}/"), ["pk"])
 
     def test_schema_is_valid_without_warnings(self) -> None:

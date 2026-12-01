@@ -4,8 +4,9 @@ Backend приложения для аренды жилья на Django REST Fra
 
 ## Стек
 
-Python 3.14, Django 6.1, Django REST Framework, drf-spectacular (Swagger), вход по JWT (djangorestframework-simplejwt), MySQL 8.4 в Docker, SQLite для
-разработки, django-environ (`.env`), Faker (демо-данные), ruff.
+Python 3.14, Django 6.1, Django REST Framework, drf-spectacular (Swagger), вход по JWT (djangorestframework-simplejwt),
+фильтры каталога (django-filter), MySQL 8.4 в Docker, SQLite для разработки, django-environ (`.env`), Faker (демо-данные),
+ruff.
 
 ## Запуск
 
@@ -50,7 +51,7 @@ docker compose up -d --wait db
 |---|---|---|
 | `health/` | GET | все |
 | `locations/lands/`, `locations/cities/?land=` | GET | все |
-| `listings/` | GET (страницы: `page`, `page_size`) | все |
+| `listings/` | GET (поиск, фильтры, сортировка, страницы: `page`, `page_size`) | все |
 | `listings/` | POST | арендодатель |
 | `listings/my/` | GET | арендодатель (свои объявления) |
 | `listings/{pk}/` | GET | все |
@@ -68,6 +69,21 @@ docker compose up -d --wait db
 объявление (`is_active: false` скрывает его из каталога), `DELETE` — мягкое удаление, ответ 204; восстанавливает
 администратор в админке. Скрытое или ещё не проверенное объявление владелец видит по `listings/{pk}/` и в
 `listings/my/`; остальным оно отвечает 404 `listing_not_found`. Чужое публичное объявление править нельзя — 403.
+
+### Поиск, фильтры, сортировка
+
+| Параметр `listings/` | Что делает |
+|---|---|
+| `price_min`, `price_max` | цена ночи от и до, включительно |
+| `rooms_min`, `rooms_max` | комнат от и до, включительно |
+| `housing_type` | тип жилья: `apartment`, `house`, `studio`, `room` |
+| `location` | часть названия города, района или земли, без учёта регистра |
+| `search` | слова в заголовке или описании, без учёта регистра |
+| `ordering` | `price`, `created_at` (с минусом — по убыванию); без параметра — новые сверху |
+
+Параметры складываются: `?location=berlin&price_max=100&ordering=price`; пустой параметр не применяется. Неверное
+значение — 400 `invalid` с ошибкой в `fields` под именем параметра: не число в `price_min`, неизвестный
+`housing_type`, неизвестное поле в `ordering`, `price_min` больше `price_max`. `listings/my/` фильтры не применяет.
 
 ### Вход
 
