@@ -69,12 +69,12 @@ class UserAdmin(ChangeHistoryAdmin, DjangoUserAdmin):
     @admin.action(description=_("Verify landlord"), permissions=["verify_landlord"])
     def verify_landlords(self, request: HttpRequest, queryset: QuerySet) -> None:
         """Mark the selected landlords as verified; other users and already verified landlords are left alone."""
-        landlords = list(unverified_landlords(queryset))
+        to_verify = list(unverified_landlords(queryset))
         now = timezone.now()
         # Record by record: save() adds each mark to the history with the user who set it.
         with transaction.atomic():
-            for landlord in landlords:
+            for landlord in to_verify:
                 landlord.landlord_verified_at = now
                 landlord.save(update_fields=["landlord_verified_at"])
-        self.message_user(request, _("Landlords verified: %(count)s") % {"count": len(landlords)},
+        self.message_user(request, _("Landlords verified: %(count)s") % {"count": len(to_verify)},
                           messages.SUCCESS)

@@ -129,7 +129,7 @@
             {
               "key": "page_size",
               "value": "20",
-              "description": "Up to 50: a larger value is cut to 50."
+              "description": "Up to max_page_size of DefaultPagination: a larger value is cut to it."
             }
           ]
         },
@@ -217,7 +217,7 @@
           "host": ["{{base_url}}"],
           "path": ["auth", "login", ""]
         },
-        "description": "Login by email: access and refresh in the body and in HttpOnly cookies. The test script saves both tokens into the collection variables. Wrong password or unknown email: 401 no_active_account; the 11th attempt in a minute: 429."
+        "description": "Login by email: access and refresh in the body and in HttpOnly cookies. The test script saves both tokens into the collection variables. Wrong password or unknown email: 401 no_active_account; more attempts in a minute than the login rate of DEFAULT_THROTTLE_RATES allows: 429."
       },
       "response": []
     },

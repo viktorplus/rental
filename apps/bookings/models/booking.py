@@ -23,7 +23,7 @@ class Booking(BaseModel):
     """Booking: a tenant takes a listing from the check-in date to the check-out date."""
 
     # Where a status may move to; the other four statuses are final. clean() checks every status change against
-    # this table, and the services call full_clean() before they save a new status.
+    # this table.
     ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
         BookingStatus.PENDING: frozenset({BookingStatus.CONFIRMED, BookingStatus.REJECTED, BookingStatus.CANCELLED,
                                           BookingStatus.EXPIRED}),
