@@ -77,13 +77,18 @@ echo "IP: $IP"
 
 wait_ssh
 
-say "Code: the last commit of the project -> ~/app"
-# ~/app is replaced by the commit except .env and backups/ (copies of the database, backup_mysql.sh):
-# files deleted from the repo disappear from the server too.
-# The database and logs live in Docker volumes, not in ~/app. The deploy folder stays out of the archive
-# (export-ignore in .gitattributes of the project).
-git -C "$APP" -c core.autocrlf=false archive --format=tar HEAD \
-  | ssh_srv 'mkdir -p ~/app && find ~/app -mindepth 1 -maxdepth 1 ! -name .env ! -name backups -exec rm -rf {} + && tar -x -C ~/app'
+if ssh_srv 'test -d ~/app/.git'; then
+  # autoupdate.cmd made ~/app a clone of the deploy branch: an archive would mix a commit into that clone
+  say "Code: auto-update is on - git push to main, the server pulls the deploy branch itself"
+else
+  say "Code: the last commit of the project -> ~/app"
+  # ~/app is replaced by the commit except .env and backups/ (copies of the database, backup_mysql.sh):
+  # files deleted from the repo disappear from the server too.
+  # The database and logs live in Docker volumes, not in ~/app. The deploy folder stays out of the archive
+  # (export-ignore in .gitattributes of the project).
+  git -C "$APP" -c core.autocrlf=false archive --format=tar HEAD \
+    | ssh_srv 'mkdir -p ~/app && find ~/app -mindepth 1 -maxdepth 1 ! -name .env ! -name backups -exec rm -rf {} + && tar -x -C ~/app'
+fi
 
 env_and_up
 

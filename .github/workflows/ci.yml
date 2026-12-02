@@ -1,0 +1,113 @@
+# Checks on GitHub: on every push to main and every pull request - ruff, Django checks, migrations and tests on SQLite,
+# the same tests on MySQL, and the image build. After all three are green on a push to main the deploy branch moves to
+# that commit; the server pulls deploy itself (deploy/autoupdate.cmd). No secrets here and none in the repository
+# settings: GitHub never connects to the server.
+# Every action is pinned by the full hash of its commit (the tag in the comment): a tag can be moved, a hash cannot.
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# The token of the workflow only reads the code; the deploy-branch job asks for more itself.
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    # Not secrets: there is no .env here, settings.py reads these variables; the tests run on SQLite
+    # and create their own database (the seed tests set SEED_USER_PASSWORD themselves).
+    env:
+      DEBUG: "False"
+      MYSQL: "False"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.14"
+      # mysqlclient from requirements.txt is built from source on Linux: it needs the MySQL client headers
+      # and pkg-config (the compiler is already on the runner)
+      - name: Install the MySQL client headers
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libmysqlclient-dev
+      - name: Install the dependencies
+        run: pip install -r requirements-dev.txt
+      # settings.py needs SECRET_KEY: a new random one for every run, it lives only in this job
+      - name: Make a SECRET_KEY for this run
+        run: echo "SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(50))')" >> "$GITHUB_ENV"
+      - name: Ruff
+        run: ruff check .
+      - name: Django checks
+        run: python manage.py check
+      - name: No model change without a migration
+        run: python manage.py makemigrations --check --dry-run
+      - name: Tests (SQLite)
+        run: python manage.py test
+
+  mysql:
+    runs-on: ubuntu-latest
+    # A MySQL of this job only, the same version as in docker-compose.yml: a migration or a query that works on SQLite
+    # and fails on MySQL stops here, not on the server. It lives as long as the job; its password is not a secret
+    # of the project, nothing else can reach this database.
+    services:
+      db:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-root
+          MYSQL_DATABASE: rental
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -u root -pci-only-root --silent"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    # The tests create and drop their own database test_rental (charset and collation from settings.py);
+    # root may create it, so no extra grant is needed here.
+    env:
+      DEBUG: "False"
+      MYSQL: "True"
+      DB_NAME: rental
+      DB_USER: root
+      DB_PASSWORD: ci-only-root
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.14"
+      - name: Install the MySQL client headers
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libmysqlclient-dev
+      - name: Install the dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Make a SECRET_KEY for this run
+        run: echo "SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(50))')" >> "$GITHUB_ENV"
+      - name: Tests (MySQL)
+        run: python manage.py test --noinput
+
+  image:
+    runs-on: ubuntu-latest
+    # The server builds the same Dockerfile (docker compose up -d --build): an image that does not build stops here
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Build the image
+        run: docker build .
+
+  deploy-branch:
+    # only after all three checks are green, only for a push to main (a pull request does not move it)
+    needs: [checks, mysql, image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # to push the deploy branch the token needs write access to the repository code
+    permissions:
+      contents: write
+    # two pushes in a row: the runs move the branch one after another
+    concurrency: deploy-branch
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      # A fast-forward only, without --force: if deploy is not behind this commit, the push fails and the server keeps
+      # the code it has.
+      - name: Move the deploy branch to the checked commit
+        run: git push origin HEAD:refs/heads/deploy

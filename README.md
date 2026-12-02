@@ -373,3 +373,25 @@ UserKnownHostsFile=deploy/.state/known_hosts backups/mysql.sql ec2-user@<IP>:app
 создайте через `ssh.cmd`), и на сервере `cd ~/app && docker compose stop web && ./restore_mysql.sh
 backups/mysql.sql && docker compose start web`. Новый `deploy.cmd` оставляет на сервере `.env` и `backups/`;
 `destroy.cmd` удаляет сервер вместе с базой и копиями.
+
+## Автообновление
+
+Цепочка: push в `main` → проверки GitHub → ветка `deploy` → сервер.
+
+- `.github/workflows/ci.yml` на каждый push в `main` и pull request запускает три проверки: `checks` (`ruff check .`,
+  `check`, `makemigrations --check --dry-run`, тесты на SQLite), `mysql` (те же тесты на MySQL 8.4) и `image`
+  (`docker build .`). Секретов нет: переменные для тестов — заглушки, `SECRET_KEY` создаётся в прогоне. Действия
+  GitHub закреплены полным хэшем коммита.
+- Когда все три проверки зелёные, job `deploy-branch` сдвигает ветку `deploy` на этот коммит (только вперёд, без
+  `--force`). Красные проверки — `deploy` не двигается, сервер работает на прежнем коде.
+- Сервер раз в минуту (таймер systemd `app-autoupdate`) смотрит ветку `deploy`; есть новый коммит — обновляет код и
+  выполняет `docker compose up -d --build`. `.env` и `backups/` при этом остаются.
+
+Включить один раз, когда сервер уже работает и проект лежит на GitHub:
+
+1. `deploy/autoupdate.cmd` — на сервере создаётся ключ, скрипт печатает публичную часть.
+2. GitHub: Settings → Deploy keys → Add deploy key, вставить ключ, «Allow write access» не ставить; ответить `y`.
+3. `~/app` на сервере становится клоном ветки `deploy`, таймер включается.
+
+Дальше вместо `deploy.cmd` — `git push`: через минуту-две после зелёных проверок сервер работает на новом коде.
+Журнал — `journalctl -u app-autoupdate` через `ssh.cmd`. После `destroy.cmd` удалите Deploy key в репозитории.
