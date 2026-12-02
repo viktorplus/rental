@@ -1,0 +1,197 @@
+"""The access table: every API address against four kinds of visitors, as the "Доступ" table of the README says.
+
+The visitors: not logged in, the tenant (a side of the booking and the author of the review), the landlord (the owner
+of the listing) and a stranger: logged in with both roles, but a side of nothing. A request carries no data or only
+data that is valid and changes nothing, so the answer shows how far the visitor got: 200 or 204 is allowed, 400 is
+allowed but the empty input is wrong, 409 is allowed but the state forbids it, 401 is "log in", 403 is "not you".
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from django.core.cache import cache
+from django.test import TestCase
+from django.urls import get_resolver, reverse
+from rest_framework.test import APIClient
+
+from apps.bookings.choices import BookingStatus
+from apps.common.tests.factories import (
+    bearer,
+    create_booking,
+    create_landlord,
+    create_listing,
+    create_review,
+    create_tenant,
+    create_user,
+)
+from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
+from apps.users.models import User
+
+# The kinds of visitors in the order they are sent. The visitor who changes data (a tenant who edits his review,
+# deletes it, becomes a landlord) goes last, so that the others still find the object as it was.
+ORDER = ("anonymous", "landlord", "stranger", "tenant")
+
+
+@dataclass
+class World:
+    """The people and the objects the table points at."""
+
+    users: dict[str, User | None]
+    listing_id: str
+    booking_id: str
+    dead_booking_id: str
+    review_to_edit_id: str
+    review_to_delete_id: str
+
+
+@dataclass
+class Row:
+    """One address with one method: the answer for each visitor (anonymous, tenant, landlord, stranger)."""
+
+    name: str
+    method: str
+    answers: tuple[int, int, int, int]
+    kwargs: Callable[[World], dict[str, str]] = lambda world: {}
+    data: dict[str, Any] | None = None
+
+
+def listing(world: World) -> dict[str, str]:
+    """The route parameter of the public listing."""
+    return {"pk": world.listing_id}
+
+
+def booking(world: World) -> dict[str, str]:
+    """The route parameter of the waiting booking of the tenant."""
+    return {"pk": world.booking_id}
+
+
+def dead_booking(world: World) -> dict[str, str]:
+    """The route parameter of a cancelled booking: its sides may act, but the state refuses every action."""
+    return {"pk": world.dead_booking_id}
+
+
+def review_to_edit(world: World) -> dict[str, str]:
+    """The route parameter of the review the tenant edits."""
+    return {"pk": world.review_to_edit_id}
+
+
+def review_to_delete(world: World) -> dict[str, str]:
+    """The route parameter of the review the tenant deletes."""
+    return {"pk": world.review_to_delete_id}
+
+
+# Answers go in the order: anonymous, tenant, landlord, stranger. Rows by the "Доступ" table of the README.
+TABLE = [
+    Row("health", "GET", (200, 200, 200, 200)),
+    Row("register", "POST", (400, 400, 400, 400), data={}),
+    Row("login", "POST", (400, 400, 400, 400), data={}),
+    Row("refresh", "POST", (400, 400, 400, 400), data={}),
+    Row("logout", "POST", (400, 400, 400, 400), data={}),
+    Row("me", "GET", (401, 200, 200, 200)),
+    Row("me", "PATCH", (401, 200, 200, 200), data={}),
+    Row("land-list", "GET", (200, 200, 200, 200)),
+    Row("city-list", "GET", (200, 200, 200, 200)),
+    Row("listing-list", "GET", (200, 200, 200, 200)),
+    Row("listing-list", "POST", (401, 403, 400, 400), data={}),
+    Row("listing-detail", "GET", (200, 200, 200, 200), listing),
+    Row("listing-detail", "PATCH", (401, 403, 200, 403), listing, data={}),
+    Row("listing-detail", "DELETE", (401, 403, 409, 403), listing),
+    Row("listing-my", "GET", (401, 403, 200, 200)),
+    Row("listing-reviews", "GET", (200, 200, 200, 200), listing),
+    Row("booking-list", "GET", (401, 200, 200, 200)),
+    Row("booking-list", "POST", (401, 400, 403, 400), data={}),
+    Row("booking-incoming", "GET", (401, 403, 200, 200)),
+    Row("booking-detail", "GET", (401, 200, 200, 403), booking),
+    Row("booking-confirm", "POST", (401, 403, 409, 403), dead_booking),
+    Row("booking-reject", "POST", (401, 403, 409, 403), dead_booking),
+    Row("booking-cancel", "POST", (401, 409, 409, 403), dead_booking, data={}),
+    Row("review-list", "POST", (401, 400, 403, 400), data={}),
+    Row("review-detail", "PATCH", (401, 200, 403, 403), review_to_edit, data={"rating": 4}),
+    Row("review-detail", "DELETE", (401, 204, 403, 403), review_to_delete),
+    Row("popular-search-list", "GET", (200, 200, 200, 200)),
+    Row("popular-listing-list", "GET", (200, 200, 200, 200)),
+    Row("schema", "GET", (200, 200, 200, 200)),
+    Row("swagger-ui", "GET", (200, 200, 200, 200)),
+    Row("redoc", "GET", (200, 200, 200, 200)),
+    # Last: the tenant really becomes a landlord, and the stranger already is one (the same answer, 200).
+    Row("become-landlord", "POST", (401, 200, 403, 200), data={}),
+]
+
+
+def api_route_names() -> set[str]:
+    """Return the names of all routes under api/v1/ that the URL resolver knows."""
+    names: set[str] = set()
+
+    def walk(patterns: list[Any], prefix: str) -> None:
+        """Go through the patterns and the included lists, keeping the route written so far."""
+        for pattern in patterns:
+            route = prefix + str(pattern.pattern)
+            if hasattr(pattern, "url_patterns"):
+                walk(pattern.url_patterns, route)
+            elif pattern.name and route.startswith("api/v1/"):
+                names.add(pattern.name)
+
+    walk(get_resolver().url_patterns, "")
+    return names
+
+
+class AccessTableTests(TestCase):
+    """Each address answers each visitor as the table says."""
+
+    client_class = APIClient
+
+    def setUp(self) -> None:
+        """Clear the cache: the login limit keeps its counters there."""
+        cache.clear()
+
+    @staticmethod
+    def build_world() -> World:
+        """Create the visitors and the objects of the table."""
+        landlord = create_landlord()
+        tenant = create_tenant()
+        stranger = create_user("stranger@example.com", TENANT_GROUP, LANDLORD_GROUP)
+        public_listing = create_listing(owner=landlord)
+        waiting = create_booking(public_listing, tenant, start_in=10)
+        dead = create_booking(public_listing, tenant, start_in=30, status=BookingStatus.CANCELLED)
+        # Two stays that ended within the review window (60 days): each with its own review.
+        reviews = [create_review(create_booking(public_listing, tenant, start_in=start, status=BookingStatus.COMPLETED))
+                   for start in (-20, -40)]
+        return World({"anonymous": None, "tenant": tenant, "landlord": landlord, "stranger": stranger},
+                     str(public_listing.pk), str(waiting.pk), str(dead.pk), str(reviews[0].pk), str(reviews[1].pk))
+
+    def send(self, user: User | None, row: Row, world: World) -> int:
+        """Send the request of the row as the user (None: without login) and return the status."""
+        url = reverse(row.name, kwargs=row.kwargs(world))
+        auth = bearer(user) if user else {}
+        if row.method == "GET":
+            response = self.client.get(url, **auth)
+        elif row.method == "DELETE":
+            response = self.client.delete(url, **auth)
+        else:
+            response = getattr(self.client, row.method.lower())(url, row.data, format="json", **auth)
+        return response.status_code
+
+    def test_every_address_answers_every_visitor_by_the_table(self) -> None:
+        """The status of each address and method for: no login, tenant, landlord, stranger."""
+        world = self.build_world()
+        kinds = ("anonymous", "tenant", "landlord", "stranger")
+        for row in TABLE:
+            answers = dict(zip(kinds, row.answers, strict=True))
+            for kind in ORDER:
+                with self.subTest(address=row.name, method=row.method, visitor=kind):
+                    self.assertEqual(self.send(world.users[kind], row, world), answers[kind])
+
+    def test_api_root_is_not_found_for_everyone(self) -> None:
+        """/api/v1/ is no address: the common JSON 404 for every visitor, logged in or not."""
+        world = self.build_world()
+        for kind, user in world.users.items():
+            with self.subTest(visitor=kind):
+                response = self.client.get("/api/v1/", **(bearer(user) if user else {}))
+                self.assertEqual((response.status_code, response.json()["code"]), (404, "not_found"))
+
+    def test_table_has_every_route_of_the_project(self) -> None:
+        """A route that the resolver knows and the table does not is a failure: an address nobody checked."""
+        in_table = {row.name for row in TABLE}
+        self.assertEqual(api_route_names() - in_table, set(), "routes without a row in the access table")
+        self.assertEqual(in_table - api_route_names(), set(), "rows of routes that do not exist")
