@@ -349,3 +349,27 @@ default`. Верните прежний пароль или смените ег�
 
 `docker system df` — сколько места занимает Docker. `docker compose down -v` удаляет тома вместе с базой и фото —
 перед этим сделайте копию.
+
+## Сервер в AWS
+
+Папка `deploy/` поднимает проект на одном сервере EC2 — те же контейнеры `db` и `web`. Нужны Git for Windows,
+AWS CLI v2 (`aws configure`) и Terraform; памятка по файлам — `deploy/README.md`.
+
+1. Проверьте `deploy/config.env` (регион, тип сервера, `NAME`, `ELASTIC_IP`). Секретов там нет: ключи AWS — в
+   `~/.aws/credentials`, пароли приложения создаются на сервере.
+2. Закоммитьте проект: на сервер уходит последний коммит (`git archive HEAD`) без папки `deploy/`.
+3. `deploy/deploy.cmd`, ответ `y`. Скрипт создаёт ключ, группу безопасности (22 — только ваш адрес, 80 — всем),
+   сервер и адрес, заливает код, пишет на сервере `.env` (`DEBUG=False`, `WEB_PORT`, `WEB_BIND=0.0.0.0`, случайные
+   пароли), запускает `docker compose up -d --build`, один раз `seed` и ставит таймеры: `complete_bookings` раз в час
+   и `geocode_addresses` раз в сутки. `NOMINATIM_USER_AGENT` на сервере пустой — впишите его в `~/app/.env`
+   (`ssh.cmd`) и выполните `docker compose up -d web`. В конце скрипт печатает адрес Swagger и `base_url` для Postman.
+4. `stop.cmd` — перерыв, `start.cmd` — продолжить, `destroy.cmd` — удалить всё, `ssh.cmd` — терминал на сервере.
+
+Состояние Terraform и ключ сервера (`deploy/.state/`, `deploy/terraform/`) в git не попадают, кроме
+`deploy/terraform/.terraform.lock.hcl`. HTTPS нет: пароли и токены идут открытым текстом.
+
+Своя база на сервер: `./backup_mysql.sh`, затем `scp -i deploy/.state/<NAME>.pem -o
+UserKnownHostsFile=deploy/.state/known_hosts backups/mysql.sql ec2-user@<IP>:app/backups/` (папку `~/app/backups`
+создайте через `ssh.cmd`), и на сервере `cd ~/app && docker compose stop web && ./restore_mysql.sh
+backups/mysql.sql && docker compose start web`. Новый `deploy.cmd` оставляет на сервере `.env` и `backups/`;
+`destroy.cmd` удаляет сервер вместе с базой и копиями.

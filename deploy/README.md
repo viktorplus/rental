@@ -1,0 +1,89 @@
+# Деплой одним кликом (AWS EC2 + Docker)
+
+Короткая памятка: что запустить и что делает каждый файл.
+
+Двойной клик — и проект (папка над `deploy/`, `APP_DIR=..`) работает на сервере в AWS: Terraform создаёт сервер,
+последний коммит уходит по SSH, `.env` с паролями создаётся на самом сервере, `docker compose up -d --build`
+поднимает MySQL и приложение, база наполняется `seed`, `complete_bookings` запускается раз в час,
+`geocode_addresses` — раз в сутки.
+
+| Файл | Что делает |
+|---|---|
+| `deploy.cmd` | первый раз — создаёт сервер и разворачивает проект; повторно — заливает последний коммит, база и `.env` сохраняются (в `.env` без строки `WEB_BIND` дописывается `WEB_BIND=0.0.0.0`) |
+| `stop.cmd` | останавливает сервер: почасовая оплата EC2 прекращается, база и `.env` остаются на диске |
+| `start.cmd` | запускает остановленный сервер, обновляет `ALLOWED_HOSTS` под его IP, проверяет ответ |
+| `destroy.cmd` | удаляет всё созданное в AWS — у работающего и у остановленного сервера: сервер (вместе с базой), Elastic IP, группу безопасности, ключевую пару; затем — локальное состояние |
+| `ssh.cmd` | терминал на сервере; проект — в `~/app` |
+| `config.env` | регион, тип сервера, имя, Elastic IP, папка проекта, что проверить и чем наполнить базу |
+| `scripts/` | сами сценарии (Git Bash); `server_*.sh` выполняются на сервере |
+| `terraform/` | описание сервера: `main.tf`, первый запуск `user_data.sh`, версия провайдера `.terraform.lock.hcl` |
+
+## Что нужно один раз
+
+1. Git for Windows (Git Bash), AWS CLI v2, Terraform (`winget install Hashicorp.Terraform`).
+2. `aws configure` — ключ IAM-пользователя с правами на EC2. Ключ хранится в `~/.aws/credentials`,
+   в проект и в git он не попадает.
+3. В регионе — VPC по умолчанию (есть в каждом аккаунте, если её не удаляли).
+
+## Как пользоваться
+
+1. Закоммитьте проект: на сервер уходит **последний коммит** (`git archive HEAD`), незакоммиченное — нет.
+   Папка `deploy/` в архив не попадает (`deploy export-ignore` в `.gitattributes` проекта).
+2. Двойной клик по `deploy.cmd`, ответ `y` на вопрос «Create the server?». Первый раз — 5–8 минут.
+3. В конце скрипт печатает адреса и открывает Swagger: `http://<IP>/api/v1/docs/`.
+   Адреса сохраняются в `.state/info.txt`; `base_url` для Postman — `http://<IP>/api/v1`.
+4. На время перерыва — `stop.cmd`, продолжить — `start.cmd`. Совсем не нужен — `destroy.cmd`, ответ `y`.
+
+Ошибка Terraform не прячется: весь вывод — в `.state/terraform.log`, при ошибке скрипт печатает конец лога и
+останавливается.
+
+## IP-адрес и деньги
+
+- `ELASTIC_IP=yes` (по умолчанию) — адрес постоянный, пока сервер не удалён `destroy.cmd`.
+- `ELASTIC_IP=no` — после `stop.cmd` и `start.cmd` адрес **новый**.
+
+| Состояние | За что платите (порядок цен, Франкфурт; точные — на странице цен AWS) |
+|---|---|
+| работает | часы сервера (`t3.small` ~$0.02–0.03/ч) + публичный IPv4 ($0.005/ч, с Elastic IP столько же) + диск |
+| остановлен | диск (gp3 ~$0.10 за ГБ в месяц: 20 ГБ ≈ $2/мес) + Elastic IP, если включён ($0.005/ч ≈ $3.6/мес) |
+| удалён | ничего |
+
+Вход демо-пользователями из `seed` (`landlord1@example.com`, `tenant1@example.com`, …): пароль сгенерирован на
+сервере — `ssh.cmd`, затем `grep SEED_USER_PASSWORD app/.env`.
+
+## Команды на сервере
+
+`ssh.cmd`, затем `cd app`. Эти команды меняют данные, не код:
+
+- `docker compose exec web python manage.py createsuperuser` — админ для `/admin/`
+- `docker compose exec web python manage.py complete_bookings` — то же, что делает таймер раз в час
+- `docker compose ps`, `docker compose logs web`, `docker compose restart web`
+- `systemctl list-timers complete-bookings`, `journalctl -u complete-bookings` — расписание и его журнал
+- `docker compose exec web python manage.py geocode_addresses` — то же, что делает таймер раз в сутки: координаты
+  адресов, которым их не нашли при сохранении; `NOMINATIM_USER_AGENT` в `.env` пустой — команда ничего не отправляет
+  (впишите его в `~/app/.env`, затем `docker compose up -d web`)
+- `systemctl list-timers geocode-addresses`, `journalctl -u geocode-addresses` — его расписание и журнал
+
+`migrate` вручную не нужен: контейнер `web` применяет миграции сам при каждом запуске. `seed --clear` на сервере
+запрещён (`DEBUG=False`).
+
+**Нельзя на сервере** — разойдётся с репозиторием: `makemigrations`, правка файлов в `~/app`, `pip install` в
+контейнере. Всё это — у себя, коммит, `deploy.cmd`.
+
+## Что создаётся в AWS
+
+- сервер EC2 Amazon Linux 2023 (`INSTANCE_TYPE`, диск `VOLUME_SIZE` ГБ, шифрованный), тег `Name = NAME`;
+- группа безопасности `NAME`: порт 22 — только с вашего IP, порт 80 — всем;
+- Elastic IP с тегом `Name = NAME` — если `ELASTIC_IP=yes`;
+- ключевая пара `NAME`; закрытый ключ — в `.state/NAME.pem` (в `.gitignore`).
+
+## Если что-то пошло не так
+
+- **Сменился ваш IP** — SSH не пускает. Поправьте `ssh_allowed_cidr` в `terraform/terraform.tfvars` и запустите
+  `deploy.cmd` снова.
+- **Сервер не ответил 200** — `ssh.cmd`, затем `cd app && docker compose ps` и `docker compose logs web`.
+- **Docker не установился** — `ssh.cmd`, затем `sudo tail -50 /var/log/user-data.log`.
+- **Удалили `.state` или `terraform.tfstate` до `destroy.cmd`** — Terraform больше не знает о сервере: удалите
+  сервер, Elastic IP, группу и ключевую пару с именем `NAME` в консоли EC2 вручную.
+- **HTTPS нет**: пароль и токены идут по сети открытым текстом. Для учебного сервера допустимо, для настоящего
+  сервиса нужен домен и сертификат.

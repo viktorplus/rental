@@ -4,3 +4,5 @@
 *.jpeg binary
 *.gif binary
 *.svg binary
+# git archive (the code for the server) leaves the deploy folder out: it runs on your computer
+deploy export-ignore

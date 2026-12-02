@@ -40,3 +40,13 @@ body.json
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Deploy (deploy/): the server key, Terraform state and variables, the downloaded provider - never in git.
+# deploy/terraform/.terraform.lock.hcl is in git on purpose: the provider version and its checksums are the same
+# for everyone who runs terraform init
+deploy/.state/
+deploy/terraform/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.pem
