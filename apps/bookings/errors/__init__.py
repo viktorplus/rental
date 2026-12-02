@@ -59,3 +59,10 @@ class CancellationReasonRequiredError(DomainError):
 
     code = "cancellation_reason_required"
     detail = _("A landlord must give a reason to cancel a booking.")
+
+
+class NotYourBookingError(ForbiddenError):
+    """The booking belongs to another tenant: only its own tenant may act on it."""
+
+    code = "not_your_booking"
+    detail = _("This booking belongs to another tenant.")

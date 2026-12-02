@@ -10,6 +10,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.bookings.models import Booking
 from apps.listings.models import Address, City, Land, Listing
+from apps.reviews.models import Review
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 from apps.users.models import User
 
@@ -73,3 +74,8 @@ def booking_data(listing: Listing, tenant: User, start_in: int = 10, nights: int
 def create_booking(listing: Listing, tenant: User, start_in: int = 10, nights: int = 3, **fields: Any) -> Booking:
     """Create and save a booking from the booking_data fields."""
     return Booking.objects.create(**booking_data(listing, tenant, start_in, nights, **fields))
+
+
+def create_review(booking: Booking, **fields: Any) -> Review:
+    """Create a review of the booking: rating 5 and no comment unless given."""
+    return Review.objects.create(booking=booking, **{"rating": 5, **fields})

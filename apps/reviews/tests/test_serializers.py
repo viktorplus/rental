@@ -33,10 +33,10 @@ class ReviewCreateSerializerTests(TestCase):
         return serializer.errors
 
     def test_valid_without_comment(self) -> None:
-        """The comment may be left out; the booking comes back as an object."""
+        """The comment may be left out; the booking comes back as its UUID: the service looks it up."""
         serializer = ReviewCreateSerializer(data=self.payload())
         self.assertTrue(serializer.is_valid(), serializer.errors)
-        self.assertEqual(serializer.validated_data["booking"], self.booking)
+        self.assertEqual(serializer.validated_data["booking"], self.booking.pk)
 
     def test_rating_range(self) -> None:
         """A rating below 1 or above 5: an error on the rating field."""
@@ -48,28 +48,10 @@ class ReviewCreateSerializerTests(TestCase):
         """A comment longer than the model limit: an error on the comment field."""
         self.assertEqual(list(self.errors(comment="x" * (COMMENT_MAX_LENGTH + 1))), ["comment"])
 
-    def test_unknown_or_not_reviewable_booking_is_field_error(self) -> None:
-        """An unknown booking, or one whose status cannot be reviewed: an error on the booking field."""
-        pending = create_booking(self.listing, self.tenant, start_in=-20, nights=2)
-        cancelled = create_booking(self.listing, self.tenant, start_in=-30, nights=2, status="cancelled")
-        for booking_id in (uuid.uuid4(), pending.id, cancelled.id):
-            with self.subTest(booking=booking_id):
-                self.assertEqual(list(self.errors(booking=str(booking_id))), ["booking"])
-
-    def test_stay_not_over_is_field_error(self) -> None:
-        """A confirmed booking whose stay is still ahead: the model rule's error on the booking field."""
-        upcoming = create_booking(self.listing, self.tenant, start_in=5, nights=2, status="confirmed")
-        errors = self.errors(booking=str(upcoming.id))
-        self.assertEqual(errors, {"booking": ["Only a stay that is over can be reviewed"]})
-
-    def test_validated_data_builds_review_that_passes_full_clean(self) -> None:
-        """A review built from the validated data passes full_clean() and saves."""
-        serializer = ReviewCreateSerializer(data=self.payload(comment="Gut"))
-        self.assertTrue(serializer.is_valid(), serializer.errors)
-        review = Review(**serializer.validated_data)
-        review.full_clean()
-        review.save()
-        self.assertEqual(self.booking.reviews.get(), review)
+    def test_booking_is_only_a_uuid(self) -> None:
+        """A value that is not a UUID is an error on the booking field; any UUID passes, even an unknown one."""
+        self.assertEqual(list(self.errors(booking="42")), ["booking"])
+        self.assertTrue(ReviewCreateSerializer(data=self.payload(booking=str(uuid.uuid4()))).is_valid())
 
 
 class ReviewUpdateSerializerTests(TestCase):

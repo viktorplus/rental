@@ -18,18 +18,27 @@ from apps.common.filters import StrictOrderingFilter
 from apps.listings.filters import ListingFilter
 from apps.listings.models import Listing
 from apps.listings.permissions import IsListingOwner
-from apps.listings.serializers import ListingCreateSerializer, ListingSerializer, ListingUpdateSerializer
+from apps.listings.serializers import (
+    ListingCreateSerializer,
+    ListingDetailSerializer,
+    ListingSerializer,
+    ListingUpdateSerializer,
+)
 from apps.listings.services import ListingService
+from apps.reviews.serializers import ReviewSerializer
+from apps.reviews.services import ReviewService
 from apps.users.permissions import IsLandlord
 
 
 @extend_schema_view(
     list=extend_schema(description=_("Public listings in pages: active ones of verified landlords, newest first. "
                                      "Filters, free dates (available_from with available_to), search in title and "
-                                     "description, ordering by price or date; a wrong value is 400 with the "
-                                     "parameter under fields.")),
-    retrieve=extend_schema(description=_("One listing: a public one for everyone, and the owner's own live one even "
-                                         "if hidden; a deleted, another's hidden or unknown one is 404.")),
+                                     "description, ordering by price, date or reviews_count; a wrong value is 400 "
+                                     "with the parameter under fields.")),
+    retrieve=extend_schema(description=_("One listing with its rating by the full address and the owner: median, "
+                                         "number of reviews per rating, count. A public one for everyone, and the "
+                                         "owner's own live one even if hidden; a deleted, another's hidden or "
+                                         "unknown one is 404.")),
     create=extend_schema(description=_("A new listing of the landlord: the address is found or created; a live "
                                        "listing at the address already is 409 address_taken."),
                          request=ListingCreateSerializer, responses={201: ListingSerializer}),
@@ -41,24 +50,28 @@ from apps.users.permissions import IsLandlord
                                         "listing_has_bookings."), responses={204: None}),
 )
 class ListingViewSet(viewsets.ModelViewSet):
-    """listings/: the catalog, create; listings/{pk}/: read, edit, delete; listings/my/: the owner's listings."""
+    """listings/: the catalog, create; listings/{pk}/: read, edit, delete; listings/my/: the owner's listings.
+
+    listings/{pk}/reviews/: the reviews of the listing and of earlier listings at its address by the same owner.
+    """
 
     # No PUT: replacing a whole listing with its address would be a new listing. PUT gets 405 method_not_allowed.
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     # The address takes only a UUID as pk: any other string matches no route and gets the common JSON 404.
     lookup_value_converter = "uuid"
     service = ListingService()
-    # The catalog list only: filters, ?search= in title and description, ?ordering= by price or date.
+    review_service = ReviewService()
+    # The catalog list only: filters, ?search= in title and description, ?ordering= by price, date, review count.
     # filter_queryset() is called by list(); my and get_object() do not call it.
     filter_backends = [DjangoFilterBackend, SearchFilter, StrictOrderingFilter]
     filterset_class = ListingFilter
     search_fields = ["title", "description"]
-    ordering_fields = ["price", "created_at"]
+    ordering_fields = ["price", "created_at", "reviews_count"]
     ordering = ["-created_at"]
 
     def get_permissions(self) -> list[BasePermission]:
         """Pick the permissions by action: reading is open, writing is for a landlord, a change for the owner."""
-        if self.action in ("list", "retrieve"):
+        if self.action in ("list", "retrieve", "reviews"):
             return [AllowAny()]
         if self.action in ("create", "my"):
             return [IsLandlord()]
@@ -66,11 +79,13 @@ class ListingViewSet(viewsets.ModelViewSet):
         return [IsLandlord(), IsListingOwner()]
 
     def get_serializer_class(self) -> type[BaseSerializer]:
-        """Input serializers for create and edit; every answer is ListingSerializer."""
+        """Input serializers for create and edit; the card is ListingDetailSerializer, the rest ListingSerializer."""
         if self.action == "create":
             return ListingCreateSerializer
         if self.action == "partial_update":
             return ListingUpdateSerializer
+        if self.action == "retrieve":
+            return ListingDetailSerializer
         return ListingSerializer
 
     def get_queryset(self) -> QuerySet[Listing]:
@@ -84,6 +99,12 @@ class ListingViewSet(viewsets.ModelViewSet):
         listing = self.service.get_listing(self.kwargs[self.lookup_field], self.request.user)
         self.check_object_permissions(self.request, listing)
         return listing
+
+    def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Return the listing card with the rating of its pair "full address + owner"."""
+        listing = self.get_object()
+        listing.rating = self.review_service.rating_summary(listing)
+        return Response(ListingDetailSerializer(listing, context=self.get_serializer_context()).data)
 
     def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Check the input, create the listing through the service and return it: 201."""
@@ -115,3 +136,14 @@ class ListingViewSet(viewsets.ModelViewSet):
         """GET listings/my/: the owner's listings in pages."""
         page = self.paginate_queryset(self.get_queryset())
         return self.get_paginated_response(self.get_serializer(page, many=True).data)
+
+    @extend_schema(description=_("Reviews of the listing in pages, newest first, open to everyone: those of earlier "
+                                 "listings of the same full address and owner too, marked previous_listing: true. "
+                                 "A listing the user may not see is 404."),
+                   responses=ReviewSerializer(many=True), filters=False)
+    @action(detail=True)
+    def reviews(self, request: Request, pk: str | None = None) -> Response:
+        """GET listings/{pk}/reviews/: the reviews of the pair "full address + owner" of the listing in pages."""
+        listing = self.get_object()
+        page = self.paginate_queryset(self.review_service.listing_reviews(listing))
+        return self.get_paginated_response(ReviewSerializer(page, many=True, context={"listing": listing}).data)

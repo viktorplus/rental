@@ -1,3 +1,8 @@
-from apps.reviews.serializers.review import ReviewCreateSerializer, ReviewSerializer, ReviewUpdateSerializer
+from apps.reviews.serializers.review import (
+    RatingSerializer,
+    ReviewCreateSerializer,
+    ReviewSerializer,
+    ReviewUpdateSerializer,
+)
 
-__all__ = ["ReviewCreateSerializer", "ReviewSerializer", "ReviewUpdateSerializer"]
+__all__ = ["RatingSerializer", "ReviewCreateSerializer", "ReviewSerializer", "ReviewUpdateSerializer"]

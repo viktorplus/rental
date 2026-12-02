@@ -4,10 +4,11 @@ from collections.abc import Iterable
 from typing import Any
 from uuid import UUID
 
-from django.db.models import QuerySet, Value
-from django.db.models.functions import Lower
+from django.db.models import Count, OuterRef, QuerySet, Subquery, Value
+from django.db.models.functions import Coalesce, Lower
 
 from apps.listings.models import Address, Listing
+from apps.reviews.repositories import ReviewRepository
 from apps.users.models import User, landlords
 
 
@@ -27,6 +28,10 @@ class ListingRepository:
             .order_by("-created_at")
         )
 
+    def catalog(self) -> QuerySet[Listing]:
+        """Return the public listings with the number of reviews of each, for the catalog list."""
+        return self._with_counts(self.public_listings())
+
     def get_public_listing(self, listing_id: UUID) -> Listing | None:
         """Return the public listing with this pk, or None: what to do then is the service's choice."""
         # first() instead of get(): no record gives None, not an exception.
@@ -45,7 +50,19 @@ class ListingRepository:
         return Listing.objects.select_for_update().filter(pk=listing_id).first()
 
     def owner_listings(self, user: User) -> QuerySet[Listing]:
-        """Return all live listings of this owner, hidden ones and unverified ones too; the newest first."""
+        """Return all live listings of this owner, hidden ones and unverified ones too, with their review counts."""
+        return self._with_counts(self._owned_by(user))
+
+    def visible_listing(self, listing_id: UUID, user: User | None) -> Listing | None:
+        """Return the listing with this pk if this user may see it: a public one, or their own live one."""
+        if user is None or not user.is_authenticated:
+            return self._with_counts(self.public_listings()).filter(pk=listing_id).first()
+        # One query: public OR own. A deleted listing is in neither, Listing.objects leaves it out. The counts are
+        # added after the OR: the two querysets are combined while they are plain.
+        return self._with_counts(self.public_listings() | self._owned_by(user)).filter(pk=listing_id).first()
+
+    def _owned_by(self, user: User) -> QuerySet[Listing]:
+        """Return all live listings of this owner; the newest first."""
         # The same JOIN as in public_listings(): ListingSerializer reads the address, city, land and district.
         return (
             Listing.objects.filter(owner=user)
@@ -54,12 +71,15 @@ class ListingRepository:
             .order_by("-created_at", "pk")
         )
 
-    def visible_listing(self, listing_id: UUID, user: User | None) -> Listing | None:
-        """Return the listing with this pk if this user may see it: a public one, or their own live one."""
-        if user is None or not user.is_authenticated:
-            return self.get_public_listing(listing_id)
-        # One query: public OR own. A deleted listing is in neither, Listing.objects leaves it out.
-        return (self.public_listings() | self.owner_listings(user)).filter(pk=listing_id).first()
+    def _with_counts(self, listings: QuerySet[Listing]) -> QuerySet[Listing]:
+        """Add reviews_count: the live reviews of the pair "full address + owner" of each listing."""
+        # A subquery per row, not a JOIN with Count: the reviews of earlier listings of the pair count too, and the
+        # rows of the list are not multiplied. GROUP BY the owner inside gives one row: the count, or none (then 0).
+        reviews = (
+            ReviewRepository().of_pair(OuterRef("address_id"), OuterRef("owner_id"))
+            .order_by().values("booking__listing__owner").annotate(total=Count("pk")).values("total")
+        )
+        return listings.annotate(reviews_count=Coalesce(Subquery(reviews), 0))
 
     def find_address(self, data: dict[str, Any]) -> Address | None:
         """Return the address with these parts, compared the way the unique_address constraint compares them."""

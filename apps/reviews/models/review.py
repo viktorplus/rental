@@ -59,16 +59,21 @@ class Review(BaseModel, SoftDeleteModel):
         return f"{self.rating}/{MAX_RATING} (booking {self.booking_id})"
 
     def clean(self) -> None:
-        """Check a new review: the stay is over and the review window is still open."""
+        """Check a new review: the stay is over and the review window is still open.
+
+        The codes of the two errors let the service answer 409 with the same code instead of 400.
+        """
         super().clean()
         if not self._state.adding or self.booking_id is None:
             return
         today = timezone.localdate()
         if self.booking.status not in REVIEWABLE_STATUSES or today < self.booking.end_date:
-            raise ValidationError({"booking": _("Only a stay that is over can be reviewed")})
+            raise ValidationError({"booking": ValidationError(_("Only a stay that is over can be reviewed"),
+                                                              code="review_not_allowed")})
         if today > self.booking.end_date + timedelta(days=REVIEW_WINDOW_DAYS):
-            raise ValidationError({"booking": _("Review window of %(days)s days after check-out is closed")
-                                   % {"days": REVIEW_WINDOW_DAYS}})
+            raise ValidationError({"booking": ValidationError(
+                _("Review window of %(days)s days after check-out is closed") % {"days": REVIEW_WINDOW_DAYS},
+                code="review_window_closed")})
 
     # The model answers only "is it allowed by the data"; the 60-day window and the action itself belong to the
     # service. The counts come from facts already stored: edited_at and a softly deleted review of the same booking.

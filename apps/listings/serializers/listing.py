@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from apps.listings.models import Address, Listing
+from apps.reviews.serializers import RatingSerializer
 
 
 class AddressWriteSerializer(serializers.ModelSerializer):
@@ -61,14 +62,28 @@ class ListingSerializer(serializers.ModelSerializer):
 
     address = AddressSerializer(read_only=True)
     is_mine = serializers.SerializerMethodField()
+    # An annotation of the repository: the live reviews of the pair "full address + owner". A listing that was just
+    # created has no annotation, and the default 0 is taken.
+    reviews_count = serializers.IntegerField(read_only=True, default=0)
 
     class Meta:
         model = Listing
         fields = ("id", "is_mine", "title", "description", "price", "rooms", "max_guests", "housing_type",
-                  "is_active", "address", "created_at", "updated_at")
+                  "is_active", "address", "reviews_count", "created_at", "updated_at")
         read_only_fields = fields
 
     def get_is_mine(self, listing: Listing) -> bool:
         """True for the owner of the listing; false for anyone else, a guest and a response without a request."""
         request = self.context.get("request")
         return request is not None and listing.owner_id == request.user.pk
+
+
+class ListingDetailSerializer(ListingSerializer):
+    """The listing card: a listing with its rating by the pair "full address + owner"."""
+
+    # The view puts the rating summary of the review service into the listing before the answer.
+    rating = RatingSerializer(read_only=True)
+
+    class Meta(ListingSerializer.Meta):
+        fields = (*ListingSerializer.Meta.fields, "rating")
+        read_only_fields = fields

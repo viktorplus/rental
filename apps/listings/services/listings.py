@@ -36,8 +36,8 @@ class ListingService:
         self.booking_repository = booking_repository or BookingRepository()
 
     def list_listings(self) -> QuerySet[Listing]:
-        """Return the public listings."""
-        return self.repository.public_listings()
+        """Return the public listings with their review counts."""
+        return self.repository.catalog()
 
     def get_listing(self, listing_id: UUID, user: User | None = None) -> Listing:
         """Return a listing this user may see: a public one or their own live one; otherwise ListingNotFoundError."""

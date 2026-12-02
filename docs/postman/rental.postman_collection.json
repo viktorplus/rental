@@ -40,6 +40,11 @@
       "description": "The id of a booking: booking create saves it."
     },
     {
+      "key": "review_pk",
+      "value": "",
+      "description": "The id of a review: review create saves it."
+    },
+    {
       "key": "password",
       "value": "",
       "description": "The password of the demo users: SEED_USER_PASSWORD from your .env. Fill it in yourself."
@@ -523,7 +528,7 @@
             {
               "key": "ordering",
               "value": "price",
-              "description": "price or created_at; with a minus - descending."
+              "description": "price, created_at or reviews_count; with a minus - descending."
             }
           ]
         },
@@ -675,6 +680,96 @@
           "path": ["bookings", "{{booking_pk}}", "cancel", ""]
         },
         "description": "A side of the booking cancels it. The tenant: pending or confirmed, at least CANCELLATION_DEADLINE_DAYS days before check-in, the reason may be empty. The landlord: only confirmed, before the check-in day, the reason is required (400 cancellation_reason_required). Too late 409 cancellation_deadline_passed."
+      },
+      "response": []
+    },
+    {
+      "name": "review create",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 201) {",
+              "    pm.collectionVariables.set(\"review_pk\", pm.response.json().id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"booking\": \"{{booking_pk}}\", \"rating\": 5, \"comment\": \"Quiet and clean.\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/reviews/",
+          "host": ["{{base_url}}"],
+          "path": ["reviews", ""]
+        },
+        "description": "The tenant (after login) reviews a stay of his that is over: put the id of a completed booking from bookings mine with state=completed into booking_pk. A stay not over 409 review_not_allowed, more than REVIEW_WINDOW_DAYS days after check-out 409 review_window_closed, another tenant's booking 403 not_your_booking, a live review already 409 review_exists. The test script saves the id into review_pk."
+      },
+      "response": []
+    },
+    {
+      "name": "review patch",
+      "request": {
+        "method": "PATCH",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"rating\": 4, \"comment\": \"Quiet, but the heating was weak.\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/reviews/{{review_pk}}/",
+          "host": ["{{base_url}}"],
+          "path": ["reviews", "{{review_pk}}", ""]
+        },
+        "description": "The author edits the review once, within REVIEW_WINDOW_DAYS days after check-out. A second edit, or an edit after a deleted review of the same booking, 409 review_edit_not_allowed; another tenant 403 not_your_review."
+      },
+      "response": []
+    },
+    {
+      "name": "review delete",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/reviews/{{review_pk}}/",
+          "host": ["{{base_url}}"],
+          "path": ["reviews", "{{review_pk}}", ""]
+        },
+        "description": "The author deletes the review softly, once per booking, within REVIEW_WINDOW_DAYS days after check-out: 204. After that a new review may be written, but it can be neither edited nor deleted."
+      },
+      "response": []
+    },
+    {
+      "name": "listing reviews",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": {
+          "raw": "{{base_url}}/listings/{{listing_pk}}/reviews/",
+          "host": ["{{base_url}}"],
+          "path": ["listings", "{{listing_pk}}", "reviews", ""]
+        },
+        "description": "Reviews of the listing in pages, open to everyone: those of earlier listings of the same full address and owner too, marked previous_listing: true."
       },
       "response": []
     }

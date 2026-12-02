@@ -54,14 +54,17 @@ docker compose up -d --wait db
 | `listings/` | GET (поиск, фильтры, сортировка, страницы: `page`, `page_size`) | все |
 | `listings/` | POST | арендодатель |
 | `listings/my/` | GET | арендодатель (свои объявления) |
-| `listings/{pk}/` | GET | все |
+| `listings/{pk}/` | GET (карточка с рейтингом) | все |
 | `listings/{pk}/` | PATCH, DELETE | владелец объявления |
+| `listings/{pk}/reviews/` | GET (отзывы, страницы) | все |
 | `bookings/` | GET (свои брони, `?state=`) | вошедший |
 | `bookings/` | POST | арендатор |
 | `bookings/incoming/` | GET (брони своих объявлений, `?state=`) | арендодатель |
 | `bookings/{pk}/` | GET | арендатор брони, владелец объявления |
 | `bookings/{pk}/confirm/`, `bookings/{pk}/reject/` | POST | владелец объявления брони |
 | `bookings/{pk}/cancel/` | POST | арендатор брони, владелец объявления |
+| `reviews/` | POST | арендатор |
+| `reviews/{pk}/` | PATCH, DELETE | автор отзыва |
 | `auth/register/` | POST | все |
 | `auth/login/`, `auth/refresh/`, `auth/logout/` | POST | все |
 | `auth/me/` | GET, PATCH | вошедший |
@@ -87,7 +90,7 @@ docker compose up -d --wait db
 | `location` | часть названия города, района или земли, без учёта регистра |
 | `search` | слова в заголовке или описании, без учёта регистра |
 | `available_from`, `available_to` | даты заезда и выезда (`2027-01-10`), только вместе: остаются объявления, свободные на эти ночи |
-| `ordering` | `price`, `created_at` (с минусом — по убыванию); без параметра — новые сверху |
+| `ordering` | `price`, `created_at`, `reviews_count` (с минусом — по убыванию); без параметра — новые сверху |
 
 Параметры складываются: `?location=berlin&price_max=100&ordering=price`; пустой параметр не применяется. Неверное
 значение — 400 `invalid` с ошибкой в `fields` под именем параметра: не число в `price_min`, неизвестный
@@ -134,6 +137,27 @@ python manage.py complete_bookings
 
 Подтверждённая бронь, у которой наступил день выезда, становится `completed`; заявка, у которой прошёл день заезда,
 — `expired`. Повторный запуск ничего не меняет.
+
+### Отзывы
+
+`POST reviews/` с `booking` (UUID брони), `rating` (от `MIN_RATING` до `MAX_RATING`) и `comment` (до
+`COMMENT_MAX_LENGTH` символов, можно без него) — отзыв арендатора о своём проживании. Сначала поля: 400 `invalid` —
+`booking` не UUID, оценка вне диапазона. Затем правила по порядку, отвечает первое нарушенное: брони нет — 404
+`booking_not_found`; бронь чужая (при любом её статусе) — 403 `not_your_booking`; проживание не закончилось (бронь не
+`confirmed` и не `completed` или день выезда не наступил) — 409 `review_not_allowed`; с выезда прошло больше
+`REVIEW_WINDOW_DAYS` дней — 409 `review_window_closed`; у брони уже есть живой отзыв — 409 `review_exists`.
+
+`PATCH reviews/{pk}/` (`rating`, `comment`) и `DELETE reviews/{pk}/` — только автор (остальным 403 `not_your_review`)
+и только в окне `REVIEW_WINDOW_DAYS` дней после выезда (409 `review_window_closed`). Правка — одна: после неё
+заполнено `edited_at`, вторая — 409 `review_edit_not_allowed`. Удаление мягкое, ответ 204, и одно на бронь: после него
+можно написать новый отзыв, но его уже нельзя ни править (409 `review_edit_not_allowed`), ни удалить (409
+`review_delete_not_allowed`). Удалённый или неизвестный отзыв — 404 `not_found`.
+
+Отзывы принадлежат паре «полный адрес + владелец»: у нового объявления того же владельца на том же адресе остаются
+отзывы прежнего (в `listings/{pk}/reviews/` они помечены `previous_listing: true`). Карточка `listings/{pk}/` несёт
+`rating`: медиана оценок (`median`, без отзывов — `null`), число отзывов на каждую оценку (`distribution`) и их число
+(`count`). В каталоге у объявления `reviews_count` — число живых отзывов пары, по нему можно сортировать
+(`?ordering=-reviews_count`).
 
 ### Вход
 

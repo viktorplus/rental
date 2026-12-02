@@ -1,33 +1,23 @@
-"""Review serializers: the input of a new review, the input of an edit and a review in an API response."""
+"""Review serializers: the input of a new review and of an edit, a review and a rating in an API response."""
 
-from typing import Any
-
-from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
-from apps.bookings.models import Booking
-from apps.reviews.constants import REVIEWABLE_STATUSES
+from apps.reviews.constants import MAX_RATING, MIN_RATING
 from apps.reviews.models import Review
 
 
 class ReviewCreateSerializer(serializers.ModelSerializer):
     """Input of a new review: the booking, the rating and the comment (its limit comes from the model field)."""
 
-    # Only bookings in a status that can be reviewed: an unknown, pending or cancelled booking is a 400 error on
-    # the booking field. Whose booking it is, is checked by the permissions; check-out and the window by clean().
-    booking = serializers.PrimaryKeyRelatedField(queryset=Booking.objects.filter(status__in=REVIEWABLE_STATUSES))
+    # Only the UUID: the service finds the booking (unknown 404), checks whose it is (403) and only then its state
+    # (409), so a booking of somebody else tells nothing about its status. The rating and the comment are checked here
+    # by the validators of the model fields.
+    booking = serializers.UUIDField()
 
     class Meta:
         model = Review
         fields = ("booking", "rating", "comment")
-
-    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        """Run the model rules on a review built from the input: the stay is over and the window is open."""
-        try:
-            Review(**attrs).clean()
-        except DjangoValidationError as exc:
-            raise serializers.ValidationError(exc.message_dict) from exc
-        return attrs
 
 
 class ReviewUpdateSerializer(serializers.ModelSerializer):
@@ -43,8 +33,25 @@ class ReviewSerializer(serializers.ModelSerializer):
 
     # An explicitly declared field is not touched by read_only_fields: read_only=True is set here.
     author = serializers.CharField(source="booking.tenant.first_name", read_only=True)
+    previous_listing = serializers.SerializerMethodField()
 
     class Meta:
         model = Review
-        fields = ("id", "author", "rating", "comment", "created_at")
+        fields = ("id", "author", "rating", "comment", "created_at", "edited_at", "previous_listing")
         read_only_fields = fields
+
+    def get_previous_listing(self, review: Review) -> bool:
+        """Tell whether the review is about an earlier listing of the pair than the one in context["listing"]."""
+        # The reviews of a listing come with those of earlier listings at the same address and of the same owner.
+        listing = self.context.get("listing")
+        return listing is not None and review.booking.listing_id != listing.pk
+
+
+class RatingSerializer(serializers.Serializer):
+    """The rating of a listing: the median of the ratings, the number of reviews per rating and their count."""
+
+    median = serializers.FloatField(allow_null=True, read_only=True)
+    distribution = serializers.DictField(child=serializers.IntegerField(), read_only=True,
+                                         help_text=_("The number of reviews per rating, from %(min)s to %(max)s.")
+                                         % {"min": MIN_RATING, "max": MAX_RATING})
+    count = serializers.IntegerField(read_only=True)

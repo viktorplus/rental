@@ -142,7 +142,7 @@ class ListingServiceTests(TestCase):
         listing_id, user = uuid.uuid4(), mock.Mock()
         self.assertIs(ListingService(repository).get_listing(listing_id, user), repository.visible_listing.return_value)
         repository.visible_listing.assert_called_once_with(listing_id, user)
-        self.assertIs(ListingService(repository).list_listings(), repository.public_listings.return_value)
+        self.assertIs(ListingService(repository).list_listings(), repository.catalog.return_value)
 
     def test_real_repository_by_default(self) -> None:
         """Without an argument the service works with the real repository."""
