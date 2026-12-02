@@ -23,6 +23,10 @@ backups/
 __pycache__/
 *.py[cod]
 
+# React client (client/): installed packages and the build
+node_modules/
+dist/
+
 # git, caches, IDE
 .git/
 .ruff_cache/

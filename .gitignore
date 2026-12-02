@@ -21,6 +21,10 @@ staticfiles/
 # Copies of the MySQL database (backup_mysql): data, not code
 backups/
 
+# React client (client/): installed packages and the build
+node_modules/
+dist/
+
 # Tests and linters
 .coverage
 htmlcov/

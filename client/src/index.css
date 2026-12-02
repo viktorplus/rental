@@ -1,0 +1,66 @@
+:root {
+  font: 16px/1.5 system-ui, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: light dark;
+}
+
+main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+form.filters,
+form.login,
+form.booking,
+.pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+form.filters input {
+  width: 8em;
+}
+
+.listings li {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 8px;
+}
+
+button.link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: LinkText;
+  text-decoration: underline;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+
+.photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.photos img {
+  width: 200px;
+  height: 150px;
+  object-fit: cover;
+}
+
+.error {
+  color: #c00;
+}
