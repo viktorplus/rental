@@ -77,7 +77,7 @@ class ListingSerializer(serializers.ModelSerializer):
     def get_is_mine(self, listing: Listing) -> bool:
         """True for the owner of the listing; false for anyone else, a guest and a response without a request."""
         request = self.context.get("request")
-        return request is not None and listing.owner_id == request.user.pk
+        return request is not None and listing.is_owned_by(request.user.pk)
 
 
 class ListingDetailSerializer(ListingSerializer):

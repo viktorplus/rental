@@ -14,9 +14,10 @@ from apps.users.models import User
 class RegisterSerializer(serializers.Serializer):
     """Input of a registration: name, last name, email, the password twice and the wish to let housing."""
 
-    first_name = serializers.CharField(max_length=150)
-    last_name = serializers.CharField(max_length=150)
-    email = serializers.EmailField(max_length=254)
+    # The limits are those of the model fields: the form accepts exactly what the table can store.
+    first_name = serializers.CharField(max_length=User._meta.get_field("first_name").max_length)
+    last_name = serializers.CharField(max_length=User._meta.get_field("last_name").max_length)
+    email = serializers.EmailField(max_length=User._meta.get_field("email").max_length)
     # Spaces in a password matter, hence trim_whitespace=False.
     password = serializers.CharField(write_only=True, trim_whitespace=False, style={"input_type": "password"})
     password2 = serializers.CharField(write_only=True, trim_whitespace=False, style={"input_type": "password"})

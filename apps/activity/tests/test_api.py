@@ -1,6 +1,9 @@
 """Tests of the history and the popular lists: what is recorded, popular searches and listings, views_count."""
 
+import itertools
+from io import StringIO
 from typing import Any
+from unittest import mock
 
 from django.db import connection
 from django.test import TestCase
@@ -9,6 +12,7 @@ from rest_framework.test import APIClient
 
 from apps.activity.constants import KEYWORD_MAX_LENGTH, POPULAR_LIMIT
 from apps.activity.models import ListingVisit, SearchRecord
+from apps.common.management.commands.seed import Command as SeedCommand
 from apps.common.tests.factories import (
     bearer,
     create_booking,
@@ -18,7 +22,18 @@ from apps.common.tests.factories import (
     create_tenant,
     create_user,
 )
+from apps.listings.models import Listing
 from apps.users.models import User
+
+_visitors = itertools.count(1)
+
+
+def add_visitors(listing: Listing, people: int) -> None:
+    """Add one visit of the listing by each of this many new people."""
+    ListingVisit.objects.bulk_create([
+        ListingVisit(listing=listing, user=create_user(f"visitor{next(_visitors)}@example.com"))
+        for _ in range(people)
+    ])
 
 
 class HistoryTestCase(TestCase):
@@ -117,11 +132,11 @@ class PopularTests(HistoryTestCase):
         self.assertEqual(body["results"], [{"keyword": "berlin", "count": 1}])
 
     def test_popular_listings_only_public_by_visits(self) -> None:
-        """The public listings with the most visits first; a hidden listing with more visits does not come."""
+        """The public listings visited by the most people first; a hidden listing with more does not come."""
         second = create_listing(owner=self.landlord, title="Second")
         hidden = create_listing(owner=self.landlord, title="Hidden", is_active=False)
         for listing, count in ((self.listing, 1), (second, 3), (hidden, 5)):
-            ListingVisit.objects.bulk_create([ListingVisit(listing=listing) for _ in range(count)])
+            add_visitors(listing, count)
         body = self.get("/api/v1/activity/popular-listings/").json()
         self.assertEqual([(item["title"], item["views_count"]) for item in body["results"]],
                          [("Second", 3), ("Altbau in Mitte", 1)])
@@ -159,19 +174,41 @@ class ViewsCountTests(HistoryTestCase):
     def test_ordering_by_views_count(self) -> None:
         """?ordering=-views_count puts the most visited first; ?ordering=views_count the least visited."""
         busy = create_listing(owner=self.landlord, title="Busy")
-        ListingVisit.objects.bulk_create([ListingVisit(listing=busy) for _ in range(4)])
-        ListingVisit.objects.create(listing=self.listing)
+        add_visitors(busy, 4)
+        add_visitors(self.listing, 1)
         for ordering, first in (("-views_count", "Busy"), ("views_count", "Altbau in Mitte")):
             with self.subTest(ordering=ordering):
                 results = self.get("/api/v1/listings/", ordering=ordering).json()["results"]
                 self.assertEqual(results[0]["title"], first)
 
     def test_both_counters_together_are_exact(self) -> None:
-        """Three visits and two reviews: views_count 3 and reviews_count 2, in the catalog and in the card."""
-        ListingVisit.objects.bulk_create([ListingVisit(listing=self.listing) for _ in range(3)])
+        """Three visitors and two reviews: views_count 3 and reviews_count 2, in the catalog and in the card."""
+        add_visitors(self.listing, 3)
         for start_in in (-20, -10):
             create_review(create_booking(self.listing, self.tenant, start_in=start_in, status="completed"))
         catalog = self.get("/api/v1/listings/").json()["results"][0]
         card = self.get(f"/api/v1/listings/{self.listing.pk}/").json()
         for body in (catalog, card):
             self.assertEqual((body["views_count"], body["reviews_count"]), (3, 2))
+
+    def test_one_person_repeating_a_visit_counts_once(self) -> None:
+        """The same tenant opens the card three times, another one once: views_count 2, as popular searches count."""
+        other = create_tenant("other.tenant@example.com")
+        for user in (self.tenant, self.tenant, self.tenant, other):
+            self.get(f"/api/v1/listings/{self.listing.pk}/", user)
+        self.assertEqual(ListingVisit.objects.count(), 4)
+        self.assertEqual(self.get(f"/api/v1/listings/{self.listing.pk}/").json()["views_count"], 2)
+
+    def test_visits_of_a_deleted_user_count_nobody(self) -> None:
+        """A deleted user's visits stay with user NULL and count nobody, as his searches do."""
+        gone = create_user("gone@example.com")
+        ListingVisit.objects.create(listing=self.listing, user=gone)
+        gone.delete()
+        self.assertEqual(self.get(f"/api/v1/listings/{self.listing.pk}/").json()["views_count"], 0)
+
+    def test_api_and_seed_record_visits_by_one_rule(self) -> None:
+        """ListingVisit.counts() decides for both: refused, the API records nothing and seed creates nothing."""
+        with mock.patch.object(ListingVisit, "counts", return_value=False):
+            self.get(f"/api/v1/listings/{self.listing.pk}/", self.tenant)
+            SeedCommand(stdout=StringIO()).create_history([self.listing] * 5, [self.tenant])
+        self.assertFalse(ListingVisit.objects.exists())

@@ -22,7 +22,7 @@ from apps.bookings.errors import (
     OwnListingError,
     PendingLimitError,
 )
-from apps.bookings.models import Booking
+from apps.bookings.models import Booking, books_own_listing
 from apps.bookings.repositories import BookingRepository
 from apps.listings.errors import ListingNotFoundError
 from apps.listings.repositories import ListingRepository
@@ -57,7 +57,7 @@ class BookingService:
             listing = self.listing_repository.get_public_for_update(data["listing"])
             if listing is None:
                 raise ListingNotFoundError()
-            if listing.owner_id == tenant.pk:
+            if books_own_listing(tenant.pk, listing):
                 raise OwnListingError()
             if self.repository.count_pending(tenant, today) >= MAX_PENDING_BOOKINGS:
                 raise PendingLimitError()
@@ -131,7 +131,7 @@ class BookingService:
             booking = self.repository.get_for_update(booking_id)
             if booking is None:
                 raise BookingNotFoundError()
-            if status not in Booking.ALLOWED_TRANSITIONS[booking.status]:
+            if not Booking.allows_transition(booking.status, status):
                 raise InvalidStatusTransitionError(_("A %(old)s booking cannot become %(new)s.")
                                                    % {"old": booking.status, "new": status})
             if status == BookingStatus.CONFIRMED and booking.start_date < today:

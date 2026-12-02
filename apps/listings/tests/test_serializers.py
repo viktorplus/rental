@@ -109,7 +109,7 @@ class ListingWriteSerializerTests(TestCase):
         self.assertEqual(list(serializer.errors), ["description"])
 
     def test_max_guests_range(self) -> None:
-        """Fewer than 1 or more than 20 guests: an error on the max_guests field."""
+        """Fewer than MIN_GUESTS or more than MAX_GUESTS guests: an error on the max_guests field."""
         for max_guests in (0, 21):
             with self.subTest(max_guests=max_guests):
                 serializer = ListingCreateSerializer(data=self.create_payload(max_guests=max_guests))

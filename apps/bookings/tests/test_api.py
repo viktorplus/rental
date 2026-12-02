@@ -37,7 +37,7 @@ class BookingApiTestCase(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        """Create the people and the listings; the main listing costs 80 a night and takes 2 guests."""
+        """Create the people and the listings; the main listing costs 80 a night and takes DEFAULT_MAX_GUESTS guests."""
         cls.landlord = create_landlord()
         cls.other_landlord = create_landlord("other@example.com")
         cls.tenant = create_tenant()

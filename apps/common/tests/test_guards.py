@@ -1,20 +1,40 @@
-"""Guards over the code of apps/: a model rule is skipped only with a written reason, updated_at is never forgotten."""
+"""Guards over the code of apps/: every rule a test can check, so that a mistake fails here and not on review."""
 
 import ast
 import importlib
+import inspect
+import io
 import re
+import textwrap
+import tokenize
+from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 
 from django.apps import apps
 from django.conf import settings
-from django.test import SimpleTestCase
+from django.contrib import admin
+from django.test import RequestFactory, SimpleTestCase
+from django.urls import get_resolver
+from rest_framework.permissions import AllowAny
+from rest_framework.settings import api_settings
+from rest_framework.throttling import ScopedRateThrottle
 
 from apps.common.models.soft_delete import UPDATED_AT
 
 APPS_DIR = Path(settings.BASE_DIR) / "apps"
 SKIPPED_DIRS = {"tests", "migrations"}
-# A skipped model check must carry its reason in the same line: "# guard: <reason>".
+# A deliberate exception to a rule carries its reason in the same line: "# guard: <reason>".
 GUARD_MARK = re.compile(r"#\s*guard:\s*\S")
+SETTINGS_FILE = Path(settings.BASE_DIR) / "config" / "settings.py"
+# The unit a rule number counts, by a word of its constant's name: REVIEW_WINDOW_DAYS counts days.
+UNITS = {
+    "DAYS": "days?", "NIGHTS": "nights?", "MONTHS": "months?", "PHOTOS": "photos?", "MB": "MB",
+    "LENGTH": "characters?|letters?|digits?", "GUESTS": "guests?", "ROOMS": "rooms?",
+    "BOOKINGS": "bookings?|requests?", "ATTEMPTS": "attempts?", "MS": "ms|milliseconds?",
+}
+# A throttle rate of the settings ("10/min") counts the attempts from one address.
+RATE_UNIT = "attempts?|requests?"
 
 type FieldConstant = str | tuple[str, ...]
 
@@ -111,16 +131,16 @@ def is_repository_update(node: ast.AST) -> bool:
     """Tell whether the node is a call <...>.<name>.update(record, fields) of a repository.
 
     A repository is any attribute or variable whose name ends in "repository" (repository, listing_repository,
-    self.booking_repository) or a call of a class whose name ends in "Repository" (ListingRepository().update);
-    the fields are the 2nd positional argument.
+    self.booking_repository) or a call of a class or a function whose name ends in "Repository" or "repository"
+    (ListingRepository().update, get_repository().update); the fields are the 2nd positional argument.
     """
     if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "update"):
         return False
-    owner, suffix = node.func.value, "repository"
+    owner = node.func.value
     if isinstance(owner, ast.Call):
-        owner, suffix = owner.func, "Repository"
+        owner = owner.func
     owner_name = owner.attr if isinstance(owner, ast.Attribute) else getattr(owner, "id", None)
-    return isinstance(owner_name, str) and owner_name.endswith(suffix) and len(node.args) >= 2
+    return isinstance(owner_name, str) and owner_name.lower().endswith("repository") and len(node.args) >= 2
 
 
 def saved_field_lists(tree: ast.Module) -> list[tuple[int, set[str], bool]]:
@@ -145,6 +165,161 @@ def saved_field_lists(tree: ast.Module) -> list[tuple[int, set[str], bool]]:
     return found
 
 
+def rule_numbers() -> list[tuple[str, int, str]]:
+    """Return the name, the value and the unit of every rule number: an int of 2 or more in apps/<app>/constants.
+
+    The unit comes from a word of the name (REVIEW_WINDOW_DAYS counts days, MAX_PHOTOS photos); a constant without
+    such a word is not judged. The throttle rates of the settings ("10/min") count attempts.
+    """
+    numbers = []
+    for package in sorted(APPS_DIR.glob("*/constants/__init__.py")):
+        module = importlib.import_module(f"apps.{package.parent.parent.name}.constants")
+        for name, value in vars(module).items():
+            unit = next((UNITS[word] for word in name.split("_") if word in UNITS), None)
+            if name.isupper() and type(value) is int and value >= 2 and unit:
+                numbers.append((name, value, unit))
+    rates = getattr(settings, "REST_FRAMEWORK", {}).get("DEFAULT_THROTTLE_RATES", {})
+    numbers += [(f'DEFAULT_THROTTLE_RATES["{scope}"]', int(rate.split("/")[0]), RATE_UNIT)
+                for scope, rate in rates.items()]
+    return numbers
+
+
+def number_pattern(value: int, unit: str) -> re.Pattern[str]:
+    """Match the value N before its unit, up to two words apart ("N days", "N-day", "N login attempts").
+
+    The ordinal of N + 1 with the unit matches too ("the (N + 1)th attempt"): the first one over the limit.
+    """
+    gap = r"(?:-|\s+)(?:\w+\s+){0,2}"
+    return re.compile(rf"(?<![\w.]){value}{gap}(?:{unit})\b|(?<![\w.]){value + 1}(?:st|nd|rd|th){gap}(?:{unit})\b",
+                      re.IGNORECASE)
+
+
+def written_texts(text: str, every_string: bool) -> list[tuple[int, str]]:
+    """Return the line and the text of every comment and docstring; with every_string, of every string literal."""
+    texts = [(token.start[0], token.string) for token in tokenize.generate_tokens(io.StringIO(text).readline)
+             if token.type == tokenize.COMMENT]
+    tree = ast.parse(text)
+    docstrings = {
+        id(node.body[0].value) for node in ast.walk(tree)
+        if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef)
+        and node.body and isinstance(node.body[0], ast.Expr) and isinstance(node.body[0].value, ast.Constant)
+    }
+    texts += [(node.lineno, node.value) for node in ast.walk(tree)
+              if isinstance(node, ast.Constant) and isinstance(node.value, str)
+              and (every_string or id(node) in docstrings)]
+    return texts
+
+
+def literal_serializer_lengths(tree: ast.AST) -> list[int]:
+    """Return the line of every max_length=<number> in a serializer: the limit belongs to the model field."""
+    return [
+        node.lineno for node in ast.walk(tree)
+        if isinstance(node, ast.keyword) and node.arg == "max_length" and isinstance(node.value, ast.Constant)
+    ]
+
+
+def status_sets(tree: ast.AST) -> list[int]:
+    """Return the line of every list, tuple or set literal of two or more BookingStatus members."""
+    return [
+        node.lineno for node in ast.walk(tree)
+        if isinstance(node, ast.List | ast.Tuple | ast.Set)
+        and sum(isinstance(item, ast.Attribute) and getattr(item.value, "id", None) == "BookingStatus"
+                for item in node.elts) >= 2
+    ]
+
+
+def owner_comparisons(tree: ast.AST) -> list[int]:
+    """Return the line of every comparison with an owner (owner, owner_id) outside Listing.is_owned_by()."""
+    inside = {id(node) for function in ast.walk(tree)
+              if isinstance(function, ast.FunctionDef) and function.name == "is_owned_by"
+              for node in ast.walk(function)}
+
+    def is_owner(node: ast.expr) -> bool:
+        """An owner attribute, or a tuple, list or set with one."""
+        if isinstance(node, ast.Tuple | ast.List | ast.Set):
+            return any(is_owner(item) for item in node.elts)
+        return isinstance(node, ast.Attribute) and node.attr in ("owner", "owner_id")
+
+    return [
+        node.lineno for node in ast.walk(tree)
+        if isinstance(node, ast.Compare) and id(node) not in inside
+        and any(is_owner(operand) for operand in (node.left, *node.comparators))
+    ]
+
+
+def deletion_services() -> dict[tuple[str, str], str]:
+    """Return the service method that deletes each model: (app label, model name) -> "Service.delete_<model name>".
+
+    A service is a class of the package apps.<app>.services; its method delete_<model name> holds the rules of the
+    deletion (ListingService.delete_listing deletes a Listing).
+    """
+    services = {}
+    for config in apps.get_app_configs():
+        if not config.name.startswith("apps."):
+            continue
+        try:
+            package = importlib.import_module(f"{config.name}.services")
+        except ModuleNotFoundError:
+            continue
+        for service in vars(package).values():
+            if inspect.isclass(service) and service.__module__.startswith(config.name):
+                services.update({(config.label, name.removeprefix("delete_")): f"{service.__name__}.{name}"
+                                 for name in vars(service) if name.startswith("delete_")})
+    return services
+
+
+def deletes_through(method: Callable, service_method: str) -> bool:
+    """Tell whether an admin delete method calls the service method (or delete_model) and never .delete() itself."""
+    tree = ast.parse(textwrap.dedent(inspect.getsource(method)))
+    called = {node.func.attr for node in ast.walk(tree)
+              if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
+    return "delete" not in called and bool(called & {service_method, "delete_model"})
+
+
+def admin_header(model_admin: admin.ModelAdmin) -> tuple[str, int, str]:
+    """Return the file, the line and the text of the class line of the admin: there a "# guard:" mark stands."""
+    lines, start = inspect.getsourcelines(type(model_admin))
+    offset = next(index for index, line in enumerate(lines) if line.lstrip().startswith("class "))
+    path = Path(inspect.getsourcefile(type(model_admin))).relative_to(APPS_DIR)
+    return str(path), start + offset, lines[offset]
+
+
+# The methods that change data: an open address with one of them needs a throttle.
+WRITE_METHODS = {"post", "put", "patch", "delete"}
+
+
+def api_views() -> list[tuple[str, type, dict[str, str]]]:
+    """Return the route, the DRF view class and its method -> action map (empty for an APIView) of every API route."""
+    found = []
+
+    def walk(patterns: list, prefix: str) -> None:
+        """Go through the patterns and the included lists, keeping the route written so far."""
+        for pattern in patterns:
+            route = prefix + str(pattern.pattern)
+            if hasattr(pattern, "url_patterns"):
+                walk(pattern.url_patterns, route)
+            elif hasattr(pattern.callback, "cls"):
+                found.append((route, pattern.callback.cls, getattr(pattern.callback, "actions", None) or {}))
+
+    walk(get_resolver().url_patterns, "")
+    return found
+
+
+def open_writes(view_class: type, actions: dict[str, str]) -> list[str]:
+    """Return the write methods of the view that let anyone in: AllowAny or no permission class at all."""
+    methods = actions or {method: None for method in WRITE_METHODS if hasattr(view_class, method)}
+    found = []
+    for method, action in methods.items():
+        if method not in WRITE_METHODS:
+            continue
+        view = view_class()
+        view.action = action
+        permissions = view.get_permissions()
+        if not permissions or any(isinstance(permission, AllowAny) for permission in permissions):
+            found.append(method.upper())
+    return found
+
+
 def needs_updated_at(names: set[str]) -> bool:
     """Tell whether a model that has all these fields also has updated_at: then the save must write it too."""
     for model in apps.get_models():
@@ -155,7 +330,7 @@ def needs_updated_at(names: set[str]) -> bool:
 
 
 class GuardTests(SimpleTestCase):
-    """Two rules over the code of apps/ (tests and migrations aside)."""
+    """Rules over the code of apps/ (tests and migrations aside, unless a rule says otherwise)."""
 
     def test_skipped_constraint_check_has_a_reason(self) -> None:
         """Every validate_constraints=False carries "# guard: <reason>" in the same line."""
@@ -176,3 +351,107 @@ class GuardTests(SimpleTestCase):
             if UPDATED_AT not in names and (of_repository or needs_updated_at(names))
         ]
         self.assertEqual(missing, [])
+
+    def test_rule_number_is_written_only_in_its_constant(self) -> None:
+        """No rule number stands next to its unit in a comment, a docstring or a message: the text names the constant.
+
+        Judged: comments and every string of the code of apps/, comments and docstrings of its tests, comments of
+        config/settings.py for the throttle rates; a line with "# guard: <reason>" is skipped.
+        """
+        numbers = rule_numbers()
+        rates = [number for number in numbers if number[2] == RATE_UNIT]
+        files = [(path, path.read_text(encoding="utf-8"), numbers) for path in sorted(APPS_DIR.rglob("*.py"))
+                 if "migrations" not in path.relative_to(APPS_DIR).parts]
+        files.append((SETTINGS_FILE, SETTINGS_FILE.read_text(encoding="utf-8"), rates))
+        written = []
+        for path, text, judged in files:
+            lines = text.splitlines()
+            in_tests = "tests" in path.parts
+            for number, piece in written_texts(text, every_string=not in_tests and path != SETTINGS_FILE):
+                if GUARD_MARK.search(lines[number - 1]):
+                    continue
+                written += [f"{path.relative_to(APPS_DIR.parent)}:{number} {name}={value}: {match.group(0)!r}"
+                            for name, value, unit in judged
+                            if (match := number_pattern(value, unit).search(piece))]
+        self.assertEqual(written, [])
+
+    def test_status_set_is_defined_only_in_choices_or_constants(self) -> None:
+        """A set of two or more booking statuses is written only in choices/ or constants/: the code uses its name."""
+        written = [
+            f"{path.relative_to(APPS_DIR)}:{number}"
+            for path, text in code_files() if not {"choices", "constants"} & set(path.relative_to(APPS_DIR).parts)
+            for number in status_sets(ast.parse(text))
+            if not GUARD_MARK.search(text.splitlines()[number - 1])
+        ]
+        self.assertEqual(written, [])
+
+    def test_owner_is_compared_only_by_is_owned_by(self) -> None:
+        """A person is compared with the owner of a listing only by Listing.is_owned_by(): one definition."""
+        written = [
+            f"{path.relative_to(APPS_DIR)}:{number}"
+            for path, text in code_files()
+            for number in owner_comparisons(ast.parse(text))
+            if not GUARD_MARK.search(text.splitlines()[number - 1])
+        ]
+        self.assertEqual(written, [])
+
+    def test_admin_keeps_the_rules_of_the_service(self) -> None:
+        """The admin of a model shows its GUARDED_FIELDS read-only and deletes it through its service or not at all.
+
+        A saved record is changed in the admin; a model with a service method delete_<model> is deleted by the admin
+        only through overridden delete_model() and delete_queryset() that call that method (or delete_model()) and never
+        .delete() themselves, or the class line carries "# guard: <reason>".
+        """
+        request = RequestFactory().get("/")
+        request.user = SimpleNamespace(is_active=True, is_staff=True, is_superuser=True, has_perm=lambda *args: True)
+        services = deletion_services()
+        broken = []
+        for model, model_admin in admin.site._registry.items():
+            if not model._meta.app_config.name.startswith("apps."):
+                continue
+            path, number, header = admin_header(model_admin)
+            where = f"{path}:{number} {type(model_admin).__name__}"
+            record = model()
+            if model_admin.has_change_permission(request, record):
+                shown = set(model_admin.get_readonly_fields(request, record))
+                broken += [f"{where}: {field} is not read-only" for field in getattr(model, "GUARDED_FIELDS", ())
+                           if field not in shown]
+            service = services.get((model._meta.app_label, model._meta.model_name))
+            if service and model_admin.has_delete_permission(request) and not GUARD_MARK.search(header):
+                broken += [f"{where}: {name} deletes past {service}" for name in ("delete_model", "delete_queryset")
+                           if getattr(type(model_admin), name) is getattr(admin.ModelAdmin, name)
+                           or not deletes_through(getattr(type(model_admin), name), service.rpartition(".")[2])]
+        self.assertEqual(broken, [])
+
+    def test_open_address_that_writes_has_a_throttle(self) -> None:
+        """An address that anyone may call with POST, PUT, PATCH or DELETE has a throttle class.
+
+        "Anyone" is AllowAny or no permission class at all; the class line may carry "# guard: <reason>" instead.
+        A ScopedRateThrottle needs a throttle_scope with a rate in DEFAULT_THROTTLE_RATES: without a scope DRF lets
+        every request through.
+        """
+        bare = []
+        for route, view_class, actions in api_views():
+            methods = open_writes(view_class, actions)
+            throttles = view_class().get_throttles()
+            scope = getattr(view_class, "throttle_scope", None)
+            scoped = any(isinstance(throttle, ScopedRateThrottle) for throttle in throttles)
+            if not methods or (throttles and (not scoped or scope in api_settings.DEFAULT_THROTTLE_RATES)):
+                continue
+            lines, start = inspect.getsourcelines(view_class)
+            header = next(line for line in lines if line.lstrip().startswith(("class ", "def ")))
+            if not GUARD_MARK.search(header):
+                path = Path(inspect.getsourcefile(view_class)).relative_to(APPS_DIR)
+                problem = f" throttle_scope {scope!r} has no rate in DEFAULT_THROTTLE_RATES" if throttles else ""
+                bare.append(f"{path}:{start + lines.index(header)} {route} {'/'.join(sorted(methods))}{problem}")
+        self.assertEqual(bare, [])
+
+    def test_serializer_length_comes_from_the_model(self) -> None:
+        """No serializer field of apps/ has max_length=<number>: it takes the limit of its model field."""
+        literal = [
+            f"{path.relative_to(APPS_DIR)}:{number}"
+            for path, text in code_files() if "serializers" in path.relative_to(APPS_DIR).parts
+            for number in literal_serializer_lengths(ast.parse(text))
+            if not GUARD_MARK.search(text.splitlines()[number - 1])
+        ]
+        self.assertEqual(literal, [])

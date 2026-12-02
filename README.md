@@ -47,30 +47,28 @@ docker compose up -d --wait db
 
 Все адреса начинаются с `/api/v1/`.
 
-| Адрес | Методы | Кто |
-|---|---|---|
-| `health/` | GET | все |
-| `locations/lands/`, `locations/cities/?land=` | GET | все |
-| `listings/` | GET (поиск, фильтры, сортировка, страницы: `page`, `page_size`) | все |
-| `listings/` | POST | арендодатель |
-| `listings/my/` | GET | арендодатель (свои объявления) |
-| `listings/{pk}/` | GET (карточка с рейтингом) | все |
-| `listings/{pk}/` | PATCH, DELETE | владелец объявления |
-| `listings/{pk}/reviews/` | GET (отзывы, страницы) | все |
-| `bookings/` | GET (свои брони, `?state=`) | вошедший |
-| `bookings/` | POST | арендатор |
-| `bookings/incoming/` | GET (брони своих объявлений, `?state=`) | арендодатель |
-| `bookings/{pk}/` | GET | арендатор брони, владелец объявления |
-| `bookings/{pk}/confirm/`, `bookings/{pk}/reject/` | POST | владелец объявления брони |
-| `bookings/{pk}/cancel/` | POST | арендатор брони, владелец объявления |
-| `reviews/` | POST | арендатор |
-| `reviews/{pk}/` | PATCH, DELETE | автор отзыва |
-| `activity/popular-searches/`, `activity/popular-listings/` | GET (страницы) | все |
-| `auth/register/` | POST | все |
-| `auth/login/`, `auth/refresh/`, `auth/logout/` | POST | все |
-| `auth/me/` | GET, PATCH | вошедший |
-| `auth/become-landlord/` | POST | арендатор |
-| `schema/`, `docs/`, `schema/redoc/` | GET | все |
+Кто может звать каждый адрес — таблица «Доступ» ниже.
+
+| Адрес | Методы |
+|---|---|
+| `health/` | GET |
+| `locations/lands/`, `locations/cities/?land=` | GET |
+| `listings/` | GET (поиск, фильтры, сортировка, страницы: `page`, `page_size`), POST |
+| `listings/my/` | GET (свои объявления) |
+| `listings/{pk}/` | GET (карточка с рейтингом), PATCH, DELETE |
+| `listings/{pk}/reviews/` | GET (отзывы, страницы) |
+| `bookings/` | GET (свои брони, `?state=`), POST |
+| `bookings/incoming/` | GET (брони своих объявлений, `?state=`) |
+| `bookings/{pk}/` | GET |
+| `bookings/{pk}/confirm/`, `bookings/{pk}/reject/`, `bookings/{pk}/cancel/` | POST |
+| `reviews/` | POST |
+| `reviews/{pk}/` | PATCH, DELETE |
+| `activity/popular-searches/`, `activity/popular-listings/` | GET (страницы) |
+| `auth/register/` | POST |
+| `auth/login/`, `auth/refresh/`, `auth/logout/` | POST |
+| `auth/me/` | GET, PATCH |
+| `auth/become-landlord/` | POST |
+| `schema/`, `docs/`, `schema/redoc/` | GET |
 
 ### Объявления арендодателя
 
@@ -169,47 +167,54 @@ python manage.py complete_bookings
 
 `activity/popular-searches/` — `POPULAR_LIMIT` слов, которые искало больше всего людей (`keyword`, `count` — число
 людей: повтор одного человека слово не поднимает), при равенстве — по алфавиту. `activity/popular-listings/` —
-`POPULAR_LIMIT` публичных объявлений с наибольшим числом просмотров, при равенстве — новые сверху. Оба адреса открыты
-всем. В каталоге у объявления `views_count` — число просмотров, по нему можно сортировать (`?ordering=-views_count`).
+`POPULAR_LIMIT` публичных объявлений, которые открыло больше всего разных людей, при равенстве — новые сверху. Оба адреса открыты
+всем. В каталоге у объявления `views_count` — число разных людей, открывших объявление (повтор одного человека его не поднимает), по нему можно сортировать (`?ordering=-views_count`).
 
 ### Вход
 
 `auth/login/` по email и паролю отдаёт токены `access` и `refresh` в теле ответа. Запрос с входом — заголовок
 `Authorization: Bearer <access>` (в Swagger — кнопка Authorize). `auth/refresh/` выдаёт новую пару,
 `auth/logout/` отправляет `refresh` в чёрный список; оба берут `refresh` из тела запроса. Регистрация отвечает
-202 одинаково для свободного и занятого email.
+202 одинаково для свободного и занятого email. Регистраций с одного адреса в минуту — не больше, чем разрешает
+`DEFAULT_THROTTLE_RATES["register"]` в настройках, следующая получает 429 `throttled`; лимит считается до проверки
+формы, поэтому свободный и занятый email получают один и тот же ответ.
 
 ### Доступ
 
-Кто проходит на каждый адрес и что получают остальные. Роль — группа пользователя: человек может быть и
-арендатором, и арендодателем. «Чужой» — вошедший, но не сторона этой брони, объявления или отзыва. Тому, кого
-пустили, ответ даёт уже сам запрос: 200 или 204, 400 при неверных данных, 409, если статус не позволяет.
+Какой класс прав стоит на каком адресе; ответы 401 и 403 даёт он же. Роль — группа пользователя, а проверяется она правом группы
+(`user.has_perm`): `IsTenant` — право `bookings.add_booking` группы `tenant`, `IsLandlord` — право
+`listings.add_listing` группы `landlord` (классы — `apps/users/permissions/`). Человек может быть в обеих группах.
+`AllowAny` — пускает всех, `IsAuthenticated` — только вошедшего. «Право на объект» отвечает, можно ли этому
+человеку с этой записью. Тест `apps/common/tests/test_access.py` сверяет эту таблицу со своей таблицей `TABLE`:
+адреса и методы совпадают, а `AllowAny` стоит ровно там, где без входа не отвечают 401.
 
-| Адрес | Методы | Кто может | Остальные |
-|---|---|---|---|
-| `health/` | GET | все | — |
-| `auth/register/`, `auth/login/`, `auth/refresh/`, `auth/logout/` | POST | все | — |
-| `auth/me/` | GET, PATCH | вошедший | без входа 401 |
-| `auth/become-landlord/` | POST | арендатор | без входа 401, только арендодатель 403 |
-| `locations/lands/`, `locations/cities/` | GET | все | — |
-| `listings/` | GET | все | — |
-| `listings/` | POST | арендодатель | без входа 401, только арендатор 403 |
-| `listings/{pk}/` | GET | все | — |
-| `listings/{pk}/` | PATCH, DELETE | владелец объявления | без входа 401, чужой и арендатор 403 |
-| `listings/my/` | GET | арендодатель | без входа 401, только арендатор 403 |
-| `listings/{pk}/reviews/` | GET | все | — |
-| `bookings/` | GET | вошедший | без входа 401 |
-| `bookings/` | POST | арендатор | без входа 401, только арендодатель 403 |
-| `bookings/incoming/` | GET | арендодатель | без входа 401, только арендатор 403 |
-| `bookings/{pk}/` | GET | арендатор брони, владелец объявления | без входа 401, чужой 403 |
-| `bookings/{pk}/confirm/`, `bookings/{pk}/reject/` | POST | владелец объявления брони | без входа 401, арендатор брони и чужой 403 |
-| `bookings/{pk}/cancel/` | POST | арендатор брони, владелец объявления | без входа 401, чужой 403 |
-| `reviews/` | POST | арендатор | без входа 401, только арендодатель 403 |
-| `reviews/{pk}/` | PATCH, DELETE | автор отзыва | без входа 401, чужой и владелец объявления 403 |
-| `activity/popular-searches/`, `activity/popular-listings/` | GET | все | — |
-| `schema/`, `docs/`, `schema/redoc/` | GET | все | — |
+| Адрес | Методы | Классы прав |
+|---|---|---|
+| `health/` | GET | `AllowAny` |
+| `auth/register/`, `auth/login/`, `auth/refresh/`, `auth/logout/` | POST | `AllowAny` |
+| `auth/me/` | GET, PATCH | `IsAuthenticated` |
+| `auth/become-landlord/` | POST | `IsTenant` |
+| `locations/lands/`, `locations/cities/` | GET | `AllowAny` |
+| `listings/` | GET | `AllowAny` |
+| `listings/` | POST | `IsLandlord` |
+| `listings/{pk}/` | GET | `AllowAny` |
+| `listings/{pk}/` | PATCH, DELETE | `IsLandlord` + `IsListingOwner` (право на объект: владелец объявления) |
+| `listings/my/` | GET | `IsLandlord` |
+| `listings/{pk}/reviews/` | GET | `AllowAny` |
+| `bookings/` | GET | `IsAuthenticated` |
+| `bookings/` | POST | `IsTenant` |
+| `bookings/incoming/` | GET | `IsLandlord` |
+| `bookings/{pk}/` | GET | `IsAuthenticated` + `IsBookingParty` (право на объект: сторона брони) |
+| `bookings/{pk}/confirm/`, `reject/` | POST | `IsLandlord` + `IsBookingLandlord` (право на объект: владелец объявления брони) |
+| `bookings/{pk}/cancel/` | POST | `IsAuthenticated` + `IsBookingParty` (право на объект: сторона брони) |
+| `reviews/` | POST | `CanReview` (право `reviews.add_review` группы `tenant`) |
+| `reviews/{pk}/` | PATCH, DELETE | `IsAuthenticated` + `IsReviewAuthor` (право на объект: автор отзыва) |
+| `activity/popular-searches/`, `activity/popular-listings/` | GET | `AllowAny` |
+| `schema/`, `docs/`, `schema/redoc/` | GET | `AllowAny` |
 
 `/api/v1/` без адреса — 404 `not_found` всем.
+
+В админке группа `moderator` видит отзывы и может их удалять (удаление мягкое); текст и оценку отзыва в админке менять нельзя.
 
 ## Тесты и проверка кода
 

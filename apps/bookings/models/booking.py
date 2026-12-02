@@ -3,6 +3,7 @@
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -14,10 +15,33 @@ from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
 from simple_history.models import HistoricalRecords
 
-from apps.bookings.choices import BookingStatus
+from apps.bookings.choices import STATUS_TRANSITIONS, BookingStatus
 from apps.bookings.constants import MAX_DAYS_AHEAD, MAX_NIGHTS
 from apps.common.models import BaseModel
 from apps.listings.constants import MAX_GUESTS, MIN_GUESTS, MIN_PRICE
+from apps.listings.models import Listing
+
+
+def stay_is_over(end_date: date, today: date) -> bool:
+    """The stay is over once its check-out day has come: from that day on a booking may be completed.
+
+    The one definition of the rule: a check of one booking in Python calls it and sends no query.
+    """
+    return end_date <= today
+
+
+def stay_over(today: date) -> Q:
+    """The bookings whose stay is over: stay_is_over() as a query condition, the same comparison of end_date.
+
+    A test keeps the two forms equal; complete_bookings picks the stays to complete by it.
+    """
+    return Q(end_date__lte=today)
+
+
+def books_own_listing(tenant_id: UUID | None, listing: Listing) -> bool:
+    """Tell whether the tenant would book a listing of their own: nobody books their own housing."""
+    return listing.is_owned_by(tenant_id)
+
 
 # An error text: a lazy gettext_lazy string, or a plain str once a lazy one is formatted with %.
 type ErrorText = str | Promise
@@ -47,17 +71,9 @@ def new_booking_date_errors(start_date: date | None, end_date: date | None, toda
 class Booking(BaseModel):
     """Booking: a tenant takes a listing from the check-in date to the check-out date."""
 
-    # Where a status may move to; the other four statuses are final. clean() checks every status change against
-    # this table, and the services call full_clean() before they save a new status.
-    ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
-        BookingStatus.PENDING: frozenset({BookingStatus.CONFIRMED, BookingStatus.REJECTED, BookingStatus.CANCELLED,
-                                          BookingStatus.EXPIRED}),
-        BookingStatus.CONFIRMED: frozenset({BookingStatus.CANCELLED, BookingStatus.COMPLETED}),
-        BookingStatus.REJECTED: frozenset(),
-        BookingStatus.CANCELLED: frozenset(),
-        BookingStatus.COMPLETED: frozenset(),
-        BookingStatus.EXPIRED: frozenset(),
-    }
+    # Where a status may move to (the table lives with the statuses); clean() checks every status change by
+    # allows_transition(), and the services call full_clean() before they save a new status.
+    ALLOWED_TRANSITIONS = STATUS_TRANSITIONS
 
     listing = models.ForeignKey("listings.Listing", on_delete=models.PROTECT, related_name="bookings",
                                 verbose_name=_("listing"))
@@ -72,8 +88,8 @@ class Booking(BaseModel):
     price_per_night = models.DecimalField(_("price per night, EUR"), max_digits=8, decimal_places=2,
                                           validators=[MinValueValidator(MIN_PRICE)])
     cancelled_at = models.DateTimeField(_("cancelled at"), null=True, blank=True)
-    # An empty string rather than NULL, as Django does for strings; empty for a cancelled booking means
-    # the tenant cancelled it.
+    # An empty string rather than NULL, as Django does for strings. The reason does not tell who cancelled:
+    # a tenant may give one too.
     cancellation_reason = models.CharField(_("cancellation reason"), max_length=500, blank=True, default="")
 
     history = HistoricalRecords()
@@ -159,7 +175,7 @@ class Booking(BaseModel):
     def _check_new_booking(self) -> None:
         """Check a new booking: roles, status pending, guests within the listing limit, check-in up to a year ahead."""
         # Roles are checked by permission, not by group name; each check runs only when its field is set.
-        if self.listing_id and self.tenant_id == self.listing.owner_id:
+        if self.listing_id and books_own_listing(self.tenant_id, self.listing):
             raise ValidationError({"listing": _("You cannot book your own listing")})
         if self.tenant_id and not self.tenant.has_perm("bookings.add_booking"):
             raise ValidationError({"tenant": _("Only a tenant can book a listing")})
@@ -173,9 +189,20 @@ class Booking(BaseModel):
         if error:
             raise ValidationError({"start_date": error})
 
+    @classmethod
+    def allows_transition(cls, old: str, new: str) -> bool:
+        """Tell whether a booking may move from the old status to the new one: the ALLOWED_TRANSITIONS table."""
+        return new in cls.ALLOWED_TRANSITIONS[old]
+
     def _check_status_change(self) -> None:
-        """Check a status change of a saved booking against ALLOWED_TRANSITIONS; the old status takes one query."""
+        """Check a status change of a saved booking by allows_transition(); completed only once the stay is over.
+
+        The old status takes one query.
+        """
         old = Booking.objects.filter(pk=self.pk).values_list("status", flat=True).first()
-        if old and old != self.status and self.status not in self.ALLOWED_TRANSITIONS[old]:
+        if old and old != self.status and not self.allows_transition(old, self.status):
             raise ValidationError({"status": _("Cannot change status from %(old)s to %(new)s")
                                    % {"old": old, "new": self.status}})
+        if (self.status == BookingStatus.COMPLETED and self.end_date
+                and not stay_is_over(self.end_date, timezone.localdate())):
+            raise ValidationError({"status": _("A booking is completed only once its check-out day has come")})

@@ -1,6 +1,6 @@
 """Review of a booking."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxLengthValidator, MaxValueValidator, MinValueValidator
@@ -12,6 +12,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from simple_history.models import HistoricalRecords
 
+from apps.bookings.models import stay_is_over
 from apps.common.models import BaseModel, SoftDeleteModel
 from apps.reviews.constants import (
     COMMENT_MAX_LENGTH,
@@ -22,8 +23,19 @@ from apps.reviews.constants import (
 )
 
 
+def review_window_closed(end_date: date, today: date) -> bool:
+    """Tell whether the review window of a stay with this check-out day is closed today.
+
+    The window lasts REVIEW_WINDOW_DAYS days after check-out; a new review and every later action check it here.
+    """
+    return today > end_date + timedelta(days=REVIEW_WINDOW_DAYS)
+
+
 class Review(BaseModel, SoftDeleteModel):
     """Tenant review of a booking: a rating and a comment; deleted softly, one live review per booking."""
+
+    # The tenant changes these fields only by the edit rules (one edit, can_edit()); the admin shows them read-only.
+    GUARDED_FIELDS = ("rating", "comment")
 
     booking = models.ForeignKey("bookings.Booking", on_delete=models.PROTECT, related_name="reviews",
                                 verbose_name=_("booking"))
@@ -67,15 +79,15 @@ class Review(BaseModel, SoftDeleteModel):
         if not self._state.adding or self.booking_id is None:
             return
         today = timezone.localdate()
-        if self.booking.status not in REVIEWABLE_STATUSES or today < self.booking.end_date:
+        if self.booking.status not in REVIEWABLE_STATUSES or not stay_is_over(self.booking.end_date, today):
             raise ValidationError({"booking": ValidationError(_("Only a stay that is over can be reviewed"),
                                                               code="review_not_allowed")})
-        if today > self.booking.end_date + timedelta(days=REVIEW_WINDOW_DAYS):
+        if review_window_closed(self.booking.end_date, today):
             raise ValidationError({"booking": ValidationError(
                 _("Review window of %(days)s days after check-out is closed") % {"days": REVIEW_WINDOW_DAYS},
                 code="review_window_closed")})
 
-    # The model answers only "is it allowed by the data"; the 60-day window and the action itself belong to the
+    # The model answers only "is it allowed by the data"; the review window and the action itself belong to the
     # service. The counts come from facts already stored: edited_at and a softly deleted review of the same booking.
     def can_edit(self) -> bool:
         """Tell whether the review may be edited: it is live, never edited, and its booking has no deleted review."""

@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from django.conf import settings
 from django.contrib.auth.models import Group
 from django.core.cache import cache
 from django.test import TestCase, override_settings
@@ -14,6 +15,11 @@ from apps.users.models import User
 PASSWORD = "Kx9!veryStrong-pass"
 # A fast hasher: the tests create and check passwords many times, the real one is slow on purpose.
 FAST_PASSWORDS = override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+
+
+def limit(scope: str) -> int:
+    """Return how many attempts a minute the throttle rate of the scope allows ("10/min" gives 10)."""
+    return int(settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"][scope].split("/")[0])
 
 
 @FAST_PASSWORDS
@@ -102,16 +108,16 @@ class LoginTests(AuthApiTestCase):
         self.assertEqual((unknown_email.status_code, unknown_email.json()),
                          (wrong_password.status_code, wrong_password.json()))
 
-    def test_eleventh_attempt_in_a_minute_gets_429(self) -> None:
-        """The login limit is 10 attempts a minute: the 11th gets 429 throttled."""
-        for _ in range(10):
+    def test_attempt_over_the_limit_in_a_minute_gets_429(self) -> None:
+        """One login attempt more than the "login" rate allows in a minute gets 429 throttled."""
+        for _ in range(limit("login")):
             self.assertEqual(self.login("tenant@example.com", "Wrong!pass-2026").status_code, 401)
         response = self.login("tenant@example.com")
         self.assertEqual((response.status_code, response.json()["code"]), (429, "throttled"))
 
     def test_limit_ignores_forwarded_for_header(self) -> None:
         """Another X-Forwarded-For in every request does not dodge the limit: it counts by the connection address."""
-        for number in range(10):
+        for number in range(limit("login")):
             response = self.client.post("/api/v1/auth/login/", {"email": "tenant@example.com", "password": "x"},
                                         format="json", HTTP_X_FORWARDED_FOR=f"10.0.0.{number}")
             self.assertEqual(response.status_code, 401)
@@ -119,11 +125,30 @@ class LoginTests(AuthApiTestCase):
                                     format="json", HTTP_X_FORWARDED_FOR="10.0.0.99")
         self.assertEqual((response.status_code, response.json()["code"]), (429, "throttled"))
 
-    def test_limit_is_only_on_login(self) -> None:
-        """Other addresses do not count against the login limit and have none of their own."""
-        for _ in range(11):
+    def test_login_and_registration_count_apart_and_reading_has_no_limit(self) -> None:
+        """Login and registration each have their own limit; a used up one does not touch the other or reading."""
+        for _ in range(limit("login") + 1):
             self.assertEqual(self.client.get("/api/v1/auth/me/", **bearer(self.user)).status_code, 200)
+        for _ in range(limit("register")):
+            self.assertEqual(self.client.post("/api/v1/auth/register/", {}, format="json").status_code, 400)
+        self.assertEqual(self.client.post("/api/v1/auth/register/", {}, format="json").status_code, 429)
         self.assertEqual(self.login("tenant@example.com").status_code, 200)
+        for _ in range(limit("login") - 1):
+            self.login("tenant@example.com", "Wrong!pass-2026")
+        self.assertEqual(self.login("tenant@example.com").status_code, 429)
+        self.assertEqual(self.client.get("/api/v1/auth/me/", **bearer(self.user)).status_code, 200)
+
+    def test_registration_over_the_limit_gets_the_same_429_for_any_email(self) -> None:
+        """Over the "register" rate a free and a taken email get one 429 throttled, as login does; nothing new."""
+        for _ in range(limit("register")):
+            self.client.post("/api/v1/auth/register/", {}, format="json")
+        users = User.objects.count()
+        answers = [self.client.post("/api/v1/auth/register/", {
+            "first_name": "Anna", "last_name": "Berg", "email": email, "password": PASSWORD, "password2": PASSWORD,
+        }, format="json") for email in ("tenant@example.com", "new@example.com")]
+        self.assertEqual([(answer.status_code, answer.json().get("code"), set(answer.json())) for answer in answers],
+                         [(429, "throttled", {"detail", "code"})] * 2)
+        self.assertEqual(User.objects.count(), users)
 
 
 class TokenTests(AuthApiTestCase):

@@ -84,7 +84,7 @@ class BookingServiceTests(TestCase):
         calls.attach_mock(bookings.lock_tenant, "lock_tenant")
         calls.attach_mock(listings.get_public_for_update, "get_public_for_update")
         calls.attach_mock(bookings.count_pending, "count_pending")
-        listings.get_public_for_update.return_value = mock.Mock(owner_id=uuid.uuid4())
+        listings.get_public_for_update.return_value = Listing(owner_id=uuid.uuid4())
         bookings.count_pending.return_value = MAX_PENDING_BOOKINGS
         tenant = mock.Mock(pk=uuid.uuid4())
         data = {"listing": uuid.uuid4(), "start_date": date(2027, 1, 10), "end_date": date(2027, 1, 12)}

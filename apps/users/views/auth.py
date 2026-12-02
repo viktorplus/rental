@@ -27,6 +27,10 @@ class RegisterView(APIView):
     # No token is needed, and an old expired one in the request does not get in the way.
     authentication_classes = []
     permission_classes = [AllowAny]
+    # Attempts a minute from one address by the "register" rate in settings; one more gets 429. The limit is
+    # counted before the form is read: a free and a taken email are counted alike.
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "register"
     service = UserService()
 
     @extend_schema(
@@ -51,14 +55,14 @@ class LoginView(TokenObtainPairView):
     A wrong password and an unknown email get one and the same 401 no_active_account.
     """
 
-    # 10 login attempts a minute from one address (the "login" rate in settings), the 11th gets 429.
+    # Attempts a minute from one address by the "login" rate in settings; one more gets 429.
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login"
 
 
 @extend_schema(description=_("A new token pair for the refresh token from the body; "
                              "the old refresh token goes to the blacklist."))
-class RefreshView(TokenRefreshView):
+class RefreshView(TokenRefreshView):  # guard: no limit, a refresh token is signed and cannot be guessed
     """POST auth/refresh/: a new pair; the old refresh token goes to the blacklist (rotation)."""
 
 
@@ -66,10 +70,10 @@ class RefreshView(TokenRefreshView):
     description=_("Logout: the refresh token from the body goes to the blacklist."),
     responses={204: None},
 )
-class LogoutView(TokenBlacklistView):
+class LogoutView(TokenBlacklistView):  # guard: no limit, a refresh token is signed and cannot be guessed
     """POST auth/logout/: the refresh token from the body goes to the blacklist.
 
-    The access token lives to the end of its 15 minutes: it is not stored anywhere, so there is nothing to revoke.
+    The access token lives to the end of its ACCESS_TOKEN_LIFETIME: it is stored nowhere, nothing to revoke.
     """
 
     def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:

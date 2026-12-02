@@ -57,7 +57,7 @@ class HistoryNamesTests(TestCase):
             str(visit)
 
     def test_keyword_limit_counts_characters_not_bytes(self) -> None:
-        """255 Cyrillic letters fit the keyword and come back unchanged; 256 fail the full check on keyword."""
+        """KEYWORD_MAX_LENGTH Cyrillic letters fit the keyword and come back unchanged; one more fails on keyword."""
         record = SearchRecord(keyword="ж" * 255)
         record.full_clean()
         record.save()

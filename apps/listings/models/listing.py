@@ -1,5 +1,7 @@
 """Housing listing."""
 
+from uuid import UUID
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxLengthValidator, MaxValueValidator, MinValueValidator
@@ -80,9 +82,22 @@ class Listing(BaseModel, SoftDeleteModel, OrderedModel):
     def __str__(self) -> str:
         return self.title
 
+    def is_owned_by(self, user_id: UUID | None) -> bool:
+        """Tell whether the user with this id owns the listing; no id (not logged in) owns nothing.
+
+        The one comparison of a person with the owner: permissions, serializers, the booking rule and the history
+        all call it.
+        """
+        return user_id is not None and user_id == self.owner_id
+
     def clean(self) -> None:
-        """Check a new listing: the owner must have the landlord permission."""
+        """Check the owner of a new listing and a new owner of a saved one: they must have the landlord permission."""
         super().clean()
-        # The permission is checked, not the group name; a partial object (no owner yet) is not checked.
-        if self._state.adding and self.owner_id and not self.owner.has_perm("listings.add_listing"):
+        # The permission is checked, not the group name; a partial object (no owner yet) is not checked. A saved
+        # listing whose owner has lost the role stays valid while its owner stays the same.
+        if self.owner_id and self._owner_is_new() and not self.owner.has_perm("listings.add_listing"):
             raise ValidationError({"owner": _("Only a landlord can own a listing")})
+
+    def _owner_is_new(self) -> bool:
+        """Tell whether the listing is new or gets another owner; the saved owner takes one query."""
+        return self._state.adding or not Listing.all_objects.filter(pk=self.pk, owner_id=self.owner_id).exists()

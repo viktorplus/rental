@@ -18,7 +18,7 @@ class IsBookingParty(BasePermission):
     def has_object_permission(self, request: Request, view: APIView, obj: Booking) -> bool:
         """Answer whether the user is the tenant of the booking or the owner of its listing."""
         # obj.listing comes with the booking (select_related in the repository): no extra query here.
-        return request.user.pk in (obj.tenant_id, obj.listing.owner_id)
+        return request.user.pk == obj.tenant_id or obj.listing.is_owned_by(request.user.pk)
 
 
 class IsBookingLandlord(BasePermission):
@@ -29,4 +29,4 @@ class IsBookingLandlord(BasePermission):
 
     def has_object_permission(self, request: Request, view: APIView, obj: Booking) -> bool:
         """Answer whether the user owns the listing of the booking."""
-        return request.user.pk == obj.listing.owner_id
+        return obj.listing.is_owned_by(request.user.pk)

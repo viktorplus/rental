@@ -10,7 +10,7 @@ from apps.bookings.models import Booking
 from apps.common.tests.admin_helpers import autocomplete_query_count, changelist_query_count
 from apps.common.tests.factories import create_booking, create_listing, create_user
 from apps.reviews.models import Review
-from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
+from apps.users.constants import LANDLORD_GROUP, MODERATOR_GROUP, TENANT_GROUP
 
 
 class AdminTestCase(TestCase):
@@ -137,3 +137,28 @@ class ReviewSoftDeleteAdminTests(AdminTestCase):
         response = self.client.get(reverse("admin:reviews_review_change", args=[self.review.pk]))
         self.assertContains(response, "field-edited_at")
         self.assertNotContains(response, 'name="edited_at"')
+
+
+class ReviewGuardedFieldsAdminTests(AdminTestCase):
+    """A saved review keeps its rating and comment in the admin: the tenant changes them once, by the rules."""
+
+    def test_rating_and_comment_are_read_only_on_change(self) -> None:
+        """The change form shows the rating and the comment without inputs; a posted rating changes nothing."""
+        review = Review.objects.create(booking=self.completed_booking(), rating=5, comment="Fine")
+        url = reverse("admin:reviews_review_change", args=[review.pk])
+        page = self.client.get(url)
+        for field in ("rating", "comment"):
+            with self.subTest(field=field):
+                self.assertContains(page, f"field-{field}")
+                self.assertNotContains(page, f'name="{field}"')
+        self.client.post(url, {"booking": review.booking_id, "rating": 1, "comment": "Bad"})
+        review.refresh_from_db()
+        self.assertEqual((review.rating, review.comment), (5, "Fine"))
+
+    def test_moderating_staff_deletes_a_review(self) -> None:
+        """A staff member of the moderator group, without own rights, deletes a review softly, past the tenant rules."""
+        review = Review.objects.create(booking=self.completed_booking(), rating=1, comment="Spam")
+        self.client.force_login(create_user("moderator@example.com", MODERATOR_GROUP, is_staff=True))
+        response = self.client.post(reverse("admin:reviews_review_delete", args=[review.pk]), {"post": "yes"})
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(Review.all_objects.get(pk=review.pk).is_deleted)

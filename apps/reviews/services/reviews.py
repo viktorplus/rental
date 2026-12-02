@@ -2,7 +2,6 @@
 
 import logging
 import statistics
-from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
@@ -15,7 +14,7 @@ from apps.bookings.errors import BookingNotFoundError, NotYourBookingError
 from apps.bookings.repositories import BookingRepository
 from apps.common.errors import DomainError
 from apps.listings.models import Listing
-from apps.reviews.constants import MAX_RATING, MIN_RATING, REVIEW_WINDOW_DAYS
+from apps.reviews.constants import MAX_RATING, MIN_RATING
 from apps.reviews.errors import (
     ReviewDeleteNotAllowedError,
     ReviewEditNotAllowedError,
@@ -24,7 +23,7 @@ from apps.reviews.errors import (
     ReviewNotFoundError,
     ReviewWindowClosedError,
 )
-from apps.reviews.models import Review
+from apps.reviews.models import Review, review_window_closed
 from apps.reviews.repositories import ReviewRepository
 from apps.users.models import User
 
@@ -131,6 +130,6 @@ class ReviewService:
         }
 
     def _check_window(self, review: Review) -> None:
-        """Raise ReviewWindowClosedError when more than REVIEW_WINDOW_DAYS have passed since check-out."""
-        if timezone.localdate() > review.booking.end_date + timedelta(days=REVIEW_WINDOW_DAYS):
+        """Raise ReviewWindowClosedError when the review window of the stay is closed (review_window_closed())."""
+        if review_window_closed(review.booking.end_date, timezone.localdate()):
             raise ReviewWindowClosedError()

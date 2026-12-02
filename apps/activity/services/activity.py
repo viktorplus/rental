@@ -36,8 +36,8 @@ class ActivityService:
         self.search_repository.create(record)
 
     def record_visit(self, user: User | AnonymousUser, listing: Listing) -> None:
-        """Record a visit of the listing by a logged-in user who is not its owner."""
-        if not user.is_authenticated or user.pk == listing.owner_id:
+        """Record a visit of the listing by a logged-in user who is not its owner (ListingVisit.counts())."""
+        if not ListingVisit.counts(user, listing):
             return
         visit = ListingVisit(listing=listing, user=user)
         visit.full_clean()
@@ -48,5 +48,5 @@ class ActivityService:
         return self.search_repository.top_keywords(POPULAR_LIMIT)
 
     def popular_listings(self) -> QuerySet[Listing]:
-        """Return the POPULAR_LIMIT public listings with the most visits."""
+        """Return the POPULAR_LIMIT public listings visited by the most people."""
         return self.listing_repository.most_viewed(POPULAR_LIMIT)

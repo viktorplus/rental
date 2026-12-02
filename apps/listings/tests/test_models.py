@@ -165,7 +165,7 @@ class ListingConstraintTests(TestCase):
         self.assert_rejected_by_db(title="castle", housing_type="castle")
 
     def test_description_over_limit_fails_full_clean(self) -> None:
-        """A description of 5000 characters passes the full check, one more gives an error on description."""
+        """A description of DESCRIPTION_MAX_LENGTH characters passes the full check, one more fails on description."""
         listing = Listing(owner=self.owner, address=create_address(), title="t", description="x" * 5000,
                           price=80, rooms=2, housing_type="apartment")
         listing.full_clean()
@@ -353,6 +353,16 @@ class ListingRoleTests(TestCase):
         listing = create_listing()
         listing.owner.groups.clear()
         Listing.objects.get(pk=listing.pk).full_clean()
+
+    def test_new_owner_of_saved_listing_is_checked(self) -> None:
+        """A saved listing given to a tenant is an error on owner; given to another landlord it passes."""
+        listing = Listing.objects.get(pk=create_listing().pk)
+        listing.owner = create_user("tenant@example.com", TENANT_GROUP)
+        with self.assertRaises(ValidationError) as ctx:
+            listing.full_clean()
+        self.assertEqual(set(ctx.exception.message_dict), {"owner"})
+        listing.owner = create_user("landlord2@example.com", LANDLORD_GROUP)
+        listing.full_clean()
 
     def test_clean_without_owner_does_not_fail(self) -> None:
         """A listing without an owner passes clean(): the error about owner comes from the field check."""

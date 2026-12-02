@@ -8,5 +8,7 @@ MAX_DAYS_AHEAD = 365
 TENANT_NAME_STATUSES = (BookingStatus.CONFIRMED, BookingStatus.COMPLETED)
 # A tenant may have at most this many requests waiting for the landlord's answer; the next one is 409.
 MAX_PENDING_BOOKINGS = 3
+# Statuses that do not hold the dates: such a booking will not take place.
+FREE_STATUSES = (BookingStatus.REJECTED, BookingStatus.CANCELLED, BookingStatus.EXPIRED)
 # A tenant cancels at the latest this many days before check-in; a landlord cancels until the check-in day.
 CANCELLATION_DEADLINE_DAYS = 1

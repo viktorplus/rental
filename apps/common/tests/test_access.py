@@ -6,10 +6,13 @@ data that is valid and changes nothing, so the answer shows how far the visitor 
 allowed but the empty input is wrong, 409 is allowed but the state forbids it, 401 is "log in", 403 is "not you".
 """
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
+from django.conf import settings
 from django.core.cache import cache
 from django.test import TestCase
 from django.urls import get_resolver, reverse
@@ -25,6 +28,7 @@ from apps.common.tests.factories import (
     create_tenant,
     create_user,
 )
+from apps.reviews.constants import REVIEW_WINDOW_DAYS
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 from apps.users.models import User
 
@@ -136,6 +140,36 @@ def api_route_names() -> set[str]:
     return names
 
 
+def readme_access_rows() -> dict[tuple[str, str], str]:
+    """Read the "Доступ" table of the README: (address under api/v1/, method) -> the permission classes.
+
+    A cell may list several addresses; a one-part address ("reject/") continues the address before it.
+    """
+    text = (Path(settings.BASE_DIR) / "README.md").read_text(encoding="utf-8")
+    section = text.split("### Доступ\n", 1)[1].split("\n#", 1)[0]
+    rows: dict[tuple[str, str], str] = {}
+    for line in section.splitlines():
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if not line.startswith("| `") or len(cells) != 3:
+            continue
+        previous = ""
+        for address in re.findall(r"`([^`]+)`", cells[0]):
+            if address.count("/") == 1:
+                address = previous.rstrip("/").rpartition("/")[0] + "/" + address if previous else address
+                address = address.lstrip("/")
+            previous = address
+            for method in cells[1].split(", "):
+                rows[address, method] = cells[2]
+    return rows
+
+
+def table_address(row: Row) -> str:
+    """The address of a TABLE row as the README writes it: under api/v1/, with {pk} for the route parameter."""
+    placeholder = "00000000-0000-0000-0000-000000000000"
+    kwargs = {"pk": placeholder} if row.kwargs(World({}, *[""] * 5)) else {}
+    return reverse(row.name, kwargs=kwargs).removeprefix("/api/v1/").replace(placeholder, "{pk}")
+
+
 class AccessTableTests(TestCase):
     """Each address answers each visitor as the table says."""
 
@@ -154,9 +188,9 @@ class AccessTableTests(TestCase):
         public_listing = create_listing(owner=landlord)
         waiting = create_booking(public_listing, tenant, start_in=10)
         dead = create_booking(public_listing, tenant, start_in=30, status=BookingStatus.CANCELLED)
-        # Two stays that ended within the review window (60 days): each with its own review.
+        # Two stays that ended within the review window (REVIEW_WINDOW_DAYS): each with its own review.
         reviews = [create_review(create_booking(public_listing, tenant, start_in=start, status=BookingStatus.COMPLETED))
-                   for start in (-20, -40)]
+                   for start in (-REVIEW_WINDOW_DAYS // 3, -REVIEW_WINDOW_DAYS * 2 // 3)]
         return World({"anonymous": None, "tenant": tenant, "landlord": landlord, "stranger": stranger},
                      str(public_listing.pk), str(waiting.pk), str(dead.pk), str(reviews[0].pk), str(reviews[1].pk))
 
@@ -195,3 +229,13 @@ class AccessTableTests(TestCase):
         in_table = {row.name for row in TABLE}
         self.assertEqual(api_route_names() - in_table, set(), "routes without a row in the access table")
         self.assertEqual(in_table - api_route_names(), set(), "rows of routes that do not exist")
+
+    def test_readme_access_table_is_this_table(self) -> None:
+        """The README "Доступ" table has exactly the addresses and methods of TABLE; AllowAny where no login passes."""
+        readme = readme_access_rows()
+        rows = {(table_address(row), row.method): row for row in TABLE}
+        self.assertEqual(set(readme) - set(rows), set(), "README rows that the table does not check")
+        self.assertEqual(set(rows) - set(readme), set(), "table rows that the README does not show")
+        for key, row in rows.items():
+            with self.subTest(address=key[0], method=key[1]):
+                self.assertEqual("`AllowAny`" in readme[key], row.answers[0] != 401)

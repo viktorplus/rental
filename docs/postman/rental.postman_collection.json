@@ -186,7 +186,7 @@
           "host": ["{{base_url}}"],
           "path": ["auth", "register", ""]
         },
-        "description": "A new user, the password twice. 202 with one sentence, no profile and no tokens: log in after it. A taken email gets the same 202 and changes nothing."
+        "description": "A new user, the password twice. 202 with one sentence, no profile and no tokens: log in after it. A taken email gets the same 202 and changes nothing. More registrations in a minute from one address than the register rate of DEFAULT_THROTTLE_RATES allows: 429, for any email."
       },
       "response": []
     },

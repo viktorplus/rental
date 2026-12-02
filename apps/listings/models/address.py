@@ -6,6 +6,7 @@ from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Length, Lower
 from django.db.models.lookups import Exact
+from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
 from simple_history.models import HistoricalRecords
 
@@ -22,7 +23,8 @@ class Address(BaseModel):
     apartment = models.CharField(_("apartment"), max_length=20, blank=True)
     postal_code = models.CharField(
         _("postal code"), max_length=POSTAL_CODE_LENGTH,
-        validators=[RegexValidator(POSTAL_CODE_REGEX, _("Postal code must be 5 digits"))],
+        validators=[RegexValidator(POSTAL_CODE_REGEX, format_lazy(_("Postal code must be {length} digits"),
+                                                                   length=POSTAL_CODE_LENGTH))],
     )
     city = models.ForeignKey("listings.City", on_delete=models.PROTECT, related_name="addresses",
                              verbose_name=_("city"))

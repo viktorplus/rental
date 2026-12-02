@@ -1,12 +1,17 @@
 """Admin of places, addresses and listings."""
 
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.contrib.admin.actions import delete_selected as django_delete_selected
+from django.db import transaction
 from django.db.models import QuerySet
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
 from apps.common.admin import ChangeHistoryAdmin, SoftDeleteAdmin
+from apps.listings.errors import ListingHasBookingsError
 from apps.listings.models import Address, City, District, Land, Listing
+from apps.listings.services import ListingService
 
 
 @admin.register(Land)
@@ -70,3 +75,33 @@ class ListingAdmin(SoftDeleteAdmin):
     autocomplete_fields = ("owner", "address")
     readonly_fields = ("created_at", "updated_at", "deleted_at")
     restore_conflict_message = _("Not restored: a live listing at this address already exists")
+    # Django's own "delete selected" is replaced by delete_selected() below: the same page, plus the service refusal.
+    actions = [*SoftDeleteAdmin.actions, "delete_selected"]
+
+    def delete_view(self, request: HttpRequest, object_id: str, extra_context: dict | None = None) -> HttpResponse:
+        """Delete as Django does; a listing with bookings ahead stays, with the message the API gives."""
+        try:
+            return super().delete_view(request, object_id, extra_context)
+        except ListingHasBookingsError as error:
+            self.message_user(request, error.detail, messages.ERROR)
+            return HttpResponseRedirect(reverse("admin:listings_listing_change", args=[object_id]))
+
+    @admin.action(description=django_delete_selected.short_description, permissions=["delete"])
+    def delete_selected(self, request: HttpRequest, queryset: QuerySet[Listing]) -> HttpResponse | None:
+        """Django's "delete selected" through delete_queryset(); with bookings ahead nothing is deleted."""
+        try:
+            with transaction.atomic():
+                return django_delete_selected(self, request, queryset)
+        except ListingHasBookingsError as error:
+            self.message_user(request, error.detail, messages.ERROR)
+            return None
+
+    def delete_model(self, request: HttpRequest, obj: Listing) -> None:
+        """Delete the listing through ListingService: the admin keeps the deletion rules of the API."""
+        ListingService().delete_listing(obj)
+
+    def delete_queryset(self, request: HttpRequest, queryset: QuerySet[Listing]) -> None:
+        """Delete the selected listings one by one through ListingService, all of them or none."""
+        with transaction.atomic():
+            for listing in queryset:
+                ListingService().delete_listing(listing)

@@ -129,7 +129,7 @@ class VerifyActionPermissionTests(TestCase):
 
 
 class ModeratorTests(TestCase):
-    """The moderator group: verifies landlords, views users and listings, changes nothing else."""
+    """The moderator group: verifies landlords, views users and listings, deletes reviews, changes nothing else."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -164,10 +164,11 @@ class ModeratorTests(TestCase):
         self.tenant.refresh_from_db()
         self.assertIsNone(self.tenant.landlord_verified_at)
 
-    def test_moderator_views_users_and_listings_only(self) -> None:
-        """The moderator opens the lists of users and listings; bookings are closed to them."""
+    def test_moderator_views_users_listings_and_reviews_only(self) -> None:
+        """The moderator opens the lists of users, listings and reviews; bookings are closed to them."""
         self.assertEqual(self.client.get(self.url).status_code, 200)
         self.assertEqual(self.client.get(reverse("admin:listings_listing_changelist")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("admin:reviews_review_changelist")).status_code, 200)
         self.assertEqual(self.client.get(reverse("admin:bookings_booking_changelist")).status_code, 403)
 
     def test_moderator_cannot_make_self_superuser(self) -> None:

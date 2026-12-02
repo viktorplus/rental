@@ -1,20 +1,76 @@
 """Tests of the admin of places, addresses and listings."""
 
 from django.contrib.auth import get_user_model
+from django.forms.models import model_to_dict
 from django.http import HttpResponse
 from django.test import TestCase
 from django.urls import reverse
 
 from apps.common.tests.admin_helpers import autocomplete_query_count, changelist_query_count
-from apps.common.tests.factories import create_address, create_listing, create_staff, create_user
+from apps.common.tests.factories import create_address, create_booking, create_listing, create_staff, create_user
 from apps.listings.models import Address, District, Listing
-from apps.users.constants import LANDLORD_GROUP
+from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 from apps.users.models import User
 
 
 def create_admin() -> User:
     """Create the superuser admin@example.com."""
     return get_user_model().objects.create_superuser(email="admin@example.com", first_name="Admin", last_name="User")
+
+
+class ListingOwnerAdminTests(TestCase):
+    """The listing form applies the owner rule of the model: a new owner of a saved listing is a landlord."""
+
+    def post_owner(self, listing: Listing, owner: User) -> HttpResponse:
+        """Send the change form of the listing with its values and this owner."""
+        data = {key: value for key, value in model_to_dict(listing).items() if value is not None}
+        return self.client.post(reverse("admin:listings_listing_change", args=[listing.pk]),
+                                {**data, "owner": owner.pk})
+
+    def test_tenant_is_refused_and_landlord_is_saved(self) -> None:
+        """A tenant as the new owner is a form error and changes nothing; another landlord is saved."""
+        self.client.force_login(create_admin())
+        listing = create_listing()
+        owner = listing.owner
+        response = self.post_owner(listing, create_user("tenant@example.com", TENANT_GROUP))
+        self.assertContains(response, "Only a landlord can own a listing")
+        self.assertEqual(Listing.objects.get(pk=listing.pk).owner, owner)
+        landlord = create_user("landlord2@example.com", LANDLORD_GROUP)
+        self.assertEqual(self.post_owner(listing, landlord).status_code, 302)
+        self.assertEqual(Listing.objects.get(pk=listing.pk).owner, landlord)
+
+
+class ListingDeleteAdminTests(TestCase):
+    """The admin deletes a listing through ListingService, one by one and by the "delete selected" action."""
+
+    def setUp(self) -> None:
+        """Log in as the superuser."""
+        self.client.force_login(create_admin())
+
+    def test_delete_page_and_action_go_through_the_service(self) -> None:
+        """Both ways delete softly and leave the log line of the service."""
+        owner = create_user("landlord@example.com", LANDLORD_GROUP)
+        one, two = create_listing(owner=owner), create_listing(owner=owner)
+        with self.assertLogs("apps.listings.services.listings", "INFO") as logs:
+            self.client.post(reverse("admin:listings_listing_delete", args=[one.pk]), {"post": "yes"})
+            self.client.post(reverse("admin:listings_listing_changelist"),
+                             {"action": "delete_selected", "_selected_action": [two.pk], "post": "yes"})
+        self.assertEqual([Listing.all_objects.get(pk=listing.pk).is_deleted for listing in (one, two)], [True, True])
+        self.assertEqual(len([line for line in logs.output if "deleted" in line]), 2)
+
+    def test_listing_with_bookings_ahead_is_not_deleted(self) -> None:
+        """A waiting request ahead keeps the listing: the delete page and the action give the API message."""
+        owner = create_user("landlord@example.com", LANDLORD_GROUP)
+        free, booked = create_listing(owner=owner), create_listing(owner=owner)
+        create_booking(booked, create_user("tenant@example.com", TENANT_GROUP), start_in=10)
+        page = self.client.post(reverse("admin:listings_listing_delete", args=[booked.pk]), {"post": "yes"},
+                                follow=True)
+        selected = {"action": "delete_selected", "_selected_action": [free.pk, booked.pk], "post": "yes"}
+        action = self.client.post(reverse("admin:listings_listing_changelist"), selected, follow=True)
+        for response in (page, action):
+            self.assertContains(response, "The listing has upcoming bookings and cannot be deleted.")
+        self.assertEqual([Listing.all_objects.get(pk=listing.pk).is_deleted for listing in (free, booked)],
+                         [False, False])
 
 
 class RestoreActionPermissionTests(TestCase):

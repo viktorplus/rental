@@ -21,8 +21,12 @@ from apps.common.tests.factories import (
     create_tenant,
 )
 from apps.listings.models import Listing
+from apps.reviews.constants import REVIEW_WINDOW_DAYS
 from apps.reviews.models import Review
 from apps.users.models import User
+
+# Check-in of a three-night stay whose review window had its last day yesterday.
+CLOSED = -REVIEW_WINDOW_DAYS - 4
 
 
 class ReviewApiTestCase(TestCase):
@@ -64,7 +68,7 @@ class ReviewApiTestCase(TestCase):
 
 
 class ReviewCreateTests(ReviewApiTestCase):
-    """POST reviews/: the tenant reviews his own stay that is over, within 60 days after check-out."""
+    """POST reviews/: the tenant reviews his own stay that is over, within REVIEW_WINDOW_DAYS days after check-out."""
 
     def test_tenant_reviews_finished_stay(self) -> None:
         """201: the review with the author's first name; it was never edited and belongs to this listing."""
@@ -75,8 +79,9 @@ class ReviewCreateTests(ReviewApiTestCase):
         self.assertEqual((body["edited_at"], body["previous_listing"]), (None, False))
 
     def test_window_is_check_out_day_through_day_60(self) -> None:
-        """Check-out today and check-out 60 days ago may be reviewed; a confirmed stay that is over too."""
-        for start_in, nights, status in ((-3, 3, BookingStatus.COMPLETED), (-63, 3, BookingStatus.COMPLETED),
+        """Check-out today and REVIEW_WINDOW_DAYS days ago may be reviewed; a confirmed stay that is over too."""
+        last_day = -REVIEW_WINDOW_DAYS - 3
+        for start_in, nights, status in ((-3, 3, BookingStatus.COMPLETED), (last_day, 3, BookingStatus.COMPLETED),
                                          (-5, 2, BookingStatus.CONFIRMED)):
             with self.subTest(start_in=start_in, status=status):
                 self.assertEqual(self.post(self.tenant, self.stay(start_in=start_in, nights=nights,
@@ -93,12 +98,12 @@ class ReviewCreateTests(ReviewApiTestCase):
             (self.stay(self.other_tenant, start_in=5, status=BookingStatus.PENDING), 403, "not_your_booking"),
             (self.stay(self.other_tenant, start_in=5, status=BookingStatus.CONFIRMED), 403, "not_your_booking"),
             (self.stay(self.other_tenant, start_in=-30, status=BookingStatus.CANCELLED), 403, "not_your_booking"),
-            (self.stay(self.other_tenant, start_in=-64), 403, "not_your_booking"),
+            (self.stay(self.other_tenant, start_in=CLOSED), 403, "not_your_booking"),
             (self.stay(self.other_tenant), 403, "not_your_booking"),
             (self.stay(start_in=5, status=BookingStatus.CONFIRMED), 409, "review_not_allowed"),
             (self.stay(start_in=-1, status=BookingStatus.CONFIRMED), 409, "review_not_allowed"),
             (self.stay(start_in=-30, status=BookingStatus.CANCELLED), 409, "review_not_allowed"),
-            (self.stay(start_in=-64), 409, "review_window_closed"),
+            (self.stay(start_in=CLOSED), 409, "review_window_closed"),
             (reviewed, 409, "review_exists"),
         ]
         with self.assertLogs("apps.common.errors", "WARNING"):
@@ -182,8 +187,8 @@ class ReviewEditDeleteTests(ReviewApiTestCase):
             self.assert_error(self.patch(self.tenant, review, rating=5), 404, "not_found")
 
     def test_window_closed_for_edit_and_delete(self) -> None:
-        """Check-out more than 60 days ago: edit and delete are 409 review_window_closed."""
-        review = create_review(self.stay(start_in=-64))
+        """Check-out more than REVIEW_WINDOW_DAYS days ago: edit and delete are 409 review_window_closed."""
+        review = create_review(self.stay(start_in=CLOSED))
         with self.assertLogs("apps.common.errors", "WARNING"):
             self.assert_error(self.patch(self.tenant, review, rating=1), 409, "review_window_closed")
             self.assert_error(self.delete(self.tenant, review), 409, "review_window_closed")

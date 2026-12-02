@@ -18,13 +18,13 @@ from faker import Faker
 from apps.activity.models import ListingVisit, SearchRecord
 from apps.bookings.choices import BookingStatus
 from apps.bookings.constants import MAX_PENDING_BOOKINGS
-from apps.bookings.models import Booking
+from apps.bookings.models import Booking, books_own_listing, stay_is_over
 from apps.bookings.repositories.bookings import stale_pending
 from apps.listings.choices import HousingType
 from apps.listings.constants import MAX_GUESTS
 from apps.listings.models import Address, City, District, Land, Listing
 from apps.reviews.constants import REVIEW_WINDOW_DAYS
-from apps.reviews.models import Review
+from apps.reviews.models import Review, review_window_closed
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 from apps.users.models import User
 
@@ -49,7 +49,7 @@ ROOMS = {HousingType.APARTMENT: (1, 5), HousingType.HOUSE: (3, 8), HousingType.S
          HousingType.ROOM: (1, 1)}
 KEYWORDS = ["berlin", "münchen altbau", "balkon", "wg zimmer", "hamburg", "studio", "köln zentrum",
             "haus mit garten", "frankfurt", "leipzig", "dresden altstadt", "ruhig"]
-# Reasons of the landlords who cancelled a booking; a cancellation without a reason is the tenant's.
+# Reasons given at a cancellation; the reason does not tell who cancelled: the booking history does.
 CANCELLATION_REASONS = ["Water damage in the bathroom", "The flat is being renovated",
                         "Booked twice by mistake", "The heating has broken down"]
 LANDLORDS = 6
@@ -184,7 +184,7 @@ class Command(BaseCommand):
             while start < today + timedelta(days=120):
                 nights = random.randint(2, 10)
                 end = start + timedelta(days=nights)
-                tenant = random.choice([t for t in tenants if t != listing.owner])
+                tenant = random.choice([t for t in tenants if not books_own_listing(t.pk, listing)])
                 status = self.status_for(start, end, today)
                 if status == BookingStatus.PENDING:
                     if waiting[tenant.pk] >= MAX_PENDING_BOOKINGS - 1:
@@ -198,7 +198,7 @@ class Command(BaseCommand):
                     status=status, price_per_night=listing.price,
                     # bulk_create does not call save(), so the cancellation time is set here
                     cancelled_at=timezone.now() if cancelled else None,
-                    # about half of the cancellations are the landlord's: he always gives a reason
+                    # about half of the cancellations get a reason; who cancelled is not stored here
                     cancellation_reason=random.choice(CANCELLATION_REASONS) if cancelled and random.random() < 0.5
                     else "",
                 ))
@@ -206,14 +206,14 @@ class Command(BaseCommand):
         # tenant1, the tenant of the demo scenarios, gets two completed stays inside the review window, one of them
         # ended in its first half: create_reviews() leaves the latest one for a review written by hand, and the window
         # of that stay stays open for weeks after seed.
-        window_start = today - timedelta(days=REVIEW_WINDOW_DAYS)
-        recent = [b for b in bookings if window_start <= b.end_date <= today]
+        recent = [b for b in bookings
+                  if stay_is_over(b.end_date, today) and not review_window_closed(b.end_date, today)]
         fresh = random.choice([b for b in recent if b.end_date >= today - timedelta(days=REVIEW_WINDOW_DAYS // 2)])
         for booking in (fresh, random.choice([b for b in recent if b is not fresh])):
             booking.tenant, booking.status = tenants[0], BookingStatus.COMPLETED
             booking.cancelled_at, booking.cancellation_reason = None, ""
         Booking.objects.bulk_create(bookings)
-        past = sum(b.end_date <= today for b in bookings)
+        past = sum(stay_is_over(b.end_date, today) for b in bookings)
         self.stdout.write(self.style.SUCCESS(
             f"Bookings: {len(bookings)} created ({past} past, {len(bookings) - past} current or future)"))
         return bookings
@@ -221,20 +221,23 @@ class Command(BaseCommand):
     @staticmethod
     def status_for(start: date, end: date, today: date) -> str:
         """Pick a booking status by the dates: past, current and future bookings get different statuses."""
-        if end <= today:
-            # expired: a request the landlord did not answer before its check-in day
-            return random.choices([BookingStatus.COMPLETED, BookingStatus.CANCELLED, BookingStatus.REJECTED,
-                                   BookingStatus.EXPIRED], weights=[70, 12, 10, 8])[0]
+        # A stay is completed only once it is over, as Booking.clean() demands; expired: a request the landlord did
+        # not answer before its check-in day.
+        if stay_is_over(end, today):
+            past = [BookingStatus.COMPLETED, BookingStatus.CANCELLED,  # guard: demo mix
+                    BookingStatus.REJECTED, BookingStatus.EXPIRED]
+            return random.choices(past, weights=[70, 12, 10, 8])[0]
         if start <= today:
             return BookingStatus.CONFIRMED
-        return random.choices([BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.CANCELLED],
-                              weights=[50, 35, 15])[0]
+        future = [BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.CANCELLED]  # guard: demo mix
+        return random.choices(future, weights=[50, 35, 15])[0]
 
     def create_reviews(self, bookings: list[Booking], tenant: User) -> None:
         """Review about 70% of the completed stays inside the review window; the latest stay of tenant stays without."""
         # A stay that ended earlier is past the window: such a review could not have been written.
-        window_start = timezone.localdate() - timedelta(days=REVIEW_WINDOW_DAYS)
-        stays = [b for b in bookings if b.status == BookingStatus.COMPLETED and b.end_date >= window_start]
+        today = timezone.localdate()
+        stays = [b for b in bookings
+                 if b.status == BookingStatus.COMPLETED and not review_window_closed(b.end_date, today)]
         left, reviewed = sorted((b for b in stays if b.tenant == tenant), key=lambda b: b.end_date, reverse=True)[:2]
         reviews = [
             Review(booking=b, rating=random.choices([5, 4, 3, 2, 1], weights=[45, 30, 13, 7, 5])[0],
@@ -246,8 +249,11 @@ class Command(BaseCommand):
 
     def create_history(self, listings: list[Listing], users: list[User]) -> None:
         """Create listing visits and search queries of demo users, as the API records them: never by the owner."""
-        visits = [ListingVisit(listing=listing, user=random.choice([user for user in users if user != listing.owner]))
-                  for listing in listings for _ in range(random.randint(0, 30))]
+        visits = []
+        for listing in listings:
+            visitors = [user for user in users if ListingVisit.counts(user, listing)]
+            visits += [ListingVisit(listing=listing, user=random.choice(visitors))
+                       for _ in range(random.randint(0, 30)) if visitors]
         ListingVisit.objects.bulk_create(visits)
         searches = [SearchRecord(keyword=random.choice(KEYWORDS), user=random.choice(users)) for _ in range(SEARCHES)]
         SearchRecord.objects.bulk_create(searches)

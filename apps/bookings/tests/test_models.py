@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from apps.bookings.choices import BookingStatus
 from apps.bookings.constants import MAX_DAYS_AHEAD, MAX_NIGHTS
-from apps.bookings.models import Booking
+from apps.bookings.models import Booking, stay_is_over, stay_over
 from apps.common.tests.factories import booking_data, create_booking, create_listing, create_user
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 
@@ -107,7 +107,7 @@ class BookingConstraintTests(BookingTestCase):
         self.assert_update_rejected_by_db("UPDATE bookings SET cancellation_reason = %s", ["Owner request"])
 
     def test_guests_between_1_and_20(self) -> None:
-        """From 1 to 20 guests: the bounds pass, values beyond them do not."""
+        """From MIN_GUESTS to MAX_GUESTS guests: the bounds pass, values beyond them do not."""
         self.assert_rejected_by_db(guests=0)
         self.assert_rejected_by_db(guests=21)
         self.booking(guests=1).save()
@@ -213,9 +213,9 @@ class BookingCleanTests(BookingTestCase):
 class BookingTransitionTests(BookingTestCase):
     """A saved booking changes its status only along the ALLOWED_TRANSITIONS table."""
 
-    def saved_booking(self, status: str) -> Booking:
-        """Create a booking in this status and read it back from the database."""
-        return Booking.objects.get(pk=create_booking(self.listing, self.tenant, status=status).pk)
+    def saved_booking(self, status: str, start_in: int = 10) -> Booking:
+        """Create a booking in this status, check-in start_in days from today, and read it back."""
+        return Booking.objects.get(pk=create_booking(self.listing, self.tenant, start_in, status=status).pk)
 
     def test_table_is_class_attribute_with_final_statuses(self) -> None:
         """The table is a class attribute: pending and confirmed lead on, the other four statuses are final."""
@@ -226,7 +226,8 @@ class BookingTransitionTests(BookingTestCase):
         for old, allowed in EXPECTED_TRANSITIONS.items():
             for new in allowed:
                 with self.subTest(old=old, new=new):
-                    booking = self.saved_booking(old)
+                    # A stay is completed after its check-out day: this one ended yesterday.
+                    booking = self.saved_booking(old, start_in=-4 if new == BookingStatus.COMPLETED else 10)
                     booking.status = new
                     booking.full_clean()
 
@@ -266,6 +267,31 @@ class BookingTransitionTests(BookingTestCase):
                     booking.refresh_from_db()
                     self.assertIsNotNone(booking.cancelled_at)
                     self.assertEqual(booking.cancellation_reason, reason)
+
+    def test_completed_only_once_the_check_out_day_has_come(self) -> None:
+        """A confirmed stay becomes completed on its check-out day and later, not while it is ahead or going on."""
+        # Three nights by default: check-out three days after check-in.
+        for start_in, allowed in ((-3, True), (-5, True), (-2, False), (10, False)):
+            with self.subTest(start_in=start_in):
+                booking = self.saved_booking(BookingStatus.CONFIRMED, start_in=start_in)
+                booking.status = BookingStatus.COMPLETED
+                if allowed:
+                    booking.full_clean()
+                    continue
+                with self.assertRaises(ValidationError) as ctx:
+                    booking.full_clean()
+                self.assertEqual(set(ctx.exception.message_dict), {"status"})
+
+    def test_stay_over_query_and_python_forms_agree(self) -> None:
+        """stay_is_over() and the query stay_over() pick the same bookings: before, on and after the check-out day."""
+        today = timezone.localdate()
+        # Three nights by default: check-out one day ahead, today, one day ago.
+        found = []
+        for start_in in (-2, -3, -4):
+            booking = self.saved_booking(BookingStatus.CONFIRMED, start_in=start_in)
+            picked = Booking.objects.filter(stay_over(today), pk=booking.pk).exists()
+            found.append((picked, stay_is_over(booking.end_date, today)))
+        self.assertEqual(found, [(False, False), (True, True), (True, True)])
 
     def test_unchanged_final_status_passes(self) -> None:
         """A booking in a final status stays editable while its status does not change."""

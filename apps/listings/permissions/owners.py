@@ -19,4 +19,4 @@ class IsListingOwner(BasePermission):
 
     def has_object_permission(self, request: Request, view: APIView, obj: Listing) -> bool:
         """Answer whether the user who made the request owns the listing."""
-        return obj.owner_id == request.user.pk
+        return obj.is_owned_by(request.user.pk)

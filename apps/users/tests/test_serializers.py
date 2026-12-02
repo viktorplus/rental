@@ -51,6 +51,15 @@ class RegisterSerializerTests(TestCase):
         self.assertEqual(list(serializer.errors), ["last_name"])
         self.assertEqual(list(self.errors(last_name="")), ["last_name"])
 
+    def test_name_and_email_limits_are_those_of_the_user_table(self) -> None:
+        """Names of 150 letters and an email of 254 characters pass; one character more is an error on that field."""
+        email = "a" * 242 + "@example.com"
+        self.assertTrue(RegisterSerializer(data=self.payload(first_name="ж" * 150, last_name="ж" * 150,
+                                                             email=email)).is_valid())
+        for field, value in (("first_name", "ж" * 151), ("last_name", "ж" * 151), ("email", "a" + email)):
+            with self.subTest(field=field):
+                self.assertIn(field, self.errors(**{field: value}))
+
     def test_different_passwords_are_rejected_at_password2(self) -> None:
         """Two different passwords: an error on the password2 field."""
         self.assertEqual(self.errors(password2=STRONG_PASSWORD + "x"), {"password2": ["Passwords do not match"]})

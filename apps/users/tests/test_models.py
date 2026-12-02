@@ -125,10 +125,11 @@ class GroupPermissionTests(TestCase):
         """A tenant can only book and leave reviews."""
         self.assertEqual(self.codenames(TENANT_GROUP), {"bookings.add_booking", "reviews.add_review"})
 
-    def test_moderator_verifies_landlords_and_views_users_and_listings(self) -> None:
-        """A moderator verifies landlords and views users and listings; changing users is not among them."""
+    def test_moderator_verifies_landlords_and_moderates_reviews(self) -> None:
+        """A moderator verifies landlords, views users and listings, views and deletes reviews; nothing else."""
         self.assertEqual(self.codenames(MODERATOR_GROUP),
-                         {"users.verify_landlord", "users.view_user", "listings.view_listing"})
+                         {"users.verify_landlord", "users.view_user", "listings.view_listing",
+                          "reviews.view_review", "reviews.delete_review"})
 
     def test_user_gets_permissions_from_group(self) -> None:
         """A user gets the permissions of their group and only them."""

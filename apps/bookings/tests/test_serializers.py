@@ -69,7 +69,7 @@ class BookingCreateSerializerTests(TestCase):
         self.assertEqual(list(self.errors(start_in=-1)), ["start_date"])
 
     def test_guests_range(self) -> None:
-        """Fewer than 1 or more than 20 guests: an error on the guests field."""
+        """Fewer than MIN_GUESTS or more than MAX_GUESTS guests: an error on the guests field."""
         for guests in (0, 21):
             with self.subTest(guests=guests):
                 self.assertEqual(list(self.errors(guests=guests)), ["guests"])

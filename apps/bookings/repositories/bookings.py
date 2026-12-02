@@ -6,13 +6,11 @@ from uuid import UUID
 
 from django.db.models import Q, QuerySet
 
-from apps.bookings.choices import BookingStatus
-from apps.bookings.models import Booking
+from apps.bookings.choices import STATE_STATUSES, BookingState, BookingStatus
+from apps.bookings.constants import FREE_STATUSES
+from apps.bookings.models import Booking, stay_over
 from apps.listings.models import Listing
 from apps.users.models import User
-
-# Statuses that do not hold the dates: such a booking will not take place.
-FREE_STATUSES = (BookingStatus.REJECTED, BookingStatus.CANCELLED, BookingStatus.EXPIRED)
 
 
 def stale_pending(today: date) -> Q:
@@ -71,15 +69,14 @@ class BookingRepository:
     def has_upcoming(self, listing: Listing, today: date) -> bool:
         """Answer whether the listing has a confirmed stay that has not ended or a request that still waits."""
         return (
-            Booking.objects.filter(listing=listing, status__in=(BookingStatus.PENDING, BookingStatus.CONFIRMED),
-                                   end_date__gt=today)
-            .exclude(stale_pending(today))
+            Booking.objects.filter(listing=listing, status__in=STATE_STATUSES[BookingState.ACTIVE])
+            .exclude(stay_over(today)).exclude(stale_pending(today))
             .exists()
         )
 
     def ended_confirmed(self, today: date) -> QuerySet[Booking]:
         """Return the confirmed bookings whose check-out day has come: their stay is over."""
-        return Booking.objects.filter(status=BookingStatus.CONFIRMED, end_date__lte=today)
+        return Booking.objects.filter(stay_over(today), status=BookingStatus.CONFIRMED)
 
     def stale_requests(self, today: date) -> QuerySet[Booking]:
         """Return the requests whose check-in day has passed without an answer."""

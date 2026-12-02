@@ -93,9 +93,11 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
-    # Rates of the throttle scopes: "login" is 10 attempts a minute from one address, the 11th gets 429.
+    # Rates of the throttle scopes: attempts a minute from one address, one more gets 429. Login and registration
+    # count apart; every open address that writes has a scope.
     "DEFAULT_THROTTLE_RATES": {
         "login": "10/min",
+        "register": "10/min",
     },
     # No proxy stands in front of Django: the limit counts the connection address (REMOTE_ADDR), not the
     # X-Forwarded-For header, which the client writes itself and could change in every request.
