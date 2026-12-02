@@ -10,8 +10,10 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
 from rest_framework_simplejwt.views import TokenBlacklistView, TokenObtainPairView, TokenRefreshView
 
+from apps.common.schema import error_responses
 from apps.users.serializers import RegisterSerializer
 from apps.users.services import UserService
 
@@ -34,10 +36,13 @@ class RegisterView(APIView):
     service = UserService()
 
     @extend_schema(
+        summary=_("Register"),
         description=_("Registration: the password twice. A free and a taken email get the same 202 without a "
-                      "profile; tokens come from login."),
+                      "profile; tokens come from login. An attempt over the registration limit in a minute gets "
+                      "429, for any email."),
         request=RegisterSerializer,
-        responses={202: inline_serializer("RegistrationAccepted", {"detail": serializers.CharField()})},
+        responses={202: inline_serializer("RegistrationAccepted", {"detail": serializers.CharField()}),
+                   **error_responses(400, 429)},
     )
     def post(self, request: Request) -> Response:
         """Check the form and register the user; the answer does not depend on whether the email is taken."""
@@ -48,7 +53,12 @@ class RegisterView(APIView):
         return Response({"detail": REGISTRATION_ACCEPTED}, status=status.HTTP_202_ACCEPTED)
 
 
-@extend_schema(description=_("Login by email and password: a pair of tokens in the body."))
+@extend_schema(
+    summary=_("Log in"),
+    description=_("Login by email and password: a pair of tokens in the body. A wrong password and an unknown "
+                  "email get the same 401 no_active_account; an attempt over the login limit in a minute gets 429."),
+    responses={200: TokenObtainPairSerializer, **error_responses(400, 401, 429)},
+)
 class LoginView(TokenObtainPairView):
     """POST auth/login/: email and password give access and refresh tokens in the body.
 
@@ -60,15 +70,20 @@ class LoginView(TokenObtainPairView):
     throttle_scope = "login"
 
 
-@extend_schema(description=_("A new token pair for the refresh token from the body; "
-                             "the old refresh token goes to the blacklist."))
+@extend_schema(
+    summary=_("Refresh the tokens"),
+    description=_("A new token pair for the refresh token from the body; the old refresh token goes to the "
+                  "blacklist."),
+    responses={200: TokenRefreshSerializer, **error_responses(400, 401)},
+)
 class RefreshView(TokenRefreshView):  # guard: no limit, a refresh token is signed and cannot be guessed
     """POST auth/refresh/: a new pair; the old refresh token goes to the blacklist (rotation)."""
 
 
 @extend_schema(
+    summary=_("Log out"),
     description=_("Logout: the refresh token from the body goes to the blacklist."),
-    responses={204: None},
+    responses={204: None, **error_responses(400, 401)},
 )
 class LogoutView(TokenBlacklistView):  # guard: no limit, a refresh token is signed and cannot be guessed
     """POST auth/logout/: the refresh token from the body goes to the blacklist.

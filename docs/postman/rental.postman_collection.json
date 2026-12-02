@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Rental API",
-    "description": "Requests to the housing rental API. The base_url variable holds the server address with the /api/v1 prefix.",
+    "description": "Requests to the housing rental API. The base_url variable holds the server address with the /api/v1 prefix. Send the folders 1 to 5 in order (or run the collection): login, a new listing, a booking, its confirmation, a review. The reference folder holds the other requests.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -14,40 +14,1222 @@
       }
     ]
   },
+  "item": [
+    {
+      "name": "1 Вход",
+      "description": "Both demo users log in; their tokens go into the collection variables.",
+      "item": [
+        {
+          "name": "login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const tokens = pm.response.json();",
+                  "    pm.collectionVariables.set(\"tenant_access\", tokens.access);",
+                  "    pm.collectionVariables.set(\"tenant_refresh\", tokens.refresh);",
+                  "    pm.collectionVariables.set(\"access\", tokens.access);",
+                  "    pm.collectionVariables.set(\"refresh\", tokens.refresh);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/login/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login",
+                ""
+              ]
+            },
+            "description": "Login as the demo tenant tenant1@example.com. The test script saves the tokens: tenant_access and tenant_refresh for the scenario, access and refresh for the reference requests. Wrong password or unknown email: 401 no_active_account; more attempts in a minute than the login rate of DEFAULT_THROTTLE_RATES allows: 429.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"tenant1@example.com\", \"password\": \"{{password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "login (landlord)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const tokens = pm.response.json();",
+                  "    pm.collectionVariables.set(\"landlord_access\", tokens.access);",
+                  "    pm.collectionVariables.set(\"landlord_refresh\", tokens.refresh);",
+                  "    pm.collectionVariables.set(\"access\", tokens.access);",
+                  "    pm.collectionVariables.set(\"refresh\", tokens.refresh);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/login/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login",
+                ""
+              ]
+            },
+            "description": "Login as the demo landlord landlord1@example.com. The test script saves landlord_access and landlord_refresh for the scenario, access and refresh for the reference requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"landlord1@example.com\", \"password\": \"{{password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ],
+      "auth": {
+        "type": "noauth"
+      }
+    },
+    {
+      "name": "2 Объявление",
+      "description": "The landlord finds a city and creates a listing.",
+      "item": [
+        {
+          "name": "lands",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const lands = pm.response.json();",
+                  "    const land = lands.find((item) => item.name === \"Berlin\") || lands[0];",
+                  "    pm.collectionVariables.set(\"land_pk\", land.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/locations/lands/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "locations",
+                "lands",
+                ""
+              ]
+            },
+            "description": "All lands, one list without pages. The test script saves the id of Berlin (or the first land) into land_pk."
+          },
+          "response": []
+        },
+        {
+          "name": "cities",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.collectionVariables.set(\"city_pk\", pm.response.json()[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/locations/cities/?land={{land_pk}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "locations",
+                "cities",
+                ""
+              ],
+              "query": [
+                {
+                  "key": "land",
+                  "value": "{{land_pk}}"
+                }
+              ]
+            },
+            "description": "Cities with their land and districts, one list without pages. The test script saves the id of the first city into city_pk: the city of the new listing. A land that is not a UUID is 400 with fields.land."
+          },
+          "response": []
+        },
+        {
+          "name": "listing create",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set(\"listing_pk\", pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                ""
+              ]
+            },
+            "description": "A new listing of the landlord: 201. An address that exists is found, a new one is created. A live listing at the address already: 409 address_taken. The test script saves the new id into listing_pk.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\": \"Altbau-am-Park\", \"description\": \"Hell\", \"price\": \"85.00\", \"rooms\": 2, \"max_guests\": 3, \"housing_type\": \"apartment\", \"is_active\": true, \"address\": {\"city\": \"{{city_pk}}\", \"street\": \"Invalidenstrasse\", \"house_number\": \"12\", \"apartment\": \"4\", \"postal_code\": \"10115\"}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{landlord_access}}",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "3 Бронь",
+      "description": "The tenant books the new listing: check-in in 30 days, 3 nights.",
+      "item": [
+        {
+          "name": "booking create",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);",
+                  "pm.variables.set(\"start_date\", day(30));",
+                  "pm.variables.set(\"end_date\", day(33));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set(\"booking_pk\", pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                ""
+              ]
+            },
+            "description": "A pending booking of the tenant on the listing from listing_pk: the pre-request script puts check-in 30 days ahead, 3 nights. Own listing 403 own_listing, MAX_PENDING_BOOKINGS pending requests already 409 pending_limit_reached, taken dates 409 dates_unavailable. The test script saves the id into booking_pk.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"listing\": \"{{listing_pk}}\", \"start_date\": \"{{start_date}}\", \"end_date\": \"{{end_date}}\", \"guests\": 1}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{tenant_access}}",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "4 Подтверждение",
+      "description": "The landlord confirms the request.",
+      "item": [
+        {
+          "name": "booking confirm",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"the booking is confirmed\", () => pm.expect(pm.response.json().status).to.eql(\"confirmed\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings/{{booking_pk}}/confirm/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                "{{booking_pk}}",
+                "confirm",
+                ""
+              ]
+            },
+            "description": "The landlord of the listing confirms the pending request in booking_pk. Another status 409 invalid_status_transition, check-in day passed 409 booking_expired, another landlord 403 not_your_booking."
+          },
+          "response": []
+        }
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{landlord_access}}",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "5 Отзыв",
+      "description": "The tenant takes a completed stay without a review and writes one.",
+      "item": [
+        {
+          "name": "bookings completed",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const ids = pm.response.json().results.map((booking) => booking.id);",
+                  "    pm.test(\"there is a completed booking\", () => pm.expect(ids.length).to.be.above(0));",
+                  "    pm.collectionVariables.set(\"completed_ids\", JSON.stringify(ids));",
+                  "    pm.collectionVariables.set(\"completed_index\", \"0\");",
+                  "    pm.collectionVariables.set(\"review_booking_pk\", ids[0]);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings/?state=completed",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                ""
+              ],
+              "query": [
+                {
+                  "key": "state",
+                  "value": "completed"
+                }
+              ]
+            },
+            "description": "The completed bookings of the tenant, the latest check-in first. The test script keeps their ids in completed_ids and puts the first one into review_booking_pk: the stay to review."
+          },
+          "response": []
+        },
+        {
+          "name": "review create",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ids = JSON.parse(pm.collectionVariables.get(\"completed_ids\"));",
+                  "const next = Number(pm.collectionVariables.get(\"completed_index\")) + 1;",
+                  "if (pm.response.code === 409 && next < ids.length) {",
+                  "    // This stay has a review already or its window is over: take the next completed booking.",
+                  "    // In the collection runner the request goes again by itself; sent by hand, send it again.",
+                  "    pm.collectionVariables.set(\"completed_index\", String(next));",
+                  "    pm.collectionVariables.set(\"review_booking_pk\", ids[next]);",
+                  "    if (pm.execution && pm.execution.setNextRequest) {",
+                  "        pm.execution.setNextRequest(\"review create\");",
+                  "    }",
+                  "} else {",
+                  "    pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "    if (pm.response.code === 201) {",
+                  "        pm.collectionVariables.set(\"review_pk\", pm.response.json().id);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/reviews/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "reviews",
+                ""
+              ]
+            },
+            "description": "The tenant reviews the stay from review_booking_pk, the first completed booking. If it has a review already or its REVIEW_WINDOW_DAYS days are over (409), the test script takes the next completed booking: the runner sends the request again, by hand send it again yourself. The test script saves the id of a new review into review_pk.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"booking\": \"{{review_booking_pk}}\", \"rating\": 5, \"comment\": \"Quiet and clean.\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{tenant_access}}",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Справочник",
+      "description": "The other requests: send them after login or login (landlord); they use access.",
+      "item": [
+        {
+          "name": "health",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "health",
+                ""
+              ]
+            },
+            "description": "Server and database status. 200 when both respond, 503 when the database is unavailable."
+          },
+          "response": []
+        },
+        {
+          "name": "listings",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/?page=1&page_size=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                ""
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Up to max_page_size of DefaultPagination: a larger value is cut to it."
+                }
+              ]
+            },
+            "description": "Public listings in pages: count, next, previous, results. Copy an id into the listing_pk variable."
+          },
+          "response": []
+        },
+        {
+          "name": "listing",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/{{listing_pk}}/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "{{listing_pk}}",
+                ""
+              ]
+            },
+            "description": "One public listing; address.latitude and address.longitude are null until Nominatim finds the address. A hidden, deleted or unknown one is 404 listing_not_found."
+          },
+          "response": []
+        },
+        {
+          "name": "register",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"first_name\": \"Anna\", \"last_name\": \"Berg\", \"email\": \"anna@example.com\", \"password\": \"{{password}}\", \"password2\": \"{{password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/register/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "register",
+                ""
+              ]
+            },
+            "description": "A new user, the password twice. 202 with one sentence, no profile and no tokens: log in after it. A taken email gets the same 202 and changes nothing. More registrations in a minute from one address than the register rate of DEFAULT_THROTTLE_RATES allows: 429, for any email."
+          },
+          "response": []
+        },
+        {
+          "name": "refresh",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const tokens = pm.response.json();",
+                  "    pm.collectionVariables.set(\"access\", tokens.access);",
+                  "    pm.collectionVariables.set(\"refresh\", tokens.refresh);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"refresh\": \"{{refresh}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/refresh/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "refresh",
+                ""
+              ]
+            },
+            "description": "A new pair; the old refresh token goes to the blacklist, so the test script saves the new one."
+          },
+          "response": []
+        },
+        {
+          "name": "me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/me/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "me",
+                ""
+              ]
+            },
+            "description": "The profile of the logged-in user. Without a token 401 not_authenticated."
+          },
+          "response": []
+        },
+        {
+          "name": "me (edit names)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"first_name\": \"Anja\", \"email\": \"boss@example.com\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/me/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "me",
+                ""
+              ]
+            },
+            "description": "Only the first and last name change; the email in the body, groups and other keys are ignored."
+          },
+          "response": []
+        },
+        {
+          "name": "become-landlord",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/become-landlord/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "become-landlord",
+                ""
+              ]
+            },
+            "description": "A tenant becomes a landlord too: 200 with the profile. Without login 401, without the tenant role 403."
+          },
+          "response": []
+        },
+        {
+          "name": "logout",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"refresh\": \"{{refresh}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/logout/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "logout",
+                ""
+              ]
+            },
+            "description": "Logout: 204, the refresh token goes to the blacklist."
+          },
+          "response": []
+        },
+        {
+          "name": "listing patch",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"price\": \"90.00\", \"is_active\": false}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/listings/{{listing_pk}}/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "{{listing_pk}}",
+                ""
+              ]
+            },
+            "description": "The owner changes the listing; is_active false hides it from the catalog. The address does not change. Another landlord's public listing: 403, a hidden one: 404. PUT is 405."
+          },
+          "response": []
+        },
+        {
+          "name": "listings my",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/my/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "my",
+                ""
+              ]
+            },
+            "description": "All live listings of the landlord in pages, hidden ones too. A tenant: 403."
+          },
+          "response": []
+        },
+        {
+          "name": "listing delete",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/{{listing_pk}}/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "{{listing_pk}}",
+                ""
+              ]
+            },
+            "description": "The owner deletes the listing softly: 204. It leaves the catalog and my listings; only the admin can restore it."
+          },
+          "response": []
+        },
+        {
+          "name": "listings search",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/?location=berlin&price_min=50&price_max=150&rooms_min=1&rooms_max=3&housing_type=apartment&search=altbau&ordering=price",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                ""
+              ],
+              "query": [
+                {
+                  "key": "location",
+                  "value": "berlin",
+                  "description": "Part of the city, district or land name."
+                },
+                {
+                  "key": "price_min",
+                  "value": "50",
+                  "description": "Night price from, inclusive."
+                },
+                {
+                  "key": "price_max",
+                  "value": "150",
+                  "description": "Night price up to, inclusive."
+                },
+                {
+                  "key": "rooms_min",
+                  "value": "1",
+                  "description": "Rooms from."
+                },
+                {
+                  "key": "rooms_max",
+                  "value": "3",
+                  "description": "Rooms up to."
+                },
+                {
+                  "key": "housing_type",
+                  "value": "apartment",
+                  "description": "apartment, house, studio or room."
+                },
+                {
+                  "key": "search",
+                  "value": "altbau",
+                  "description": "Words in the title or description."
+                },
+                {
+                  "key": "ordering",
+                  "value": "price",
+                  "description": "price, created_at, reviews_count or views_count; with a minus - descending."
+                }
+              ]
+            },
+            "description": "The catalog with filters, search and ordering; untick a parameter in Params to switch it off. A wrong value, an unknown ordering or min above max: 400 invalid with the parameter under fields."
+          },
+          "response": []
+        },
+        {
+          "name": "bookings mine",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings/?state=active",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                ""
+              ],
+              "query": [
+                {
+                  "key": "state",
+                  "value": "active",
+                  "description": "active (pending and confirmed) or completed; untick for all."
+                }
+              ]
+            },
+            "description": "My bookings as a tenant in pages, the latest check-in first."
+          },
+          "response": []
+        },
+        {
+          "name": "bookings incoming",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings/incoming/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                "incoming",
+                ""
+              ]
+            },
+            "description": "Bookings of my listings (after login (landlord)) in pages; ?state= as in bookings mine. A tenant without the landlord role: 403."
+          },
+          "response": []
+        },
+        {
+          "name": "booking detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings/{{booking_pk}}/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                "{{booking_pk}}",
+                ""
+              ]
+            },
+            "description": "One booking for its tenant or the landlord of its listing: night price, nights, sum, cancellation. Anyone else 403 not_your_booking, unknown id 404 booking_not_found."
+          },
+          "response": []
+        },
+        {
+          "name": "booking reject",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings/{{booking_pk}}/reject/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                "{{booking_pk}}",
+                "reject",
+                ""
+              ]
+            },
+            "description": "The landlord of the listing (after login (landlord)) rejects the pending request in booking_pk. Another status 409 invalid_status_transition."
+          },
+          "response": []
+        },
+        {
+          "name": "booking cancel",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\": \"Water damage in the bathroom\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/bookings/{{booking_pk}}/cancel/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                "{{booking_pk}}",
+                "cancel",
+                ""
+              ]
+            },
+            "description": "A side of the booking cancels it. The tenant: pending or confirmed, at least CANCELLATION_DEADLINE_DAYS days before check-in, the reason may be empty. The landlord: only confirmed, before the check-in day, the reason is required (400 cancellation_reason_required). Too late 409 cancellation_deadline_passed."
+          },
+          "response": []
+        },
+        {
+          "name": "review patch",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"rating\": 4, \"comment\": \"Quiet, but the heating was weak.\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/reviews/{{review_pk}}/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "reviews",
+                "{{review_pk}}",
+                ""
+              ]
+            },
+            "description": "The author edits the review once, within REVIEW_WINDOW_DAYS days after check-out. A second edit, or an edit after a deleted review of the same booking, 409 review_edit_not_allowed; another tenant 403 not_your_review."
+          },
+          "response": []
+        },
+        {
+          "name": "review delete",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/reviews/{{review_pk}}/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "reviews",
+                "{{review_pk}}",
+                ""
+              ]
+            },
+            "description": "The author deletes the review softly, once per booking, within REVIEW_WINDOW_DAYS days after check-out: 204. After that a new review may be written, but it can be neither edited nor deleted."
+          },
+          "response": []
+        },
+        {
+          "name": "listing reviews",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/listings/{{listing_pk}}/reviews/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "{{listing_pk}}",
+                "reviews",
+                ""
+              ]
+            },
+            "description": "Reviews of the listing in pages, open to everyone: those of earlier listings of the same full address and owner too, marked previous_listing: true."
+          },
+          "response": []
+        },
+        {
+          "name": "listing photo upload",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set(\"photo_pk\", pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/{{listing_pk}}/photos/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "{{listing_pk}}",
+                "photos",
+                ""
+              ]
+            },
+            "description": "The owner adds a photo to the listing from listing_pk: pick a picture in one of PHOTO_FORMATS (apps/listings/constants) in the image field of Body > form-data. 201 with id, url and position; a wrong file is 400 with the text under fields.image; another landlord's listing 403. The test script saves the id into photo_pk.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "listing photo delete",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/{{listing_pk}}/photos/{{photo_pk}}/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "{{listing_pk}}",
+                "photos",
+                "{{photo_pk}}",
+                ""
+              ]
+            },
+            "description": "The owner deletes the photo from photo_pk with its file: 204. A photo the listing does not have: 404 photo_not_found."
+          },
+          "response": []
+        },
+        {
+          "name": "popular searches",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/activity/popular-searches/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "activity",
+                "popular-searches",
+                ""
+              ]
+            },
+            "description": "The most frequent search words of logged-in users, top POPULAR_LIMIT of all time, ties by the alphabet; open to everyone."
+          },
+          "response": []
+        },
+        {
+          "name": "popular listings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/activity/popular-listings/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "activity",
+                "popular-listings",
+                ""
+              ]
+            },
+            "description": "The public listings with the most visits, top POPULAR_LIMIT; open to everyone."
+          },
+          "response": []
+        },
+        {
+          "name": "listings ordering views",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/listings/?ordering=-views_count",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                ""
+              ],
+              "query": [
+                {
+                  "key": "ordering",
+                  "value": "-views_count",
+                  "description": "views_count or reviews_count; with a minus the largest first."
+                }
+              ]
+            },
+            "description": "The catalog with the most visited listings first; -reviews_count orders by the number of reviews."
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
   "variable": [
     {
       "key": "base_url",
-      "value": "http://127.0.0.1:8000/api/v1"
-    },
-    {
-      "key": "land_pk",
-      "value": "",
-      "description": "The id of a land from the lands response."
-    },
-    {
-      "key": "city_pk",
-      "value": "",
-      "description": "The id of a city from the cities response: the city of a new listing."
-    },
-    {
-      "key": "listing_pk",
-      "value": "",
-      "description": "The id of a listing from the listings response."
-    },
-    {
-      "key": "booking_pk",
-      "value": "",
-      "description": "The id of a booking: booking create saves it."
-    },
-    {
-      "key": "review_pk",
-      "value": "",
-      "description": "The id of a review: review create saves it."
-    },
-    {
-      "key": "photo_pk",
-      "value": "",
-      "description": "The id of a photo: listing photo upload saves it."
+      "value": "http://127.0.0.1:8000/api/v1",
+      "description": "The server address with the /api/v1 prefix: http://<IP>/api/v1 on the server."
     },
     {
       "key": "password",
@@ -55,837 +1237,79 @@
       "description": "The password of the demo users: SEED_USER_PASSWORD from your .env. Fill it in yourself."
     },
     {
+      "key": "tenant_access",
+      "value": "",
+      "description": "The access token of the tenant: login saves it."
+    },
+    {
+      "key": "tenant_refresh",
+      "value": "",
+      "description": "The refresh token of the tenant: login saves it."
+    },
+    {
+      "key": "landlord_access",
+      "value": "",
+      "description": "The access token of the landlord: login (landlord) saves it."
+    },
+    {
+      "key": "landlord_refresh",
+      "value": "",
+      "description": "The refresh token of the landlord: login (landlord) saves it."
+    },
+    {
       "key": "access",
       "value": "",
-      "description": "The access token: the login and refresh requests save it here."
+      "description": "The access token of the last login: the reference requests send it."
     },
     {
       "key": "refresh",
       "value": "",
-      "description": "The refresh token: the login and refresh requests save it here."
-    }
-  ],
-  "item": [
-    {
-      "name": "health",
-      "request": {
-        "auth": {
-          "type": "noauth"
-        },
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/health/",
-          "host": ["{{base_url}}"],
-          "path": ["health", ""]
-        },
-        "description": "Server and database status. 200 when both respond, 503 when the database is unavailable."
-      },
-      "response": []
+      "description": "The refresh token of the last login: refresh and logout send it."
     },
     {
-      "name": "lands",
-      "request": {
-        "auth": {
-          "type": "noauth"
-        },
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/locations/lands/",
-          "host": ["{{base_url}}"],
-          "path": ["locations", "lands", ""]
-        },
-        "description": "All lands, one list without pages. Copy an id into the land_pk variable."
-      },
-      "response": []
+      "key": "land_pk",
+      "value": "",
+      "description": "The id of a land: lands saves it."
     },
     {
-      "name": "cities",
-      "request": {
-        "auth": {
-          "type": "noauth"
-        },
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/locations/cities/?land={{land_pk}}",
-          "host": ["{{base_url}}"],
-          "path": ["locations", "cities", ""],
-          "query": [
-            {
-              "key": "land",
-              "value": "{{land_pk}}",
-              "description": "The cities of one land; turn the parameter off to get all cities."
-            }
-          ]
-        },
-        "description": "Cities with their land and districts, one list without pages. A land that is not a UUID is 400 with fields.land."
-      },
-      "response": []
+      "key": "city_pk",
+      "value": "",
+      "description": "The id of a city: cities saves it; the city of a new listing."
     },
     {
-      "name": "listings",
-      "request": {
-        "auth": {
-          "type": "noauth"
-        },
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/listings/?page=1&page_size=20",
-          "host": ["{{base_url}}"],
-          "path": ["listings", ""],
-          "query": [
-            {
-              "key": "page",
-              "value": "1"
-            },
-            {
-              "key": "page_size",
-              "value": "20",
-              "description": "Up to max_page_size of DefaultPagination: a larger value is cut to it."
-            }
-          ]
-        },
-        "description": "Public listings in pages: count, next, previous, results. Copy an id into the listing_pk variable."
-      },
-      "response": []
+      "key": "listing_pk",
+      "value": "",
+      "description": "The id of a listing: listing create saves it."
     },
     {
-      "name": "listing",
-      "request": {
-        "auth": {
-          "type": "noauth"
-        },
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/listings/{{listing_pk}}/",
-          "host": ["{{base_url}}"],
-          "path": ["listings", "{{listing_pk}}", ""]
-        },
-        "description": "One public listing. A hidden, deleted or unknown one is 404 listing_not_found."
-      },
-      "response": []
+      "key": "photo_pk",
+      "value": "",
+      "description": "The id of a photo: listing photo upload saves it."
     },
     {
-      "name": "register",
-      "request": {
-        "auth": {
-          "type": "noauth"
-        },
-        "method": "POST",
-        "header": [],
-        "body": {
-          "mode": "raw",
-          "raw": "{\"first_name\": \"Anna\", \"last_name\": \"Berg\", \"email\": \"anna@example.com\", \"password\": \"{{password}}\", \"password2\": \"{{password}}\"}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "url": {
-          "raw": "{{base_url}}/auth/register/",
-          "host": ["{{base_url}}"],
-          "path": ["auth", "register", ""]
-        },
-        "description": "A new user, the password twice. 202 with one sentence, no profile and no tokens: log in after it. A taken email gets the same 202 and changes nothing. More registrations in a minute from one address than the register rate of DEFAULT_THROTTLE_RATES allows: 429, for any email."
-      },
-      "response": []
+      "key": "booking_pk",
+      "value": "",
+      "description": "The id of a booking: booking create saves it."
     },
     {
-      "name": "login",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "if (pm.response.code === 200) {",
-              "    const tokens = pm.response.json();",
-              "    pm.collectionVariables.set(\"access\", tokens.access);",
-              "    pm.collectionVariables.set(\"refresh\", tokens.refresh);",
-              "}"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "auth": {
-          "type": "noauth"
-        },
-        "method": "POST",
-        "header": [],
-        "body": {
-          "mode": "raw",
-          "raw": "{\"email\": \"tenant1@example.com\", \"password\": \"{{password}}\"}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "url": {
-          "raw": "{{base_url}}/auth/login/",
-          "host": ["{{base_url}}"],
-          "path": ["auth", "login", ""]
-        },
-        "description": "Login by email: access and refresh in the body. The test script saves both tokens into the collection variables. Wrong password or unknown email: 401 no_active_account; more attempts in a minute than the login rate of DEFAULT_THROTTLE_RATES allows: 429."
-      },
-      "response": []
+      "key": "completed_ids",
+      "value": "",
+      "description": "The ids of the completed bookings of the tenant: bookings completed saves them."
     },
     {
-      "name": "refresh",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "if (pm.response.code === 200) {",
-              "    const tokens = pm.response.json();",
-              "    pm.collectionVariables.set(\"access\", tokens.access);",
-              "    pm.collectionVariables.set(\"refresh\", tokens.refresh);",
-              "}"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "auth": {
-          "type": "noauth"
-        },
-        "method": "POST",
-        "header": [],
-        "body": {
-          "mode": "raw",
-          "raw": "{\"refresh\": \"{{refresh}}\"}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "url": {
-          "raw": "{{base_url}}/auth/refresh/",
-          "host": ["{{base_url}}"],
-          "path": ["auth", "refresh", ""]
-        },
-        "description": "A new pair; the old refresh token goes to the blacklist, so the test script saves the new one."
-      },
-      "response": []
+      "key": "completed_index",
+      "value": "",
+      "description": "Which of completed_ids is tried for a review now."
     },
     {
-      "name": "me",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/auth/me/",
-          "host": ["{{base_url}}"],
-          "path": ["auth", "me", ""]
-        },
-        "description": "The profile of the logged-in user. Without a token 401 not_authenticated."
-      },
-      "response": []
+      "key": "review_booking_pk",
+      "value": "",
+      "description": "The id of the stay to review: bookings completed and review create set it."
     },
     {
-      "name": "me (edit names)",
-      "request": {
-        "method": "PATCH",
-        "header": [],
-        "body": {
-          "mode": "raw",
-          "raw": "{\"first_name\": \"Anja\", \"email\": \"boss@example.com\"}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "url": {
-          "raw": "{{base_url}}/auth/me/",
-          "host": ["{{base_url}}"],
-          "path": ["auth", "me", ""]
-        },
-        "description": "Only the first and last name change; the email in the body, groups and other keys are ignored."
-      },
-      "response": []
-    },
-    {
-      "name": "become-landlord",
-      "request": {
-        "method": "POST",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/auth/become-landlord/",
-          "host": ["{{base_url}}"],
-          "path": ["auth", "become-landlord", ""]
-        },
-        "description": "A tenant becomes a landlord too: 200 with the profile. Without login 401, without the tenant role 403."
-      },
-      "response": []
-    },
-    {
-      "name": "logout",
-      "request": {
-        "auth": {
-          "type": "noauth"
-        },
-        "method": "POST",
-        "header": [],
-        "body": {
-          "mode": "raw",
-          "raw": "{\"refresh\": \"{{refresh}}\"}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "url": {
-          "raw": "{{base_url}}/auth/logout/",
-          "host": ["{{base_url}}"],
-          "path": ["auth", "logout", ""]
-        },
-        "description": "Logout: 204, the refresh token goes to the blacklist."
-      },
-      "response": []
-    },
-    {
-      "name": "login (landlord)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "if (pm.response.code === 200) {",
-              "    const tokens = pm.response.json();",
-              "    pm.collectionVariables.set(\"access\", tokens.access);",
-              "    pm.collectionVariables.set(\"refresh\", tokens.refresh);",
-              "}"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "auth": {
-          "type": "noauth"
-        },
-        "method": "POST",
-        "header": [],
-        "body": {
-          "mode": "raw",
-          "raw": "{\"email\": \"landlord1@example.com\", \"password\": \"{{password}}\"}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "url": {
-          "raw": "{{base_url}}/auth/login/",
-          "host": ["{{base_url}}"],
-          "path": ["auth", "login", ""]
-        },
-        "description": "Login as the demo landlord landlord1@example.com; the test script saves both tokens. The requests for the landlord's listings go after it."
-      },
-      "response": []
-    },
-    {
-      "name": "listing create",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "if (pm.response.code === 201) {",
-              "    pm.collectionVariables.set(\"listing_pk\", pm.response.json().id);",
-              "}"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [],
-        "body": {
-          "mode": "raw",
-          "raw": "{\"title\": \"Altbau-am-Park\", \"description\": \"Hell\", \"price\": \"85.00\", \"rooms\": 2, \"max_guests\": 3, \"housing_type\": \"apartment\", \"is_active\": true, \"address\": {\"city\": \"{{city_pk}}\", \"street\": \"Invalidenstrasse\", \"house_number\": \"12\", \"apartment\": \"4\", \"postal_code\": \"10115\"}}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "url": {
-          "raw": "{{base_url}}/listings/",
-          "host": ["{{base_url}}"],
-          "path": ["listings", ""]
-        },
-        "description": "A new listing of the landlord: 201. An address that exists is found, a new one is created. A live listing at the address already: 409 address_taken. The test script saves the new id into listing_pk."
-      },
-      "response": []
-    },
-    {
-      "name": "listing patch",
-      "request": {
-        "method": "PATCH",
-        "header": [],
-        "body": {
-          "mode": "raw",
-          "raw": "{\"price\": \"90.00\", \"is_active\": false}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "url": {
-          "raw": "{{base_url}}/listings/{{listing_pk}}/",
-          "host": ["{{base_url}}"],
-          "path": ["listings", "{{listing_pk}}", ""]
-        },
-        "description": "The owner changes the listing; is_active false hides it from the catalog. The address does not change. Another landlord's public listing: 403, a hidden one: 404. PUT is 405."
-      },
-      "response": []
-    },
-    {
-      "name": "listing photo upload",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "if (pm.response.code === 201) {",
-              "    pm.collectionVariables.set(\"photo_pk\", pm.response.json().id);",
-              "}"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/listings/{{listing_pk}}/photos/",
-          "host": ["{{base_url}}"],
-          "path": ["listings", "{{listing_pk}}", "photos", ""]
-        },
-        "description": "The owner adds a photo to the listing from listing_pk: pick a picture in one of PHOTO_FORMATS (apps/listings/constants) in the image field of Body > form-data. 201 with id, url and position; a wrong file is 400 with the text under fields.image; another landlord's listing 403. The test script saves the id into photo_pk.",
-        "body": {
-          "mode": "formdata",
-          "formdata": [
-            {
-              "key": "image",
-              "type": "file",
-              "src": []
-            }
-          ]
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "listing photo delete",
-      "request": {
-        "method": "DELETE",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/listings/{{listing_pk}}/photos/{{photo_pk}}/",
-          "host": ["{{base_url}}"],
-          "path": ["listings", "{{listing_pk}}", "photos", "{{photo_pk}}", ""]
-        },
-        "description": "The owner deletes the photo from photo_pk with its file: 204. A photo the listing does not have: 404 photo_not_found."
-      },
-      "response": []
-    },
-    {
-      "name": "listings my",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/listings/my/",
-          "host": ["{{base_url}}"],
-          "path": ["listings", "my", ""]
-        },
-        "description": "All live listings of the landlord in pages, hidden ones too. A tenant: 403."
-      },
-      "response": []
-    },
-    {
-      "name": "listing delete",
-      "request": {
-        "method": "DELETE",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/listings/{{listing_pk}}/",
-          "host": ["{{base_url}}"],
-          "path": ["listings", "{{listing_pk}}", ""]
-        },
-        "description": "The owner deletes the listing softly: 204. It leaves the catalog and my listings; only the admin can restore it."
-      },
-      "response": []
-    },
-    {
-      "name": "listings search",
-      "request": {
-        "auth": {
-          "type": "noauth"
-        },
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/listings/?location=berlin&price_min=50&price_max=150&rooms_min=1&rooms_max=3&housing_type=apartment&search=altbau&ordering=price",
-          "host": ["{{base_url}}"],
-          "path": ["listings", ""],
-          "query": [
-            {
-              "key": "location",
-              "value": "berlin",
-              "description": "Part of the city, district or land name."
-            },
-            {
-              "key": "price_min",
-              "value": "50",
-              "description": "Night price from, inclusive."
-            },
-            {
-              "key": "price_max",
-              "value": "150",
-              "description": "Night price up to, inclusive."
-            },
-            {
-              "key": "rooms_min",
-              "value": "1",
-              "description": "Rooms from."
-            },
-            {
-              "key": "rooms_max",
-              "value": "3",
-              "description": "Rooms up to."
-            },
-            {
-              "key": "housing_type",
-              "value": "apartment",
-              "description": "apartment, house, studio or room."
-            },
-            {
-              "key": "search",
-              "value": "altbau",
-              "description": "Words in the title or description."
-            },
-            {
-              "key": "ordering",
-              "value": "price",
-              "description": "price, created_at, reviews_count or views_count; with a minus - descending."
-            }
-          ]
-        },
-        "description": "The catalog with filters, search and ordering; untick a parameter in Params to switch it off. A wrong value, an unknown ordering or min above max: 400 invalid with the parameter under fields."
-      },
-      "response": []
-    },
-    {
-      "name": "booking create",
-      "event": [
-        {
-          "listen": "prerequest",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);",
-              "pm.variables.set(\"start_date\", day(30));",
-              "pm.variables.set(\"end_date\", day(33));"
-            ]
-          }
-        },
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "if (pm.response.code === 201) {",
-              "    pm.collectionVariables.set(\"booking_pk\", pm.response.json().id);",
-              "}"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [],
-        "body": {
-          "mode": "raw",
-          "raw": "{\"listing\": \"{{listing_pk}}\", \"start_date\": \"{{start_date}}\", \"end_date\": \"{{end_date}}\", \"guests\": 1}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "url": {
-          "raw": "{{base_url}}/bookings/",
-          "host": ["{{base_url}}"],
-          "path": ["bookings", ""]
-        },
-        "description": "A pending booking of the tenant (after login): the pre-request script puts check-in 30 days ahead, 3 nights. Own listing 403 own_listing, MAX_PENDING_BOOKINGS pending requests already 409 pending_limit_reached, taken dates 409 dates_unavailable. The test script saves the id into booking_pk."
-      },
-      "response": []
-    },
-    {
-      "name": "bookings mine",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/bookings/?state=active",
-          "host": ["{{base_url}}"],
-          "path": ["bookings", ""],
-          "query": [
-            {
-              "key": "state",
-              "value": "active",
-              "description": "active (pending and confirmed) or completed; untick for all."
-            }
-          ]
-        },
-        "description": "My bookings as a tenant in pages, the latest check-in first."
-      },
-      "response": []
-    },
-    {
-      "name": "bookings incoming",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/bookings/incoming/",
-          "host": ["{{base_url}}"],
-          "path": ["bookings", "incoming", ""]
-        },
-        "description": "Bookings of my listings (after login (landlord)) in pages; ?state= as in bookings mine. A tenant without the landlord role: 403."
-      },
-      "response": []
-    },
-    {
-      "name": "booking detail",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/bookings/{{booking_pk}}/",
-          "host": ["{{base_url}}"],
-          "path": ["bookings", "{{booking_pk}}", ""]
-        },
-        "description": "One booking for its tenant or the landlord of its listing: night price, nights, sum, cancellation. Anyone else 403 not_your_booking, unknown id 404 booking_not_found."
-      },
-      "response": []
-    },
-    {
-      "name": "booking confirm",
-      "request": {
-        "method": "POST",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/bookings/{{booking_pk}}/confirm/",
-          "host": ["{{base_url}}"],
-          "path": ["bookings", "{{booking_pk}}", "confirm", ""]
-        },
-        "description": "The landlord of the listing (after login (landlord)) confirms the pending request in booking_pk. Another status 409 invalid_status_transition, check-in day passed 409 booking_expired, another landlord 403 not_your_booking."
-      },
-      "response": []
-    },
-    {
-      "name": "booking reject",
-      "request": {
-        "method": "POST",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/bookings/{{booking_pk}}/reject/",
-          "host": ["{{base_url}}"],
-          "path": ["bookings", "{{booking_pk}}", "reject", ""]
-        },
-        "description": "The landlord of the listing (after login (landlord)) rejects the pending request in booking_pk. Another status 409 invalid_status_transition."
-      },
-      "response": []
-    },
-    {
-      "name": "booking cancel",
-      "request": {
-        "method": "POST",
-        "header": [],
-        "body": {
-          "mode": "raw",
-          "raw": "{\"reason\": \"Water damage in the bathroom\"}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "url": {
-          "raw": "{{base_url}}/bookings/{{booking_pk}}/cancel/",
-          "host": ["{{base_url}}"],
-          "path": ["bookings", "{{booking_pk}}", "cancel", ""]
-        },
-        "description": "A side of the booking cancels it. The tenant: pending or confirmed, at least CANCELLATION_DEADLINE_DAYS days before check-in, the reason may be empty. The landlord: only confirmed, before the check-in day, the reason is required (400 cancellation_reason_required). Too late 409 cancellation_deadline_passed."
-      },
-      "response": []
-    },
-    {
-      "name": "review create",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "if (pm.response.code === 201) {",
-              "    pm.collectionVariables.set(\"review_pk\", pm.response.json().id);",
-              "}"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [],
-        "body": {
-          "mode": "raw",
-          "raw": "{\"booking\": \"{{booking_pk}}\", \"rating\": 5, \"comment\": \"Quiet and clean.\"}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "url": {
-          "raw": "{{base_url}}/reviews/",
-          "host": ["{{base_url}}"],
-          "path": ["reviews", ""]
-        },
-        "description": "The tenant (after login) reviews a stay of his that is over: put the id of a completed booking from bookings mine with state=completed into booking_pk. A stay not over 409 review_not_allowed, more than REVIEW_WINDOW_DAYS days after check-out 409 review_window_closed, another tenant's booking 403 not_your_booking, a live review already 409 review_exists. The test script saves the id into review_pk."
-      },
-      "response": []
-    },
-    {
-      "name": "review patch",
-      "request": {
-        "method": "PATCH",
-        "header": [],
-        "body": {
-          "mode": "raw",
-          "raw": "{\"rating\": 4, \"comment\": \"Quiet, but the heating was weak.\"}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "url": {
-          "raw": "{{base_url}}/reviews/{{review_pk}}/",
-          "host": ["{{base_url}}"],
-          "path": ["reviews", "{{review_pk}}", ""]
-        },
-        "description": "The author edits the review once, within REVIEW_WINDOW_DAYS days after check-out. A second edit, or an edit after a deleted review of the same booking, 409 review_edit_not_allowed; another tenant 403 not_your_review."
-      },
-      "response": []
-    },
-    {
-      "name": "review delete",
-      "request": {
-        "method": "DELETE",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/reviews/{{review_pk}}/",
-          "host": ["{{base_url}}"],
-          "path": ["reviews", "{{review_pk}}", ""]
-        },
-        "description": "The author deletes the review softly, once per booking, within REVIEW_WINDOW_DAYS days after check-out: 204. After that a new review may be written, but it can be neither edited nor deleted."
-      },
-      "response": []
-    },
-    {
-      "name": "listing reviews",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "auth": {
-          "type": "noauth"
-        },
-        "url": {
-          "raw": "{{base_url}}/listings/{{listing_pk}}/reviews/",
-          "host": ["{{base_url}}"],
-          "path": ["listings", "{{listing_pk}}", "reviews", ""]
-        },
-        "description": "Reviews of the listing in pages, open to everyone: those of earlier listings of the same full address and owner too, marked previous_listing: true."
-      },
-      "response": []
-    },
-    {
-      "name": "popular searches",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "auth": {
-          "type": "noauth"
-        },
-        "url": {
-          "raw": "{{base_url}}/activity/popular-searches/",
-          "host": ["{{base_url}}"],
-          "path": ["activity", "popular-searches", ""]
-        },
-        "description": "The most frequent search words of logged-in users, top POPULAR_LIMIT of all time, ties by the alphabet; open to everyone."
-      },
-      "response": []
-    },
-    {
-      "name": "popular listings",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "auth": {
-          "type": "noauth"
-        },
-        "url": {
-          "raw": "{{base_url}}/activity/popular-listings/",
-          "host": ["{{base_url}}"],
-          "path": ["activity", "popular-listings", ""]
-        },
-        "description": "The public listings with the most visits, top POPULAR_LIMIT; open to everyone."
-      },
-      "response": []
-    },
-    {
-      "name": "listings ordering views",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "auth": {
-          "type": "noauth"
-        },
-        "url": {
-          "raw": "{{base_url}}/listings/?ordering=-views_count",
-          "host": ["{{base_url}}"],
-          "path": ["listings", ""],
-          "query": [
-            {
-              "key": "ordering",
-              "value": "-views_count",
-              "description": "views_count or reviews_count; with a minus the largest first."
-            }
-          ]
-        },
-        "description": "The catalog with the most visited listings first; -reviews_count orders by the number of reviews."
-      },
-      "response": []
+      "key": "review_pk",
+      "value": "",
+      "description": "The id of a review: review create saves it."
     }
   ]
 }

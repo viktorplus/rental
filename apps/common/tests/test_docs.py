@@ -1,10 +1,55 @@
 """Tests of the API docs: the OpenAPI schema, Swagger and ReDoc."""
 
+import json
+import re
+import uuid
 from io import StringIO
+from typing import Any
 
+from django.conf import settings
 from django.core.management import call_command
 from django.test import SimpleTestCase
-from django.urls import reverse
+from django.urls import resolve, reverse
+
+from apps.common.errors.handlers import api_not_found
+
+COLLECTION = settings.BASE_DIR / "docs" / "postman" / "rental.postman_collection.json"
+README = settings.BASE_DIR / "README.md"
+DOCS_ADDRESSES = {"schema/", "docs/", "schema/redoc/"}
+OPERATIONS = ("get", "post", "patch", "delete")
+
+
+def schema_operations(client: Any) -> dict[tuple[str, str], dict[str, Any]]:
+    """Return the schema operations as {(METHOD, address under /api/v1/): operation}."""
+    paths = client.get("/api/v1/schema/", {"format": "json"}).json()["paths"]
+    return {(method.upper(), path.removeprefix("/api/v1/")): operation
+            for path, methods in paths.items() for method, operation in methods.items() if method in OPERATIONS}
+
+
+def collection_requests() -> list[tuple[str, str, str]]:
+    """Return (METHOD, address under base_url with {pk} for variables, name) of every request of the collection."""
+    found = []
+
+    def walk(items: list[dict[str, Any]]) -> None:
+        """Collect the requests of the items, going into folders."""
+        for item in items:
+            if "item" in item:
+                walk(item["item"])
+                continue
+            raw = item["request"]["url"]["raw"].removeprefix("{{base_url}}/").split("?")[0]
+            found.append((item["request"]["method"], re.sub(r"\{\{\w+\}\}", "{pk}", raw), item["name"]))
+
+    walk(json.loads(COLLECTION.read_text(encoding="utf-8"))["item"])
+    return found
+
+
+def readme_api_addresses() -> set[str]:
+    """Return the addresses from the first column of the "API" table of the README, without ?query."""
+    text = README.read_text(encoding="utf-8")
+    table = text.split("\n## API\n", 1)[1].split("\n### ", 1)[0]
+    first_cells = [line.split("|")[1] for line in table.splitlines() if line.startswith("| `")]
+    return {re.sub(r"\?.*", "", span) for cell in first_cells for span in re.findall(r"`([^`]+)`", cell)
+            if re.fullmatch(r"[a-z][\w/{}-]*/(\?\w+=)?", span)}
 
 
 class ApiDocsTests(SimpleTestCase):
@@ -53,3 +98,81 @@ class ApiDocsTests(SimpleTestCase):
         output = StringIO()
         call_command("spectacular", "--validate", "--fail-on-warn", stdout=output)
         self.assertIn("openapi: 3.", output.getvalue())
+
+
+class DocsMatchCodeTests(SimpleTestCase):
+    """The README and the Postman collection list the same addresses as the code: they cannot drift apart."""
+
+    def test_every_address_is_in_the_readme_api_table(self) -> None:
+        """Each address of the schema and the three docs addresses have a row in the "API" table of the README."""
+        in_code = {path for _method, path in schema_operations(self.client)} | DOCS_ADDRESSES
+        self.assertEqual(in_code - readme_api_addresses(), set(), "addresses without a row in the README")
+        self.assertEqual(readme_api_addresses() - in_code, set(), "README rows of addresses that do not exist")
+
+    def test_every_address_and_method_has_a_collection_request(self) -> None:
+        """Each (method, address) of the schema is sent by at least one request of the Postman collection."""
+        in_collection = {(method, path) for method, path, _name in collection_requests()}
+        # The collection names every variable {pk}: the schema parameters ({pk}, {photo_pk}) are compared the same way.
+        in_schema = {(method, re.sub(r"\{\w+\}", "{pk}", path)) for method, path in schema_operations(self.client)}
+        self.assertEqual(in_schema - in_collection, set(),
+                         "addresses without a request in the collection")
+
+    def test_every_collection_path_resolves(self) -> None:
+        """Each address of the collection is a real route, not the common 404 of an unknown address."""
+        for method, path, name in collection_requests():
+            with self.subTest(request=name):
+                match = resolve("/api/v1/" + path.replace("{pk}", str(uuid.uuid4())))
+                self.assertIsNot(match.func, api_not_found, f"{method} {path}")
+
+    def test_collection_is_a_scenario(self) -> None:
+        """The folders go in the order of the walk-through, and each scenario request checks its status."""
+        items = json.loads(COLLECTION.read_text(encoding="utf-8"))["item"]
+        self.assertEqual([item["name"] for item in items], ["1 Вход", "2 Объявление", "3 Бронь", "4 Подтверждение",
+                                                            "5 Отзыв", "Справочник"])
+        for folder in items[:-1]:
+            for request in folder["item"]:
+                with self.subTest(request=request["name"]):
+                    tests = [event for event in request["event"] if event["listen"] == "test"]
+                    self.assertIn("pm.test(", "".join(line for event in tests for line in event["script"]["exec"]))
+
+
+class SchemaDescriptionTests(SimpleTestCase):
+    """The schema describes every action, every query parameter and the errors an address answers with."""
+
+    def test_every_action_has_summary_and_description(self) -> None:
+        """No operation of the schema is without a short title and a longer description."""
+        for (method, path), operation in schema_operations(self.client).items():
+            with self.subTest(action=f"{method} {path}"):
+                self.assertTrue(operation.get("summary"), "no summary")
+                self.assertTrue(operation.get("description"), "no description")
+
+    def test_every_query_parameter_has_a_description(self) -> None:
+        """Filters, search, ordering, pages and the other query parameters tell what they do."""
+        for (method, path), operation in schema_operations(self.client).items():
+            for parameter in operation.get("parameters", []):
+                if parameter["in"] == "query":
+                    with self.subTest(parameter=f"{method} {path} ?{parameter['name']}"):
+                        self.assertTrue(parameter.get("description"), "no description")
+
+    def test_errors_have_one_body_and_the_codes_of_the_address(self) -> None:
+        """Every error response is the ApiError body; login, the catalog and a booking name the codes they give."""
+        schema = self.client.get("/api/v1/schema/", {"format": "json"}).json()
+        operations = schema_operations(self.client)
+        for (method, path), operation in operations.items():
+            for code, response in operation["responses"].items():
+                if int(code) >= 400:
+                    with self.subTest(action=f"{method} {path}", code=code):
+                        self.assertEqual(response["content"]["application/json"]["schema"],
+                                         {"$ref": "#/components/schemas/ApiError"})
+        self.assertEqual(set(schema["components"]["schemas"]["ApiError"]["properties"]), {"detail", "code", "fields"})
+
+        def codes(method: str, path: str) -> set[str]:
+            """Return the error codes of the operation."""
+            return {code for code in operations[(method, path)]["responses"] if int(code) >= 400}
+
+        self.assertEqual(codes("POST", "auth/login/"), {"400", "401", "429"})
+        self.assertEqual(codes("GET", "listings/"), {"400", "401", "404"})
+        self.assertEqual(codes("POST", "listings/"), {"400", "401", "403", "409"})
+        self.assertEqual(codes("POST", "bookings/{pk}/cancel/"), {"400", "401", "403", "404", "409"})
+        self.assertEqual(codes("GET", "health/"), {"401", "503"})
+        self.assertEqual(codes("POST", "auth/register/"), {"400", "429"})

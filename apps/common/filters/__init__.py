@@ -15,6 +15,10 @@ class StrictOrderingFilter(OrderingFilter):
     parameter had no effect. Every ordering, the default one too, ends with pk.
     """
 
+    # The text of the parameter in Swagger (DRF writes a general one).
+    ordering_description = _("Field to sort by: price, created_at, reviews_count or views_count; a minus sign "
+                             "sorts downwards, for example -price. An unknown field is 400.")
+
     def get_ordering(self, request: Request, queryset: QuerySet, view: APIView) -> list[str] | None:
         """Return the requested or the default ordering with pk as the last key."""
         # Prices, dates and counters repeat; with equal values the database may return the rows in any order,

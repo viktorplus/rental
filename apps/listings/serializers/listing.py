@@ -3,6 +3,7 @@
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from apps.listings.models import Address, Listing
@@ -58,6 +59,13 @@ class AddressSerializer(serializers.ModelSerializer):
         fields = ("street", "house_number", "apartment", "postal_code", "district", "city", "land", "latitude",
                   "longitude")
         read_only_fields = fields
+        # The texts of the two fields in the schema (Swagger, ReDoc).
+        extra_kwargs = {
+            "latitude": {"help_text": _("Degrees north from Nominatim (OpenStreetMap); null until the address is "
+                                        "found.")},
+            "longitude": {"help_text": _("Degrees east from Nominatim (OpenStreetMap); null until the address is "
+                                         "found.")},
+        }
 
 
 class ListingSerializer(serializers.ModelSerializer):

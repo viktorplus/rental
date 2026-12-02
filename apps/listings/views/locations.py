@@ -6,13 +6,15 @@ from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import mixins, viewsets
 from rest_framework.permissions import AllowAny
 
+from apps.common.schema import error_responses
 from apps.listings.models import City, Land
 from apps.listings.serializers import CityQuerySerializer, CitySerializer, LandSerializer
 from apps.listings.services import LocationService
 
 
 # description is the text for API clients in Swagger; the docstring stays for developers.
-@extend_schema_view(list=extend_schema(description=_("All lands, one list without pages.")))
+@extend_schema_view(list=extend_schema(summary=_("List lands"), description=_("All lands, one list without pages."),
+                                       responses={200: LandSerializer(many=True), **error_responses(401)}))
 class LandViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """GET locations/lands/: all lands, one list without pages."""
 
@@ -29,8 +31,10 @@ class LandViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
 # parameters puts ?land= into the schema: the view reads it itself, so drf-spectacular cannot see it.
 @extend_schema_view(list=extend_schema(
+    summary=_("List cities"),
     description=_("Cities with their land and districts, one list without pages; ?land= leaves one land."),
     parameters=[CityQuerySerializer],
+    responses={200: CitySerializer(many=True), **error_responses(400, 401)},
 ))
 class CityViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """GET locations/cities/?land=<uuid>: the cities of a land with their districts, one list without pages."""

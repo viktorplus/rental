@@ -53,11 +53,12 @@ class ListingFilter(FilterSet):
     400 invalid with the parameter under fields.
     """
 
-    price_min = NumberFilter(field_name="price", lookup_expr="gte")
-    price_max = NumberFilter(field_name="price", lookup_expr="lte")
-    rooms_min = NumberFilter(field_name="rooms", lookup_expr="gte")
-    rooms_max = NumberFilter(field_name="rooms", lookup_expr="lte")
-    housing_type = ChoiceFilter(choices=HousingType.choices)
+    # label is the description of the parameter in Swagger.
+    price_min = NumberFilter(field_name="price", lookup_expr="gte", label=_("Night price from"))
+    price_max = NumberFilter(field_name="price", lookup_expr="lte", label=_("Night price up to"))
+    rooms_min = NumberFilter(field_name="rooms", lookup_expr="gte", label=_("Number of rooms from"))
+    rooms_max = NumberFilter(field_name="rooms", lookup_expr="lte", label=_("Number of rooms up to"))
+    housing_type = ChoiceFilter(choices=HousingType.choices, label=_("Kind of housing"))
     location = CharFilter(method="filter_location", label=_("Part of the city, district or land name"))
     # Both dates make one filter: it runs once, under the name of the first one.
     available_from = DateFilter(method="filter_free_dates", label=_("Free from this check-in date (with available_to)"))

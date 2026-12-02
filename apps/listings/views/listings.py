@@ -6,7 +6,7 @@ from uuid import UUID
 from django.db.models import QuerySet
 from django.utils.translation import gettext_lazy as _
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.filters import SearchFilter
@@ -18,6 +18,7 @@ from rest_framework.serializers import BaseSerializer
 
 from apps.activity.services import ActivityService
 from apps.common.filters import StrictOrderingFilter
+from apps.common.schema import error_responses
 from apps.listings.filters import ListingFilter
 from apps.listings.models import Listing, validate_photo_request_size
 from apps.listings.permissions import IsListingOwner
@@ -36,25 +37,37 @@ from apps.users.permissions import IsLandlord
 
 
 @extend_schema_view(
-    list=extend_schema(description=_("Public listings in pages: active ones of verified landlords, newest first. "
+    list=extend_schema(summary=_("Search listings"),
+                       description=_("Public listings in pages: active ones of verified landlords, newest first. "
                                      "Filters, free dates (available_from with available_to), search in title and "
                                      "description, ordering by price, date, reviews_count or views_count; a wrong "
                                      "value is 400 with the parameter under fields. The search of a logged-in user "
-                                     "on the first page is recorded for the popular searches.")),
-    retrieve=extend_schema(description=_("One listing with its rating by the full address and the owner: median, "
+                                     "on the first page is recorded for the popular searches."),
+                       parameters=[OpenApiParameter("search", str, description=_(
+                           "Words to look for in the title and the description, any letter case."))],
+                       responses={200: ListingSerializer(many=True), **error_responses(400, 401, 404)}),
+    retrieve=extend_schema(summary=_("Show a listing"),
+                           description=_("One listing with its rating by the full address and the owner: median, "
                                          "number of reviews per rating, count. A public one for everyone, and the "
                                          "owner's own live one even if hidden; a deleted, another's hidden or "
                                          "unknown one is 404. A visit of a logged-in user who is not the owner is "
-                                         "recorded.")),
-    create=extend_schema(description=_("A new listing of the landlord: the address is found or created; a live "
+                                         "recorded."),
+                           responses={200: ListingDetailSerializer, **error_responses(401, 404)}),
+    create=extend_schema(summary=_("Create a listing"),
+                         description=_("A new listing of the landlord: the address is found or created; a live "
                                        "listing at the address already is 409 address_taken."),
-                         request=ListingCreateSerializer, responses={201: ListingSerializer}),
-    partial_update=extend_schema(description=_("The owner changes the listing, is_active hides or shows it; the "
+                         request=ListingCreateSerializer,
+                         responses={201: ListingSerializer, **error_responses(400, 401, 403, 409)}),
+    partial_update=extend_schema(summary=_("Change a listing"),
+                                 description=_("The owner changes the listing, is_active hides or shows it; the "
                                                "address does not change. Another landlord's listing is 403."),
-                                 request=ListingUpdateSerializer, responses=ListingSerializer),
-    destroy=extend_schema(description=_("The owner deletes the listing softly; only the admin can restore it. With "
+                                 request=ListingUpdateSerializer,
+                                 responses={200: ListingSerializer, **error_responses(400, 401, 403, 404)}),
+    destroy=extend_schema(summary=_("Delete a listing"),
+                          description=_("The owner deletes the listing softly; only the admin can restore it. With "
                                         "bookings ahead (a waiting request, a confirmed stay that has not ended) 409 "
-                                        "listing_has_bookings."), responses={204: None}),
+                                        "listing_has_bookings."),
+                          responses={204: None, **error_responses(401, 403, 404, 409)}),
 )
 class ListingViewSet(viewsets.ModelViewSet):
     """listings/: the catalog, create; listings/{pk}/: read, edit, delete; listings/my/: the owner's listings.
@@ -147,22 +160,24 @@ class ListingViewSet(viewsets.ModelViewSet):
         self.service.delete_listing(self.get_object())
         return Response(status=status.HTTP_204_NO_CONTENT)
 
-    @extend_schema(description=_("All live listings of the landlord in pages, hidden ones and those the admin has "
+    @extend_schema(summary=_("My listings"),
+                   description=_("All live listings of the landlord in pages, hidden ones and those the admin has "
                                  "not verified yet too; newest first."),
-                   responses=ListingSerializer(many=True), filters=False)
+                   responses={200: ListingSerializer(many=True), **error_responses(401, 403, 404)}, filters=False)
     @action(detail=False, url_path="my")
     def my(self, request: Request) -> Response:
         """GET listings/my/: the owner's listings in pages."""
         page = self.paginate_queryset(self.get_queryset())
         return self.get_paginated_response(self.get_serializer(page, many=True).data)
 
-    @extend_schema(description=_("The owner sends a picture as multipart/form-data in the image field; it goes after "
+    @extend_schema(summary=_("Add a photo"),
+                   description=_("The owner sends a picture as multipart/form-data in the image field; it goes after "
                                  "the last photo of the listing. Not a picture, a format that is not taken, a file "
                                  "over the size limit or a listing that has the most photos already is 400, the text "
                                  "under fields.image names the rule. Another landlord's listing is 403 before the "
                                  "file is checked."),
                    request={"multipart/form-data": ListingPhotoUploadSerializer},
-                   responses={201: ListingPhotoSerializer})
+                   responses={201: ListingPhotoSerializer, **error_responses(400, 401, 403, 404)})
     @action(detail=True, methods=["post"], url_path="photos", url_name="photo-list", parser_classes=[MultiPartParser])
     def photos(self, request: Request, pk: str | None = None) -> Response:
         """POST listings/{pk}/photos/: the listing and its owner first (404, 403), then the file (400)."""
@@ -176,19 +191,21 @@ class ListingViewSet(viewsets.ModelViewSet):
         return Response(ListingPhotoSerializer(photo, context=self.get_serializer_context()).data,
                         status=status.HTTP_201_CREATED)
 
-    @extend_schema(description=_("The owner deletes a photo of the listing together with its file. A photo the "
+    @extend_schema(summary=_("Delete a photo"),
+                   description=_("The owner deletes a photo of the listing together with its file. A photo the "
                                  "listing does not have is 404 photo_not_found."),
-                   responses={204: None})
+                   responses={204: None, **error_responses(401, 403, 404)})
     @action(detail=True, methods=["delete"], url_path="photos/<uuid:photo_pk>", url_name="photo-detail")
     def photo(self, request: Request, pk: str | None = None, photo_pk: UUID | None = None) -> Response:
         """DELETE listings/{pk}/photos/{photo_pk}/: 204 without a body."""
         self.photo_service.delete_photo(self.get_object(), photo_pk)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
-    @extend_schema(description=_("Reviews of the listing in pages, newest first, open to everyone: those of earlier "
+    @extend_schema(summary=_("Reviews of a listing"),
+                   description=_("Reviews of the listing in pages, newest first, open to everyone: those of earlier "
                                  "listings of the same full address and owner too, marked previous_listing: true. "
                                  "A listing the user may not see is 404."),
-                   responses=ReviewSerializer(many=True), filters=False)
+                   responses={200: ReviewSerializer(many=True), **error_responses(401, 404)}, filters=False)
     @action(detail=True)
     def reviews(self, request: Request, pk: str | None = None) -> Response:
         """GET listings/{pk}/reviews/: the reviews of the pair "full address + owner" of the listing in pages."""

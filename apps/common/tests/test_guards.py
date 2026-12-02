@@ -6,8 +6,10 @@ import inspect
 import io
 import re
 import socket
+import sys
 import textwrap
 import tokenize
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,7 +18,8 @@ from django.apps import apps
 from django.conf import settings
 from django.contrib import admin
 from django.test import RequestFactory, SimpleTestCase
-from django.urls import get_resolver
+from django.urls import get_resolver, resolve
+from drf_spectacular.generators import SchemaGenerator
 from rest_framework.permissions import AllowAny
 from rest_framework.settings import api_settings
 from rest_framework.throttling import ScopedRateThrottle
@@ -41,6 +44,8 @@ NETWORK_PROBE = ("192.0.2.1", 80)
 NETWORK_PROBE_TIMEOUT = 0.5
 # A name resolved on this computer without a DNS query: the probe itself sends nothing out.
 DNS_PROBE = "localhost"
+# The only address whose answer is about the database being down (503): the health check.
+HEALTH_PATH = "/api/v1/health/"
 
 type FieldConstant = str | tuple[str, ...]
 
@@ -326,6 +331,26 @@ def open_writes(view_class: type, actions: dict[str, str]) -> list[str]:
     return found
 
 
+def schema_operations() -> list[tuple[str, str, set[int], type]]:
+    """Return (METHOD, path, answer codes, view class) of every operation of the OpenAPI schema."""
+    schema = SchemaGenerator().get_schema(request=None, public=True)
+    found = []
+    for path, methods in schema["paths"].items():
+        view_class = resolve(re.sub(r"\{\w+\}", str(uuid.UUID(int=1)), path)).func.cls
+        found += [(method.upper(), path, {int(code) for code in operation["responses"]}, view_class)
+                  for method, operation in methods.items()]
+    return found
+
+
+def view_location(view_class: type) -> str:
+    """Return "file:line" of the class or function the view is written as (@api_view names its class after it)."""
+    path = Path(sys.modules[view_class.__module__].__file__)
+    lines = path.read_text(encoding="utf-8").splitlines()
+    number = next(index for index, line in enumerate(lines, 1)
+                  if re.match(rf"\s*(class|def) {view_class.__name__}\b", line))
+    return f"{path.relative_to(APPS_DIR)}:{number}"
+
+
 def needs_updated_at(names: set[str]) -> bool:
     """Tell whether a model that has all these fields also has updated_at: then the save must write it too."""
     for model in apps.get_models():
@@ -451,6 +476,24 @@ class GuardTests(SimpleTestCase):
                 problem = f" throttle_scope {scope!r} has no rate in DEFAULT_THROTTLE_RATES" if throttles else ""
                 bare.append(f"{path}:{start + lines.index(header)} {route} {'/'.join(sorted(methods))}{problem}")
         self.assertEqual(bare, [])
+
+    def test_every_operation_describes_its_errors(self) -> None:
+        """Each operation of the schema describes a 4xx answer; one that reads a Bearer token describes 401.
+
+        DRF checks the Authorization header of a view with an authentication class before its permissions: a broken
+        token is 401 on an open GET too. 503 (the database is down) is described only by health/.
+        """
+        self.maxDiff = None
+        broken = []
+        for method, path, codes, view_class in schema_operations():
+            where = f"{view_location(view_class)} {method} {path}"
+            if not any(400 <= code < 500 for code in codes):
+                broken.append(f"{where}: no 4xx answer")
+            if view_class().get_authenticators() and 401 not in codes:
+                broken.append(f"{where}: reads a Bearer token, no 401")
+            if 503 in codes and path != HEALTH_PATH:
+                broken.append(f"{where}: 503 belongs to health/")
+        self.assertEqual(broken, [])
 
     def test_serializer_length_comes_from_the_model(self) -> None:
         """No serializer field of apps/ has max_length=<number>: it takes the limit of its model field."""

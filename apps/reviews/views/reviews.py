@@ -10,6 +10,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
+from apps.common.schema import error_responses
 from apps.reviews.constants import REVIEW_WINDOW_DAYS
 from apps.reviews.models import Review
 from apps.reviews.permissions import CanReview, IsReviewAuthor
@@ -18,23 +19,28 @@ from apps.reviews.services import ReviewService
 
 
 @extend_schema_view(
-    create=extend_schema(description=_("The tenant reviews his own stay that is over, within %(days)s days after "
+    create=extend_schema(summary=_("Write a review"),
+                         description=_("The tenant reviews his own stay that is over, within %(days)s days after "
                                        "check-out. Unknown booking 404 booking_not_found, another tenant's booking "
                                        "403 not_your_booking whatever its status, stay not over 409 "
                                        "review_not_allowed, window closed 409 review_window_closed, a live review "
                                        "already 409 review_exists.") % {"days": REVIEW_WINDOW_DAYS},
-                         request=ReviewCreateSerializer, responses={201: ReviewSerializer}),
-    partial_update=extend_schema(description=_("The author changes the rating and the comment once, within %(days)s "
+                         request=ReviewCreateSerializer,
+                         responses={201: ReviewSerializer, **error_responses(400, 401, 403, 404, 409)}),
+    partial_update=extend_schema(summary=_("Change a review"),
+                                 description=_("The author changes the rating and the comment once, within %(days)s "
                                                "days after check-out. Edited already, or a review of the booking "
                                                "deleted before: 409 review_edit_not_allowed; window closed 409 "
                                                "review_window_closed; anyone else 403 not_your_review.")
                                  % {"days": REVIEW_WINDOW_DAYS},
-                                 request=ReviewUpdateSerializer, responses=ReviewSerializer),
-    destroy=extend_schema(description=_("The author deletes the review softly, once per booking, within %(days)s "
+                                 request=ReviewUpdateSerializer,
+                                 responses={200: ReviewSerializer, **error_responses(400, 401, 403, 404, 409)}),
+    destroy=extend_schema(summary=_("Delete a review"),
+                          description=_("The author deletes the review softly, once per booking, within %(days)s "
                                         "days after check-out; a new review of the booking can then be neither "
                                         "edited nor deleted. Deleted once already 409 review_delete_not_allowed.")
                           % {"days": REVIEW_WINDOW_DAYS},
-                          responses={204: None}),
+                          responses={204: None, **error_responses(401, 403, 404, 409)}),
 )
 class ReviewViewSet(mixins.CreateModelMixin, mixins.UpdateModelMixin, mixins.DestroyModelMixin,
                     viewsets.GenericViewSet):

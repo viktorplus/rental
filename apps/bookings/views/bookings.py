@@ -22,19 +22,27 @@ from apps.bookings.serializers import (
     BookingSerializer,
 )
 from apps.bookings.services import BookingService
+from apps.common.schema import error_responses
 from apps.users.permissions import IsLandlord, IsTenant
 
 
 @extend_schema_view(
-    list=extend_schema(description=_("My bookings as a tenant in pages, the latest check-in first; ?state=active "
-                                     "(pending and confirmed) or completed."), parameters=[BookingQuerySerializer]),
-    create=extend_schema(description=_("A new pending booking of a public listing; the night price is the listing "
+    list=extend_schema(summary=_("My bookings"),
+                       description=_("My bookings as a tenant in pages, the latest check-in first; ?state=active "
+                                     "(pending and confirmed) or completed."),
+                       parameters=[BookingQuerySerializer],
+                       responses={200: BookingSerializer(many=True), **error_responses(400, 401, 404)}),
+    create=extend_schema(summary=_("Book a listing"),
+                         description=_("A new pending booking of a public listing; the night price is the listing "
                                        "price now. An unknown or not public listing 404 listing_not_found, before "
                                        "any check against it. Own listing 403 own_listing, too many pending "
                                        "requests 409 pending_limit_reached, taken dates 409 dates_unavailable."),
-                         request=BookingCreateSerializer, responses={201: BookingSerializer}),
-    retrieve=extend_schema(description=_("One booking for its tenant or the landlord of its listing: night price, "
-                                         "nights, sum, cancellation. Anyone else 403 not_your_booking.")),
+                         request=BookingCreateSerializer,
+                         responses={201: BookingSerializer, **error_responses(400, 401, 403, 404, 409)}),
+    retrieve=extend_schema(summary=_("Show a booking"),
+                           description=_("One booking for its tenant or the landlord of its listing: night price, "
+                                         "nights, sum, cancellation. Anyone else 403 not_your_booking."),
+                           responses={200: BookingSerializer, **error_responses(401, 403, 404)}),
 )
 class BookingViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.RetrieveModelMixin,
                      viewsets.GenericViewSet):
@@ -90,37 +98,43 @@ class BookingViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retr
         booking = self.service.create_booking(request.user, serializer.validated_data)
         return Response(BookingSerializer(booking).data, status=status.HTTP_201_CREATED)
 
-    @extend_schema(description=_("Bookings of my listings in pages, the latest check-in first; ?state= as in "
+    @extend_schema(summary=_("Bookings of my listings"),
+                   description=_("Bookings of my listings in pages, the latest check-in first; ?state= as in "
                                  "bookings/."), parameters=[BookingQuerySerializer],
-                   responses=BookingSerializer(many=True))
+                   responses={200: BookingSerializer(many=True), **error_responses(400, 401, 403, 404)})
     @action(detail=False)
     def incoming(self, request: Request) -> Response:
         """GET bookings/incoming/: the bookings of the landlord's listings in pages."""
         return self.list(request)
 
-    @extend_schema(description=_("The landlord of the listing confirms a pending request. Another status 409 "
+    @extend_schema(summary=_("Confirm a booking"),
+                   description=_("The landlord of the listing confirms a pending request. Another status 409 "
                                  "invalid_status_transition, a request whose check-in day has passed 409 "
-                                 "booking_expired."), request=None, responses=BookingSerializer)
+                                 "booking_expired."),
+                   request=None, responses={200: BookingSerializer, **error_responses(401, 403, 404, 409)})
     @action(detail=True, methods=["post"])
     def confirm(self, request: Request, pk: str | None = None) -> Response:
         """POST bookings/{pk}/confirm/: the request becomes confirmed."""
         booking = self.service.confirm(self.get_object().pk, request.user)
         return Response(BookingSerializer(booking).data)
 
-    @extend_schema(description=_("The landlord of the listing rejects a pending request. Another status 409 "
-                                 "invalid_status_transition."), request=None, responses=BookingSerializer)
+    @extend_schema(summary=_("Reject a booking"),
+                   description=_("The landlord of the listing rejects a pending request. Another status 409 "
+                                 "invalid_status_transition."),
+                   request=None, responses={200: BookingSerializer, **error_responses(401, 403, 404, 409)})
     @action(detail=True, methods=["post"])
     def reject(self, request: Request, pk: str | None = None) -> Response:
         """POST bookings/{pk}/reject/: the request becomes rejected."""
         booking = self.service.reject(self.get_object().pk, request.user)
         return Response(BookingSerializer(booking).data)
 
-    @extend_schema(description=_("A side cancels the booking. The tenant: a pending or confirmed booking until "
+    @extend_schema(summary=_("Cancel a booking"),
+                   description=_("A side cancels the booking. The tenant: a pending or confirmed booking until "
                                  "%(days)s day(s) before check-in, the reason is optional. The landlord: a confirmed "
                                  "booking before the check-in day, with a reason (400 cancellation_reason_required). "
                                  "Too late 409 cancellation_deadline_passed, another status 409 "
                                  "invalid_status_transition.") % {"days": CANCELLATION_DEADLINE_DAYS},
-                   responses=BookingSerializer)
+                   responses={200: BookingSerializer, **error_responses(400, 401, 403, 404, 409)})
     @action(detail=True, methods=["post"])
     def cancel(self, request: Request, pk: str | None = None) -> Response:
         """POST bookings/{pk}/cancel/: the booking becomes cancelled, with the reason if given."""

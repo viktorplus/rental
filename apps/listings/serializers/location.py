@@ -1,5 +1,6 @@
 """Place dictionary serializers: land, city and district."""
 
+from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from apps.listings.models import City, District, Land
@@ -39,4 +40,4 @@ class CitySerializer(serializers.ModelSerializer):
 class CityQuerySerializer(serializers.Serializer):
     """The query string of the city list: ?land=<uuid>; a value that is not a UUID is a 400 field error."""
 
-    land = serializers.UUIDField(required=False)
+    land = serializers.UUIDField(required=False, help_text=_("The id of a land: only its cities."))
