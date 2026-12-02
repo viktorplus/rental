@@ -113,6 +113,31 @@ docker compose up -d --wait db
 Файлы лежат в `media/` (в git не попадает), `url` — полный адрес с путём `/media/…`, имя файла случайное, расширение — по формату
 картинки. `seed` кладёт каждому объявлению от одного до `PHOTOS_PER_LISTING` картинок, `seed --clear` стирает старые.
 
+### Координаты адреса
+
+В `address` объявления есть `latitude` и `longitude` (`COORDINATE_DECIMAL_PLACES` знаков после точки) — в ответах
+`listings/`, `listings/{pk}/` и `listings/my/`. Их находит геокодер Nominatim (OpenStreetMap, без ключа) по улице,
+дому, индексу и городу; клиент их не задаёт, в `POST listings/` эти поля пропускаются. Пока адрес не найден, оба
+поля `null`.
+
+Новый адрес ищется после коммита, в том же запросе `POST listings/`: ответ ждёт Nominatim не дольше
+`GEOCODE_TIMEOUT_SECONDS` секунд на соединение и на каждое чтение. Известный адрес заново не ищется. Не найден, нет
+сети, таймаут, ответ длиннее `GEOCODE_MAX_ANSWER_BYTES`, координаты вне `MAX_LATITUDE` и `MAX_LONGITUDE` — объявление
+всё равно создаётся (201), адрес без координат, в `logs/app.log` — предупреждение. В админке координаты только для
+чтения; новая улица, дом, индекс или город стирают их, и адрес ищется заново.
+
+```bash
+python manage.py geocode_addresses            # все адреса без координат
+python manage.py geocode_addresses --limit 10 # не больше 10 за запуск
+```
+
+Команда шлёт не больше одного запроса в `GEOCODE_INTERVAL_SECONDS` секунд (правило Nominatim), не найденный адрес
+пропускает и печатает `Geocoded: N. Not found: M.`. `seed` создаёт адреса без координат — их заполняет эта команда.
+
+Включается переменной `NOMINATIM_USER_AGENT` в `.env` (имя приложения — Nominatim требует свой User-Agent); пусто —
+запросы не уходят. Константы — `apps/listings/constants/__init__.py`. Данные адресов: © OpenStreetMap contributors,
+ODbL.
+
 ### Брони
 
 `POST bookings/` с `listing` (UUID объявления), `start_date`, `end_date`, `guests` создаёт заявку `pending`; цена
@@ -242,6 +267,9 @@ python manage.py test                     # SQLite
 ./manage_mysql.sh test --noinput          # MySQL: Git Bash, macOS, Linux
 ruff check .
 ```
+
+Тесты в сеть не ходят: `TEST_RUNNER` (`apps/common/tests/runner.py`) на время тестов запрещает сетевые соединения и
+поиск имён и держит `NOMINATIM_USER_AGENT` пустым; тест геокодера подменяет ответ Nominatim.
 
 `apps/common/tests/test_access.py` проверяет таблицу «Доступ» выше: шлёт запрос на каждый адрес и метод без входа,
 от арендатора, арендодателя и чужого и сравнивает код ответа. Если в проекте появился адрес, которого в таблице

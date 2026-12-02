@@ -54,7 +54,9 @@ class AddressSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Address
-        fields = ("street", "house_number", "apartment", "postal_code", "district", "city", "land")
+        # latitude and longitude are only output: the geocoder sets them, AddressWriteSerializer has no such fields.
+        fields = ("street", "house_number", "apartment", "postal_code", "district", "city", "land", "latitude",
+                  "longitude")
         read_only_fields = fields
 
 

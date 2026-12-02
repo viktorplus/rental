@@ -108,6 +108,16 @@ class ListingRepository:
         address.save()
         return address
 
+    def update_address(self, address: Address, fields: Iterable[str]) -> Address:
+        """Save only these fields of the address."""
+        address.save(update_fields=list(fields))
+        return address
+
+    def addresses_without_coordinates(self) -> QuerySet[Address]:
+        """Return the addresses without coordinates, the oldest first, with their cities (the geocoder reads them)."""
+        # pk last: addresses created at the same moment keep one order
+        return Address.objects.filter(latitude__isnull=True).select_related("city").order_by("created_at", "pk")
+
     def live_listing_exists_at(self, address: Address) -> bool:
         """Answer whether a live listing stands at this address; a deleted one does not count."""
         return Listing.objects.filter(address=address).exists()

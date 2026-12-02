@@ -24,3 +24,18 @@ MAX_PHOTOS = 10
 # The suffix of a stored file by its Pillow format: the name of the sent file does not count.
 PHOTO_SUFFIXES = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
 PHOTO_FORMATS = tuple(PHOTO_SUFFIXES)
+
+# Coordinates of an address in degrees, from Nominatim (OpenStreetMap); about ten centimetres at this precision.
+COORDINATE_DECIMAL_PLACES = 6
+MAX_LATITUDE = 90
+MAX_LONGITUDE = 180
+# The parts of an address the coordinates depend on: a change of one of them looks the coordinates up again.
+GEOCODED_ADDRESS_FIELDS = ("street", "house_number", "postal_code", "city")
+NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search"
+# The addresses of the project are German (lands, five-digit postal codes): the search stays in Germany.
+NOMINATIM_COUNTRY_CODE = "de"
+# The usage policy of Nominatim: not more than one request a second.
+GEOCODE_INTERVAL_SECONDS = 1
+GEOCODE_TIMEOUT_SECONDS = 5
+# The most of an answer that is read: one search result is about a kilobyte, a longer body is not an answer.
+GEOCODE_MAX_ANSWER_BYTES = 64 * 1024

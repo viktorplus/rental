@@ -74,6 +74,9 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 
+# manage.py test: Django's runner that refuses every network connection of a test (outside services get a fake).
+TEST_RUNNER = "apps.common.tests.runner.NoNetworkTestRunner"
+
 
 # Every API error goes through one handler and comes in one shape: detail, code, fields.
 REST_FRAMEWORK = {
@@ -246,3 +249,8 @@ LOGGING = {
         },
     },
 }
+
+
+# Coordinates of addresses from Nominatim (OpenStreetMap): its usage policy asks every application for an own
+# User-Agent, for example "rental-diploma/1.0". Empty: addresses are saved without coordinates, nothing is sent.
+NOMINATIM_USER_AGENT = env.str("NOMINATIM_USER_AGENT", default="")

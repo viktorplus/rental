@@ -1,0 +1,49 @@
+"""The test runner of the project: no test opens a network connection."""
+
+import socket
+from typing import Any
+
+from django.test import override_settings
+from django.test.runner import DiscoverRunner
+
+
+class NetworkBlockedError(RuntimeError):
+    """A test tried to open a network connection.
+
+    Not an OSError: code that survives a failure of the network (the geocoder, for one) does not swallow it.
+    """
+
+
+def refuse_connection(sock: socket.socket, address: Any) -> None:
+    """Stand in for socket.connect() and connect_ex() while the tests run."""
+    raise NetworkBlockedError(f"Tests do not open network connections: {address!r}. Replace the service by a fake.")
+
+
+def refuse_lookup(host: Any, *args: Any, **kwargs: Any) -> None:
+    """Stand in for socket.getaddrinfo() while the tests run: a name lookup is a DNS query that leaves the computer."""
+    raise NetworkBlockedError(f"Tests do not open network connections: lookup of {host!r}. Replace the service by a "
+                              "fake.")
+
+
+class NoNetworkTestRunner(DiscoverRunner):
+    """Django's runner; while the tests run, every socket connection and name lookup raises NetworkBlockedError.
+
+    The geocoder is off (NOMINATIM_USER_AGENT empty) whatever .env says: a test turns it on with override_settings
+    and a fake geocoder. The MySQL client (mysqlclient) connects and looks the host up in C, past the Python socket,
+    so tests on MySQL still reach the database.
+    """
+
+    def setup_test_environment(self, **kwargs: Any) -> None:
+        """Replace the connect methods and getaddrinfo of the socket, empty the user agent of the geocoder."""
+        super().setup_test_environment(**kwargs)
+        self.saved_socket = socket.socket.connect, socket.socket.connect_ex, socket.getaddrinfo
+        socket.socket.connect = socket.socket.connect_ex = refuse_connection
+        socket.getaddrinfo = refuse_lookup
+        self.no_geocoder = override_settings(NOMINATIM_USER_AGENT="")
+        self.no_geocoder.enable()
+
+    def teardown_test_environment(self, **kwargs: Any) -> None:
+        """Give the socket its methods and the settings their values back."""
+        self.no_geocoder.disable()
+        socket.socket.connect, socket.socket.connect_ex, socket.getaddrinfo = self.saved_socket
+        super().teardown_test_environment(**kwargs)

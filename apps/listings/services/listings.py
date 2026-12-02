@@ -14,6 +14,7 @@ from apps.bookings.repositories import BookingRepository
 from apps.listings.errors import AddressTakenError, ListingHasBookingsError, ListingNotFoundError
 from apps.listings.models import Address, Listing
 from apps.listings.repositories import ListingRepository
+from apps.listings.services.geocoding import geocode_after_commit
 from apps.users.models import User
 
 logger = logging.getLogger(__name__)
@@ -65,6 +66,7 @@ class ListingService:
                     address = Address(**address_data)
                     address.full_clean()
                     self.repository.create_address(address)
+                    geocode_after_commit(address)
                 elif address_data.get("district") not in (None, address.district):
                     # The address is found without the district; a district that differs from the stored one
                     # (or a district for an address stored without one) is an error, not silently dropped.

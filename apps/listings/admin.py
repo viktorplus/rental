@@ -4,14 +4,17 @@ from django.contrib import admin, messages
 from django.contrib.admin.actions import delete_selected as django_delete_selected
 from django.db import transaction
 from django.db.models import QuerySet
+from django.forms import ModelForm
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
 from apps.common.admin import ChangeHistoryAdmin, SoftDeleteAdmin
+from apps.listings.constants import GEOCODED_ADDRESS_FIELDS
 from apps.listings.errors import ListingHasBookingsError
 from apps.listings.models import Address, City, District, Land, Listing
 from apps.listings.services import ListingService
+from apps.listings.services.geocoding import geocode_after_commit
 
 
 @admin.register(Land)
@@ -56,10 +59,24 @@ class AddressAdmin(ChangeHistoryAdmin):
     search_fields = ("street", "house_number", "apartment", "postal_code", "city__name")
     list_select_related = ("city", "district__city")
     autocomplete_fields = ("city", "district")
+    # Only the geocoder writes the coordinates.
+    readonly_fields = Address.GUARDED_FIELDS
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[Address]:
         """Apply list_select_related itself: with select_related already set the admin does not add its own."""
         return super().get_queryset(request).select_related(*self.list_select_related)
+
+    def save_model(self, request: HttpRequest, obj: Address, form: ModelForm, change: bool) -> None:
+        """Save the address; a new one, or a new street, house, postal code or city, is looked up again.
+
+        The old coordinates are dropped at once: they belong to the old place, even if the new one is not found.
+        """
+        moved = not change or bool(set(GEOCODED_ADDRESS_FIELDS) & set(form.changed_data))
+        if moved:
+            obj.latitude = obj.longitude = None
+        super().save_model(request, obj, form, change)
+        if moved:
+            geocode_after_commit(obj)
 
 
 @admin.register(Listing)

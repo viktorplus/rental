@@ -5,6 +5,7 @@ import importlib
 import inspect
 import io
 import re
+import socket
 import textwrap
 import tokenize
 from collections.abc import Callable
@@ -35,6 +36,11 @@ UNITS = {
 }
 # A throttle rate of the settings ("10/min") counts the attempts from one address.
 RATE_UNIT = "attempts?|requests?"
+# An address of TEST-NET-1 (RFC 5737): no host answers there, so even without the block nothing is reached.
+NETWORK_PROBE = ("192.0.2.1", 80)
+NETWORK_PROBE_TIMEOUT = 0.5
+# A name resolved on this computer without a DNS query: the probe itself sends nothing out.
+DNS_PROBE = "localhost"
 
 type FieldConstant = str | tuple[str, ...]
 
@@ -455,3 +461,22 @@ class GuardTests(SimpleTestCase):
             if not GUARD_MARK.search(text.splitlines()[number - 1])
         ]
         self.assertEqual(literal, [])
+
+    def test_tests_do_not_open_network_connections(self) -> None:
+        """A test that opens a network connection fails with an error instead: outside services get a fake in tests.
+
+        The error is not an OSError, so code that survives a network failure does not swallow it.
+        """
+        with self.assertRaisesMessage(RuntimeError, "Tests do not open network connections"):
+            socket.create_connection(NETWORK_PROBE, timeout=NETWORK_PROBE_TIMEOUT)
+
+    def test_tests_resolve_no_names_and_have_no_geocoder(self) -> None:
+        """A name lookup (DNS) fails like a connection, and the geocoder is off whatever .env says.
+
+        A callback after the commit swallows the error of a blocked connection (on_commit with robust=True), but the
+        DNS query would already have left the computer: the empty NOMINATIM_USER_AGENT sends nothing at all, and only
+        a test that sets it with override_settings and a fake geocoder turns it on.
+        """
+        with self.assertRaisesMessage(RuntimeError, "Tests do not open network connections"):
+            socket.getaddrinfo(DNS_PROBE, NETWORK_PROBE[1])
+        self.assertEqual(settings.NOMINATIM_USER_AGENT, "")
