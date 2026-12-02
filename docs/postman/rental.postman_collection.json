@@ -528,7 +528,7 @@
             {
               "key": "ordering",
               "value": "price",
-              "description": "price, created_at or reviews_count; with a minus - descending."
+              "description": "price, created_at, reviews_count or views_count; with a minus - descending."
             }
           ]
         },
@@ -770,6 +770,64 @@
           "path": ["listings", "{{listing_pk}}", "reviews", ""]
         },
         "description": "Reviews of the listing in pages, open to everyone: those of earlier listings of the same full address and owner too, marked previous_listing: true."
+      },
+      "response": []
+    },
+    {
+      "name": "popular searches",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": {
+          "raw": "{{base_url}}/activity/popular-searches/",
+          "host": ["{{base_url}}"],
+          "path": ["activity", "popular-searches", ""]
+        },
+        "description": "The most frequent search words of logged-in users, top POPULAR_LIMIT of all time, ties by the alphabet; open to everyone."
+      },
+      "response": []
+    },
+    {
+      "name": "popular listings",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": {
+          "raw": "{{base_url}}/activity/popular-listings/",
+          "host": ["{{base_url}}"],
+          "path": ["activity", "popular-listings", ""]
+        },
+        "description": "The public listings with the most visits, top POPULAR_LIMIT; open to everyone."
+      },
+      "response": []
+    },
+    {
+      "name": "listings ordering views",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": {
+          "raw": "{{base_url}}/listings/?ordering=-views_count",
+          "host": ["{{base_url}}"],
+          "path": ["listings", ""],
+          "query": [
+            {
+              "key": "ordering",
+              "value": "-views_count",
+              "description": "views_count or reviews_count; with a minus the largest first."
+            }
+          ]
+        },
+        "description": "The catalog with the most visited listings first; -reviews_count orders by the number of reviews."
       },
       "response": []
     }

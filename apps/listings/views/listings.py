@@ -14,6 +14,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
+from apps.activity.services import ActivityService
 from apps.common.filters import StrictOrderingFilter
 from apps.listings.filters import ListingFilter
 from apps.listings.models import Listing
@@ -33,12 +34,14 @@ from apps.users.permissions import IsLandlord
 @extend_schema_view(
     list=extend_schema(description=_("Public listings in pages: active ones of verified landlords, newest first. "
                                      "Filters, free dates (available_from with available_to), search in title and "
-                                     "description, ordering by price, date or reviews_count; a wrong value is 400 "
-                                     "with the parameter under fields.")),
+                                     "description, ordering by price, date, reviews_count or views_count; a wrong "
+                                     "value is 400 with the parameter under fields. The search of a logged-in user "
+                                     "on the first page is recorded for the popular searches.")),
     retrieve=extend_schema(description=_("One listing with its rating by the full address and the owner: median, "
                                          "number of reviews per rating, count. A public one for everyone, and the "
                                          "owner's own live one even if hidden; a deleted, another's hidden or "
-                                         "unknown one is 404.")),
+                                         "unknown one is 404. A visit of a logged-in user who is not the owner is "
+                                         "recorded.")),
     create=extend_schema(description=_("A new listing of the landlord: the address is found or created; a live "
                                        "listing at the address already is 409 address_taken."),
                          request=ListingCreateSerializer, responses={201: ListingSerializer}),
@@ -61,12 +64,13 @@ class ListingViewSet(viewsets.ModelViewSet):
     lookup_value_converter = "uuid"
     service = ListingService()
     review_service = ReviewService()
-    # The catalog list only: filters, ?search= in title and description, ?ordering= by price, date, review count.
+    activity_service = ActivityService()
+    # The catalog list only: filters, ?search= in title and description, ?ordering= by price, date and the counts.
     # filter_queryset() is called by list(); my and get_object() do not call it.
     filter_backends = [DjangoFilterBackend, SearchFilter, StrictOrderingFilter]
     filterset_class = ListingFilter
     search_fields = ["title", "description"]
-    ordering_fields = ["price", "created_at", "reviews_count"]
+    ordering_fields = ["price", "created_at", "reviews_count", "views_count"]
     ordering = ["-created_at"]
 
     def get_permissions(self) -> list[BasePermission]:
@@ -100,10 +104,18 @@ class ListingViewSet(viewsets.ModelViewSet):
         self.check_object_permissions(self.request, listing)
         return listing
 
+    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Return the catalog page, then record the search: only after a successful answer."""
+        response = super().list(request, *args, **kwargs)
+        self.activity_service.record_search(request.user, request.query_params.get("search", ""),
+                                            self.paginator.page.number)
+        return response
+
     def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        """Return the listing card with the rating of its pair "full address + owner"."""
+        """Return the listing card with the rating of its pair "full address + owner"; record the visit."""
         listing = self.get_object()
         listing.rating = self.review_service.rating_summary(listing)
+        self.activity_service.record_visit(request.user, listing)
         return Response(ListingDetailSerializer(listing, context=self.get_serializer_context()).data)
 
     def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:

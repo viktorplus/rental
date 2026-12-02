@@ -29,8 +29,13 @@ class ListingRepository:
         )
 
     def catalog(self) -> QuerySet[Listing]:
-        """Return the public listings with the number of reviews of each, for the catalog list."""
+        """Return the public listings with the numbers of reviews and visits of each, for the catalog list."""
         return self._with_counts(self.public_listings())
+
+    def most_viewed(self, limit: int) -> QuerySet[Listing]:
+        """Return not more than limit public listings with the most visits, then the newest."""
+        # pk last: listings with the same visits and creation time keep one order
+        return self.catalog().order_by("-views_count", "-created_at", "pk")[:limit]
 
     def get_public_listing(self, listing_id: UUID) -> Listing | None:
         """Return the public listing with this pk, or None: what to do then is the service's choice."""
@@ -50,7 +55,7 @@ class ListingRepository:
         return Listing.objects.select_for_update().filter(pk=listing_id).first()
 
     def owner_listings(self, user: User) -> QuerySet[Listing]:
-        """Return all live listings of this owner, hidden ones and unverified ones too, with their review counts."""
+        """Return all live listings of this owner, hidden ones and unverified ones too, with their counts."""
         return self._with_counts(self._owned_by(user))
 
     def visible_listing(self, listing_id: UUID, user: User | None) -> Listing | None:
@@ -72,14 +77,16 @@ class ListingRepository:
         )
 
     def _with_counts(self, listings: QuerySet[Listing]) -> QuerySet[Listing]:
-        """Add reviews_count: the live reviews of the pair "full address + owner" of each listing."""
+        """Add reviews_count (live reviews of the pair "full address + owner") and views_count (visits)."""
         # A subquery per row, not a JOIN with Count: the reviews of earlier listings of the pair count too, and the
         # rows of the list are not multiplied. GROUP BY the owner inside gives one row: the count, or none (then 0).
         reviews = (
             ReviewRepository().of_pair(OuterRef("address_id"), OuterRef("owner_id"))
             .order_by().values("booking__listing__owner").annotate(total=Count("pk")).values("total")
         )
-        return listings.annotate(reviews_count=Coalesce(Subquery(reviews), 0))
+        # The visits by a JOIN and GROUP BY listing; distinct=True keeps the count exact if one more JOIN is added.
+        return listings.annotate(reviews_count=Coalesce(Subquery(reviews), 0),
+                                 views_count=Count("visits", distinct=True))
 
     def find_address(self, data: dict[str, Any]) -> Address | None:
         """Return the address with these parts, compared the way the unique_address constraint compares them."""

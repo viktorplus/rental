@@ -98,6 +98,14 @@ class ListingRepositoryTests(TestCase):
         Listing.objects.filter(owner=owner).update(created_at=timezone.now())
         self.assertEqual([listing.pk for listing in ListingRepository().owner_listings(owner)], [early, late])
 
+    def test_most_viewed_with_equal_counts_end_with_pk(self) -> None:
+        """Listings with the same visits and creation time come by pk: the popular list keeps one order."""
+        late, early = uuid.UUID(int=2), uuid.UUID(int=1)
+        create_listing(owner=self.older.owner, id=late)
+        create_listing(owner=self.older.owner, id=early)
+        Listing.objects.update(created_at=timezone.now())
+        self.assertEqual([listing.pk for listing in ListingRepository().most_viewed(2)], [early, late])
+
     def test_find_address_compares_like_unique_constraint(self) -> None:
         """Street, house and apartment in other letter case are the same address; another postal code is not."""
         address = self.older.address

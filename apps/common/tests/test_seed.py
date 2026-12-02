@@ -146,6 +146,15 @@ class SeedCommandTests(TestCase):
         self.assertTrue(cancelled.exclude(cancellation_reason="").exists())
         self.assertTrue(cancelled.filter(cancellation_reason="").exists())
 
+    def test_history_comes_from_logged_in_users_and_not_from_owners(self) -> None:
+        """Visits and searches all have a demo user, as the API records them; no owner visits his own listing."""
+        seed("--clear")
+        self.assertTrue(ListingVisit.objects.exists())
+        self.assertTrue(SearchRecord.objects.exists())
+        self.assertFalse(ListingVisit.objects.filter(user__isnull=True).exists())
+        self.assertFalse(SearchRecord.objects.filter(user__isnull=True).exists())
+        self.assertFalse(ListingVisit.objects.filter(user=F("listing__owner")).exists())
+
     def test_seed_data_passes_full_clean(self) -> None:
         """Every object the command creates passes the full model check: fields, clean() and constraints."""
         seed("--clear")

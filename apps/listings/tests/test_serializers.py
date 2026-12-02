@@ -130,7 +130,7 @@ class ListingSerializerTests(TestCase):
     """A listing in an API response."""
 
     def test_read_shape(self) -> None:
-        """The response has guests and the address with the apartment, city and land names; no extra keys."""
+        """The response has guests, the address with the apartment, city and land names and the counts; no rating."""
         listing = create_listing(max_guests=4, address=create_address(apartment="12"))
         data = ListingSerializer(listing).data
         self.assertEqual(data["max_guests"], 4)
@@ -138,7 +138,8 @@ class ListingSerializerTests(TestCase):
         self.assertEqual(data["address"]["city"], "Berlin")
         self.assertEqual(data["address"]["land"], "Berlin")
         self.assertIsNone(data["address"]["district"])
-        for name in ("rating", "views_count", "is_public", "owner"):
+        self.assertEqual((data["reviews_count"], data["views_count"]), (0, 0))
+        for name in ("rating", "is_public", "owner"):
             self.assertNotIn(name, data)
 
     def test_is_mine_only_for_owner(self) -> None:

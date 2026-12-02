@@ -65,11 +65,13 @@ class ListingSerializer(serializers.ModelSerializer):
     # An annotation of the repository: the live reviews of the pair "full address + owner". A listing that was just
     # created has no annotation, and the default 0 is taken.
     reviews_count = serializers.IntegerField(read_only=True, default=0)
+    # An annotation of the repository as well: the visits of the listing by logged-in users who are not its owner.
+    views_count = serializers.IntegerField(read_only=True, default=0)
 
     class Meta:
         model = Listing
         fields = ("id", "is_mine", "title", "description", "price", "rooms", "max_guests", "housing_type",
-                  "is_active", "address", "reviews_count", "created_at", "updated_at")
+                  "is_active", "address", "reviews_count", "views_count", "created_at", "updated_at")
         read_only_fields = fields
 
     def get_is_mine(self, listing: Listing) -> bool:

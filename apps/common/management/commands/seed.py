@@ -245,11 +245,10 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(f"Reviews: {len(reviews)} created"))
 
     def create_history(self, listings: list[Listing], users: list[User]) -> None:
-        """Create listing visits and search queries; some of them without a user."""
-        who = [*users, None, None, None]
-        visits = [ListingVisit(listing=listing, user=random.choice(who))
+        """Create listing visits and search queries of demo users, as the API records them: never by the owner."""
+        visits = [ListingVisit(listing=listing, user=random.choice([user for user in users if user != listing.owner]))
                   for listing in listings for _ in range(random.randint(0, 30))]
         ListingVisit.objects.bulk_create(visits)
-        searches = [SearchRecord(keyword=random.choice(KEYWORDS), user=random.choice(who)) for _ in range(SEARCHES)]
+        searches = [SearchRecord(keyword=random.choice(KEYWORDS), user=random.choice(users)) for _ in range(SEARCHES)]
         SearchRecord.objects.bulk_create(searches)
         self.stdout.write(self.style.SUCCESS(f"Listing visits: {len(visits)}, search records: {len(searches)} created"))

@@ -144,7 +144,8 @@ class ListingSearchPageTests(TestCase):
         self.add_listings(4)
         Listing.objects.update(created_at=timezone.now())
         expected = [str(pk) for pk in sorted(Listing.objects.values_list("pk", flat=True))]
-        for params in ({"ordering": "price"}, {"ordering": "-price"}, {"ordering": "-reviews_count"}, {}):
+        for params in ({"ordering": "price"}, {"ordering": "-price"}, {"ordering": "-reviews_count"},
+                       {"ordering": "-views_count"}, {}):
             with self.subTest(**params):
                 pages = [self.client.get("/api/v1/listings/", {**params, "page_size": 1, "page": page})
                          .json()["results"][0]["id"] for page in range(1, 5)]

@@ -21,6 +21,7 @@ urlpatterns = [
     path("api/v1/", include("apps.listings.urls")),
     path("api/v1/", include("apps.bookings.urls")),
     path("api/v1/", include("apps.reviews.urls")),
+    path("api/v1/", include("apps.activity.urls")),
     path("api/v1/auth/", include("apps.users.urls")),
 
     # Last: any other address under /api/ gets a JSON 404 instead of the Django HTML page.
