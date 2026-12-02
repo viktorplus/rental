@@ -1,0 +1,32 @@
+# What COPY . . in the Dockerfile leaves out: secrets first, then everything that is built or created anew.
+
+# Secrets: the container gets its variables from docker-compose.yml, never from a file inside the image
+.env
+.env.*
+!.env.example
+*.pem
+# Files the curl examples write in the project folder: request bodies
+body.json
+
+# The deploy folder runs on your computer, not in the container
+deploy/
+
+# Local environment and data
+.venv/
+venv/
+db.sqlite3
+db.sqlite3-journal
+logs/
+staticfiles/
+media/
+backups/
+__pycache__/
+*.py[cod]
+
+# git, caches, IDE
+.git/
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.idea/
+.vscode/

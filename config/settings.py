@@ -45,6 +45,9 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # WhiteNoise serves static files (CSS and JS of the admin) from STATIC_ROOT with DEBUG=False too:
+    # gunicorn does not serve them, and no nginx stands in front of it. Its place is right after SecurityMiddleware.
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -185,9 +188,24 @@ USE_TZ = True
 
 
 STATIC_URL = 'static/'
+# python manage.py collectstatic gathers the static files of all apps here (in Docker: when the image is built);
+# WhiteNoise serves them from here. The folder is in .gitignore: it is built, not written by hand.
+STATIC_ROOT = BASE_DIR / "staticfiles"
+# Like logs/ below: an empty folder is created on start, otherwise WhiteNoise warns that there is no directory.
+STATIC_ROOT.mkdir(exist_ok=True)
 
-# Uploaded files (photos of listings): their address starts with MEDIA_URL, the files lie in MEDIA_ROOT. The folder
-# is in .gitignore: the files are data, not code.
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    # collectstatic also writes gzip copies of the files, WhiteNoise sends them to browsers that accept gzip.
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
+    },
+}
+
+# Uploaded files (photos of listings): their address starts with MEDIA_URL, the files lie in MEDIA_ROOT. In Docker
+# MEDIA_ROOT is the media_files volume. The folder is in .gitignore: the files are data, not code.
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
@@ -203,7 +221,8 @@ MAILERS = {
 LOGS_DIR = BASE_DIR / "logs"
 LOGS_DIR.mkdir(exist_ok=True)
 # manage.py test writes to its own file: records of the tests do not mix with the records of the running server.
-LOG_FILE = LOGS_DIR / ("tests.log" if sys.argv[1:2] == ["test"] else "app.log")
+TESTING = sys.argv[1:2] == ["test"]
+LOG_FILE = LOGS_DIR / ("tests.log" if TESTING else "app.log")
 
 LOGGING = {
     "version": 1,
@@ -214,16 +233,10 @@ LOGGING = {
             "style": "{",
         },
     },
-    "filters": {
-        "require_debug_true": {
-            "()": "django.utils.log.RequireDebugTrue",
-        },
-    },
     "handlers": {
-        # The console only with DEBUG=True.
+        # The console with any DEBUG: in a container it is what docker compose logs web shows.
         "console": {
             "class": "logging.StreamHandler",
-            "filters": ["require_debug_true"],
             "formatter": "verbose",
         },
         # The LOG_FILE file: at 5 MB it is renamed with the ending .1, five old files are kept.
@@ -238,8 +251,9 @@ LOGGING = {
     },
     "loggers": {
         # "apps" is the parent of every logging.getLogger(__name__) logger in the apps/ folder.
+        # The tests write only to their file: warnings of the error tests would fill the test output.
         "apps": {
-            "handlers": ["console", "file"],
+            "handlers": ["file"] if TESTING else ["console", "file"],
             "level": "INFO",
         },
         # Server errors outside the API (in the admin, for example) are written here by Django with the traceback.

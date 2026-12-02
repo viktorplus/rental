@@ -1,7 +1,16 @@
+# The log limit of the containers: Docker keeps max-file files of max-size each per container and drops the
+# oldest, so docker compose logs cannot fill the disk. Both services take it from here (logging: *container-logs).
+x-container-logs: &container-logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     image: mysql:8.4
     restart: unless-stopped
+    logging: *container-logs
     environment:
       MYSQL_DATABASE: ${DB_NAME}
       MYSQL_USER: ${DB_USER}
@@ -27,5 +36,44 @@ services:
       retries: 20
       start_period: 20s
 
+  web:
+    # the image from the Dockerfile in this folder
+    build: .
+    restart: unless-stopped
+    logging: *container-logs
+    # the variables of the app come from .env; the image itself has no .env (.dockerignore)
+    env_file: .env
+    # these lines win over .env: in the container it is always MySQL and never DEBUG
+    environment:
+      MYSQL: "True"
+      DEBUG: "False"
+      # inside the compose network the database is the db service on its own port 3306
+      # (DB_HOST and DB_PORT in .env point from your computer to the published port)
+      DB_HOST: db
+      DB_PORT: "3306"
+    ports:
+      # left: the address and port on your computer (WEB_BIND 127.0.0.1 - only this computer can open it;
+      # 0.0.0.0 and 80 on the server), right: the gunicorn port in the container
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8000}:8000"
+    depends_on:
+      db:
+        # migrations on start of web run only when the database already accepts connections
+        condition: service_healthy
+    volumes:
+      # logs/app.log survives a new container: docker compose exec web tail logs/app.log
+      - app_logs:/app/logs
+      # the uploaded photos (MEDIA_ROOT) survive a new container and a new image; web serves them at /media/
+      - media_files:/app/media
+    healthcheck:
+      # healthy when the app answers health/ (it asks the database too); the slim image has no curl, so Python asks;
+      # localhost must be in ALLOWED_HOSTS
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health/', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
 volumes:
   mysql_data:
+  app_logs:
+  media_files:

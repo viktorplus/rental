@@ -18,6 +18,8 @@ db.sqlite3-journal
 logs/
 media/
 staticfiles/
+# Copies of the MySQL database (backup_mysql): data, not code
+backups/
 
 # Tests and linters
 .coverage

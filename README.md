@@ -6,7 +6,7 @@ Backend приложения для аренды жилья на Django REST Fra
 
 Python 3.14, Django 6.1, Django REST Framework, drf-spectacular (Swagger), вход по JWT (djangorestframework-simplejwt),
 фильтры каталога (django-filter), MySQL 8.4 в Docker, SQLite для разработки, django-environ (`.env`), Faker (демо-данные),
-ruff.
+ruff; приложение в Docker — gunicorn, статика админки — WhiteNoise.
 
 ## Запуск
 
@@ -294,3 +294,58 @@ ruff check .
 от арендатора, арендодателя и чужого и сравнивает код ответа. Если в проекте появился адрес, которого в таблице
 теста нет, тест падает. `apps/common/tests/test_docs.py` проверяет, что схема описывает каждое действие, а таблица
 «API» выше и коллекция Postman не расходятся с адресами кода. Сторожевые тесты правил — `apps/common/tests/test_guards.py`.
+
+## Docker
+
+Приложение целиком — два контейнера: `db` (MySQL) и `web` (Django под gunicorn, образ из `Dockerfile`).
+
+```bash
+docker compose up -d --build --wait web   # собрать образ, запустить db и web, дождаться healthy
+docker compose ps                         # оба сервиса: Up ... (healthy)
+docker compose logs web                   # миграции, запросы, записи приложения
+docker compose stop web                   # остановить приложение, db работает дальше
+```
+
+API — `http://127.0.0.1:<WEB_PORT>/api/v1/`. Порт на компьютере задаёт `WEB_PORT` в `.env`, адрес, на котором
+слушает `web`, — `WEB_BIND` (`127.0.0.1` — только этот компьютер, на сервере `0.0.0.0`). `web` работает с той же
+базой MySQL, что и `manage_mysql`.
+
+- В контейнере всегда `MYSQL=True` и `DEBUG=False` (`environment` в `docker-compose.yml` сильнее `.env`); статику
+  админки отдаёт WhiteNoise, её собирает `collectstatic` при сборке образа. `.env` в образ не попадает
+  (`.dockerignore`), переменные приходят через `env_file`.
+- При запуске `web` применяет миграции (`docker/web/entrypoint.sh`) и запускает gunicorn одним процессом с
+  несколькими потоками (`threads` в `entrypoint.sh`): счётчики лимитов входа и регистрации живут в памяти процесса и
+  должны быть одни, а долгий запрос (Nominatim, загрузка фото) занимает только свой поток.
+- `web` стартует, когда `db` здоров, и сам здоров, когда отвечает `health/`. Лог приложения — в томе `app_logs`
+  (`docker compose exec web tail logs/app.log`), фото — в томе `media_files`, их отдаёт сам `web` по `/media/`;
+  новый образ их не стирает. Процесс в контейнере работает от пользователя `app`, не от root.
+- Размер журналов контейнеров ограничен блоком `x-container-logs` в `docker-compose.yml`.
+
+```bash
+docker compose exec web python manage.py createsuperuser
+docker compose exec -e DEBUG=True web python manage.py seed --clear   # только на своём компьютере
+```
+
+`seed --clear` стирает данные и работает только при `DEBUG=True`; на сервере `seed` выполняется один раз, на пустой
+базе.
+
+Пароли базы MySQL записывает в том `mysql_data` при первом запуске `db`. Если потом поменять `DB_PASSWORD` в `.env`,
+`web` не подключится (`Access denied` в `docker compose logs web`); проверка — `./manage_mysql.sh check --database
+default`. Верните прежний пароль или смените его в самой базе (`ALTER USER` через `docker compose exec db mysql`).
+
+### Копия базы MySQL
+
+```bash
+./backup_mysql.sh                         # Git Bash: копия в backups/mysql.sql
+./restore_mysql.sh backups/mysql.sql      # загрузить копию обратно
+.\backup_mysql.cmd                        # PowerShell, cmd
+.\restore_mysql.cmd backups\mysql.sql
+```
+
+Контейнер `db` должен работать. Другой файл — первым аргументом. `restore_mysql` без файла ничего не загружает:
+восстановление заменяет таблицы копии целиком, перед ним остановите `web`. Копию делает `mysqldump` внутри
+контейнера, пароль не печатается и не стоит в командной строке. Папка `backups/` — в `.gitignore` и `.dockerignore`.
+Так же базу переносят на другой компьютер: копия — в `backups/` там, затем `restore_mysql`.
+
+`docker system df` — сколько места занимает Docker. `docker compose down -v` удаляет тома вместе с базой и фото —
+перед этим сделайте копию.
