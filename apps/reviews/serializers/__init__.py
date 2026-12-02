@@ -1,3 +1,4 @@
+from apps.reviews.serializers.listing_rating import ListingRatingSerializer
 from apps.reviews.serializers.review import (
     RatingSerializer,
     ReviewCreateSerializer,
@@ -5,4 +6,5 @@ from apps.reviews.serializers.review import (
     ReviewUpdateSerializer,
 )
 
-__all__ = ["RatingSerializer", "ReviewCreateSerializer", "ReviewSerializer", "ReviewUpdateSerializer"]
+__all__ = ["ListingRatingSerializer", "RatingSerializer", "ReviewCreateSerializer", "ReviewSerializer",
+           "ReviewUpdateSerializer"]

@@ -285,3 +285,8 @@ LOGGING = {
 # Coordinates of addresses from Nominatim (OpenStreetMap): its usage policy asks every application for an own
 # User-Agent, for example "rental-diploma/1.0". Empty: addresses are saved without coordinates, nothing is sent.
 NOMINATIM_USER_AGENT = env.str("NOMINATIM_USER_AGENT", default="")
+
+# AI rating of listings by their reviews (the rate_listings command): without the key the command rates nothing.
+GEMINI_API_KEY = env.str("GEMINI_API_KEY", default="")
+# Empty: the model of DEFAULT_GEMINI_MODEL (apps/reviews/constants).
+GEMINI_MODEL = env.str("GEMINI_MODEL", default="")

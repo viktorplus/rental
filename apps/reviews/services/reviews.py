@@ -38,6 +38,16 @@ CONFLICTS: dict[str, type[DomainError]] = {
 }
 
 
+def summarize_ratings(ratings: list[int]) -> dict[str, Any]:
+    """Return the median, the number of reviews per rating and their count; no ratings: median None."""
+    # The median and not the average: 5, 5, 5, 1, 1 is 5 - most guests were happy; the average 3.4 says nobody.
+    return {
+        "median": statistics.median(ratings) if ratings else None,
+        "distribution": {rating: ratings.count(rating) for rating in range(MIN_RATING, MAX_RATING + 1)},
+        "count": len(ratings),
+    }
+
+
 class ReviewService:
     """Review rules: it returns data or raises an error from errors/, and knows nothing about HTTP.
 
@@ -121,13 +131,7 @@ class ReviewService:
 
     def rating_summary(self, listing: Listing) -> dict[str, Any]:
         """Return the median, the number of reviews per rating and their count; no reviews: median None."""
-        # The median and not the average: 5, 5, 5, 1, 1 is 5 - most guests were happy; the average 3.4 says nobody.
-        ratings = self.repository.ratings_for_pair(listing.address_id, listing.owner_id)
-        return {
-            "median": statistics.median(ratings) if ratings else None,
-            "distribution": {rating: ratings.count(rating) for rating in range(MIN_RATING, MAX_RATING + 1)},
-            "count": len(ratings),
-        }
+        return summarize_ratings(self.repository.ratings_for_pair(listing.address_id, listing.owner_id))
 
     def _check_window(self, review: Review) -> None:
         """Raise ReviewWindowClosedError when the review window of the stay is closed (review_window_closed())."""

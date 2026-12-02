@@ -5,7 +5,7 @@ from django.http import HttpRequest
 from django.utils.translation import gettext_lazy as _
 
 from apps.common.admin import SoftDeleteAdmin
-from apps.reviews.models import Review
+from apps.reviews.models import ListingRating, Review
 
 
 @admin.register(Review)
@@ -24,3 +24,20 @@ class ReviewAdmin(SoftDeleteAdmin):  # guard: moderation, staff delete any revie
     def get_readonly_fields(self, request: HttpRequest, obj: Review | None = None) -> tuple[str, ...]:
         """A new review gets its rating and comment in the form; a saved one only shows them (GUARDED_FIELDS)."""
         return tuple(self.readonly_fields) if obj is None else (*self.readonly_fields, *Review.GUARDED_FIELDS)
+
+
+@admin.register(ListingRating)
+class ListingRatingAdmin(admin.ModelAdmin):
+    """AI ratings: the rate_listings command writes them, the admin only shows them."""
+
+    list_display = ("address", "owner", "score", "reviews_count", "model_name", "computed_at")
+    search_fields = ("address__street", "owner__email", "summary")
+    list_select_related = ("address", "owner")
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        """Ratings come from the command, not from a form."""
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: ListingRating | None = None) -> bool:
+        """A rating is not edited by hand: the next run of the command computes it again."""
+        return False

@@ -8,7 +8,7 @@ from rest_framework import serializers
 
 from apps.listings.models import Address, Listing
 from apps.listings.serializers.photo import ListingPhotoSerializer
-from apps.reviews.serializers import RatingSerializer
+from apps.reviews.serializers import ListingRatingSerializer, RatingSerializer
 
 
 class AddressWriteSerializer(serializers.ModelSerializer):
@@ -98,7 +98,9 @@ class ListingDetailSerializer(ListingSerializer):
     rating = RatingSerializer(read_only=True)
     # Everyone who opens the card sees the photos of the housing, in the order of position.
     photos = ListingPhotoSerializer(many=True, read_only=True)
+    # Whoever opens the card sees the AI score next to the stars; null until rate_listings rates the pair.
+    ai_rating = ListingRatingSerializer(read_only=True, allow_null=True)
 
     class Meta(ListingSerializer.Meta):
-        fields = (*ListingSerializer.Meta.fields, "rating", "photos")
+        fields = (*ListingSerializer.Meta.fields, "rating", "photos", "ai_rating")
         read_only_fields = fields

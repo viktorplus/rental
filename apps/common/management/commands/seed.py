@@ -28,7 +28,7 @@ from apps.listings.constants import MAX_GUESTS
 from apps.listings.models import Address, City, District, Land, Listing, ListingPhoto
 from apps.listings.repositories import ListingPhotoRepository
 from apps.reviews.constants import REVIEW_WINDOW_DAYS
-from apps.reviews.models import Review, review_window_closed
+from apps.reviews.models import ListingRating, Review, review_window_closed
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 from apps.users.models import User
 
@@ -99,6 +99,7 @@ class Command(BaseCommand):
         """Erase all data but the superusers, in an order that breaks no relation."""
         ListingVisit.objects.all().delete()
         SearchRecord.objects.all().delete()
+        ListingRating.objects.all().delete()
         # Review.objects would only mark live reviews as deleted: the bookings below would stay protected.
         Review.all_objects.all().hard_delete()
         Booking.objects.all().delete()

@@ -32,7 +32,7 @@ from apps.listings.serializers import (
 )
 from apps.listings.services import ListingPhotoService, ListingService
 from apps.reviews.serializers import ReviewSerializer
-from apps.reviews.services import ReviewService
+from apps.reviews.services import AiRatingService, ReviewService
 from apps.users.permissions import IsLandlord
 
 
@@ -48,7 +48,9 @@ from apps.users.permissions import IsLandlord
                        responses={200: ListingSerializer(many=True), **error_responses(400, 401, 404)}),
     retrieve=extend_schema(summary=_("Show a listing"),
                            description=_("One listing with its rating by the full address and the owner: median, "
-                                         "number of reviews per rating, count. A public one for everyone, and the "
+                                         "number of reviews per rating, count; ai_rating - the score and the "
+                                         "summary of the reviews by a language model, null until it is computed. "
+                                         "A public one for everyone, and the "
                                          "owner's own live one even if hidden; a deleted, another's hidden or "
                                          "unknown one is 404. A visit of a logged-in user who is not the owner is "
                                          "recorded."),
@@ -83,6 +85,7 @@ class ListingViewSet(viewsets.ModelViewSet):
     service = ListingService()
     photo_service = ListingPhotoService()
     review_service = ReviewService()
+    ai_rating_service = AiRatingService()
     activity_service = ActivityService()
     # The catalog list only: filters, ?search= in title and description, ?ordering= by price, date and the counts.
     # filter_queryset() is called by list(); my and get_object() do not call it.
@@ -135,6 +138,7 @@ class ListingViewSet(viewsets.ModelViewSet):
         """Return the listing card with the rating of its pair "full address + owner"; record the visit."""
         listing = self.get_object()
         listing.rating = self.review_service.rating_summary(listing)
+        listing.ai_rating = self.ai_rating_service.rating_of(listing)
         self.activity_service.record_visit(request.user, listing)
         return Response(ListingDetailSerializer(listing, context=self.get_serializer_context()).data)
 
