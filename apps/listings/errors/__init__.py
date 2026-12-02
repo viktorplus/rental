@@ -24,3 +24,10 @@ class ListingHasBookingsError(ConflictError):
 
     code = "listing_has_bookings"
     detail = _("The listing has upcoming bookings and cannot be deleted.")
+
+
+class PhotoNotFoundError(NotFoundError):
+    """The listing has no photo with this pk: an unknown one or a photo of another listing."""
+
+    code = "photo_not_found"
+    detail = _("Photo not found.")

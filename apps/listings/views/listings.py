@@ -1,6 +1,7 @@
 """The listing addresses: the catalog for everyone and the owner's create, edit, delete and my listings."""
 
 from typing import Any
+from uuid import UUID
 
 from django.db.models import QuerySet
 from django.utils.translation import gettext_lazy as _
@@ -9,6 +10,7 @@ from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.filters import SearchFilter
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -17,15 +19,17 @@ from rest_framework.serializers import BaseSerializer
 from apps.activity.services import ActivityService
 from apps.common.filters import StrictOrderingFilter
 from apps.listings.filters import ListingFilter
-from apps.listings.models import Listing
+from apps.listings.models import Listing, validate_photo_request_size
 from apps.listings.permissions import IsListingOwner
 from apps.listings.serializers import (
     ListingCreateSerializer,
     ListingDetailSerializer,
+    ListingPhotoSerializer,
+    ListingPhotoUploadSerializer,
     ListingSerializer,
     ListingUpdateSerializer,
 )
-from apps.listings.services import ListingService
+from apps.listings.services import ListingPhotoService, ListingService
 from apps.reviews.serializers import ReviewSerializer
 from apps.reviews.services import ReviewService
 from apps.users.permissions import IsLandlord
@@ -56,6 +60,7 @@ class ListingViewSet(viewsets.ModelViewSet):
     """listings/: the catalog, create; listings/{pk}/: read, edit, delete; listings/my/: the owner's listings.
 
     listings/{pk}/reviews/: the reviews of the listing and of earlier listings at its address by the same owner.
+    listings/{pk}/photos/ and listings/{pk}/photos/{photo_pk}/: the owner adds and deletes photos.
     """
 
     # No PUT: replacing a whole listing with its address would be a new listing. PUT gets 405 method_not_allowed.
@@ -63,6 +68,7 @@ class ListingViewSet(viewsets.ModelViewSet):
     # The address takes only a UUID as pk: any other string matches no route and gets the common JSON 404.
     lookup_value_converter = "uuid"
     service = ListingService()
+    photo_service = ListingPhotoService()
     review_service = ReviewService()
     activity_service = ActivityService()
     # The catalog list only: filters, ?search= in title and description, ?ordering= by price, date and the counts.
@@ -79,7 +85,8 @@ class ListingViewSet(viewsets.ModelViewSet):
             return [AllowAny()]
         if self.action in ("create", "my"):
             return [IsLandlord()]
-        # partial_update and destroy: the role first (401 without login, 403 without the role), then the object.
+        # partial_update, destroy, photos and photo: the role first (401 without login, 403 without the role), then
+        # the object.
         return [IsLandlord(), IsListingOwner()]
 
     def get_serializer_class(self) -> type[BaseSerializer]:
@@ -148,6 +155,35 @@ class ListingViewSet(viewsets.ModelViewSet):
         """GET listings/my/: the owner's listings in pages."""
         page = self.paginate_queryset(self.get_queryset())
         return self.get_paginated_response(self.get_serializer(page, many=True).data)
+
+    @extend_schema(description=_("The owner sends a picture as multipart/form-data in the image field; it goes after "
+                                 "the last photo of the listing. Not a picture, a format that is not taken, a file "
+                                 "over the size limit or a listing that has the most photos already is 400, the text "
+                                 "under fields.image names the rule. Another landlord's listing is 403 before the "
+                                 "file is checked."),
+                   request={"multipart/form-data": ListingPhotoUploadSerializer},
+                   responses={201: ListingPhotoSerializer})
+    @action(detail=True, methods=["post"], url_path="photos", url_name="photo-list", parser_classes=[MultiPartParser])
+    def photos(self, request: Request, pk: str | None = None) -> Response:
+        """POST listings/{pk}/photos/: the listing and its owner first (404, 403), then the file (400)."""
+        listing = self.get_object()
+        # Before request.data: DRF reads and parses the multipart body only when request.data is touched.
+        size = request.META.get("CONTENT_LENGTH", "")
+        validate_photo_request_size(int(size) if size.isdigit() else 0)
+        serializer = ListingPhotoUploadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        photo = self.photo_service.add_photo(listing, serializer.validated_data["image"])
+        return Response(ListingPhotoSerializer(photo, context=self.get_serializer_context()).data,
+                        status=status.HTTP_201_CREATED)
+
+    @extend_schema(description=_("The owner deletes a photo of the listing together with its file. A photo the "
+                                 "listing does not have is 404 photo_not_found."),
+                   responses={204: None})
+    @action(detail=True, methods=["delete"], url_path="photos/<uuid:photo_pk>", url_name="photo-detail")
+    def photo(self, request: Request, pk: str | None = None, photo_pk: UUID | None = None) -> Response:
+        """DELETE listings/{pk}/photos/{photo_pk}/: 204 without a body."""
+        self.photo_service.delete_photo(self.get_object(), photo_pk)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @extend_schema(description=_("Reviews of the listing in pages, newest first, open to everyone: those of earlier "
                                  "listings of the same full address and owner too, marked previous_listing: true. "

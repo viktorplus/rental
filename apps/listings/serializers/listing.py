@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from apps.listings.models import Address, Listing
+from apps.listings.serializers.photo import ListingPhotoSerializer
 from apps.reviews.serializers import RatingSerializer
 
 
@@ -81,11 +82,13 @@ class ListingSerializer(serializers.ModelSerializer):
 
 
 class ListingDetailSerializer(ListingSerializer):
-    """The listing card: a listing with its rating by the pair "full address + owner"."""
+    """The listing card: a listing with its rating by the pair "full address + owner" and its photos."""
 
     # The view puts the rating summary of the review service into the listing before the answer.
     rating = RatingSerializer(read_only=True)
+    # Everyone who opens the card sees the photos of the housing, in the order of position.
+    photos = ListingPhotoSerializer(many=True, read_only=True)
 
     class Meta(ListingSerializer.Meta):
-        fields = (*ListingSerializer.Meta.fields, "rating")
+        fields = (*ListingSerializer.Meta.fields, "rating", "photos")
         read_only_fields = fields

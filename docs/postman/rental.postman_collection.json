@@ -45,6 +45,11 @@
       "description": "The id of a review: review create saves it."
     },
     {
+      "key": "photo_pk",
+      "value": "",
+      "description": "The id of a photo: listing photo upload saves it."
+    },
+    {
       "key": "password",
       "value": "",
       "description": "The password of the demo users: SEED_USER_PASSWORD from your .env. Fill it in yourself."
@@ -446,6 +451,57 @@
           "path": ["listings", "{{listing_pk}}", ""]
         },
         "description": "The owner changes the listing; is_active false hides it from the catalog. The address does not change. Another landlord's public listing: 403, a hidden one: 404. PUT is 405."
+      },
+      "response": []
+    },
+    {
+      "name": "listing photo upload",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 201) {",
+              "    pm.collectionVariables.set(\"photo_pk\", pm.response.json().id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/listings/{{listing_pk}}/photos/",
+          "host": ["{{base_url}}"],
+          "path": ["listings", "{{listing_pk}}", "photos", ""]
+        },
+        "description": "The owner adds a photo to the listing from listing_pk: pick a picture in one of PHOTO_FORMATS (apps/listings/constants) in the image field of Body > form-data. 201 with id, url and position; a wrong file is 400 with the text under fields.image; another landlord's listing 403. The test script saves the id into photo_pk.",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "image",
+              "type": "file",
+              "src": []
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "listing photo delete",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/listings/{{listing_pk}}/photos/{{photo_pk}}/",
+          "host": ["{{base_url}}"],
+          "path": ["listings", "{{listing_pk}}", "photos", "{{photo_pk}}", ""]
+        },
+        "description": "The owner deletes the photo from photo_pk with its file: 204. A photo the listing does not have: 404 photo_not_found."
       },
       "response": []
     },

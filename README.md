@@ -57,6 +57,8 @@ docker compose up -d --wait db
 | `listings/my/` | GET (свои объявления) |
 | `listings/{pk}/` | GET (карточка с рейтингом), PATCH, DELETE |
 | `listings/{pk}/reviews/` | GET (отзывы, страницы) |
+| `listings/{pk}/photos/` | POST (файл в поле `image`) |
+| `listings/{pk}/photos/{photo_pk}/` | DELETE |
 | `bookings/` | GET (свои брони, `?state=`), POST |
 | `bookings/incoming/` | GET (брони своих объявлений, `?state=`) |
 | `bookings/{pk}/` | GET |
@@ -96,6 +98,20 @@ docker compose up -d --wait db
 `housing_type`, неизвестное поле в `ordering`, `price_min` больше `price_max`, одна из дат `available_from`,
 `available_to` без другой, а также даты, которые не примет бронь: выезд не позже заезда, заезд в прошлом или дальше
 `MAX_DAYS_AHEAD` дней, ночей больше `MAX_NIGHTS`. `listings/my/` фильтры не применяет.
+
+### Фото объявлений
+
+Фото — отдельная таблица `ListingPhoto`, у объявления их не больше `MAX_PHOTOS`. Владелец добавляет фото запросом
+`POST listings/{pk}/photos/` (`multipart/form-data`, файл в поле `image`), ответ 201 — `id`, `url`, `position`; новое
+фото встаёт последним. Лимит проверяется под блокировкой строки объявления, поэтому два одновременных запроса не
+превысят его. Не картинка, обрезанная или повреждённая картинка, слишком большая по пикселям, не из `PHOTO_FORMATS`,
+файл больше `MAX_PHOTO_SIZE` или фото уже `MAX_PHOTOS` — 400 `invalid` с текстом в `fields.image` (константы —
+`apps/listings/constants/__init__.py`). `DELETE listings/{pk}/photos/{photo_pk}/` — 204, файл стирается с диска после
+коммита; чужое или неизвестное фото — 404 `photo_not_found`. Проверки входа, роли и владельца — те же, что у
+`PATCH listings/{pk}/`. Карточка `listings/{pk}/` отдаёт `photos` по `position`, в каталоге фото нет.
+
+Файлы лежат в `media/` (в git не попадает), `url` — полный адрес с путём `/media/…`, имя файла случайное, расширение — по формату
+картинки. `seed` кладёт каждому объявлению от одного до `PHOTOS_PER_LISTING` картинок, `seed --clear` стирает старые.
 
 ### Брони
 
@@ -201,6 +217,8 @@ python manage.py complete_bookings
 | `listings/{pk}/` | PATCH, DELETE | `IsLandlord` + `IsListingOwner` (право на объект: владелец объявления) |
 | `listings/my/` | GET | `IsLandlord` |
 | `listings/{pk}/reviews/` | GET | `AllowAny` |
+| `listings/{pk}/photos/` | POST | `IsLandlord` + `IsListingOwner` (право на объект: владелец объявления) |
+| `listings/{pk}/photos/{photo_pk}/` | DELETE | `IsLandlord` + `IsListingOwner` (право на объект: владелец объявления) |
 | `bookings/` | GET | `IsAuthenticated` |
 | `bookings/` | POST | `IsTenant` |
 | `bookings/incoming/` | GET | `IsLandlord` |

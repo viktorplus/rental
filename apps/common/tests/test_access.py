@@ -7,6 +7,7 @@ allowed but the empty input is wrong, 409 is allowed but the state forbids it, 4
 """
 
 import re
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -65,6 +66,11 @@ def listing(world: World) -> dict[str, str]:
     return {"pk": world.listing_id}
 
 
+def unknown_photo(world: World) -> dict[str, str]:
+    """The route parameters of a photo the public listing does not have: the owner gets as far as 404."""
+    return {"pk": world.listing_id, "photo_pk": str(uuid.uuid4())}
+
+
 def booking(world: World) -> dict[str, str]:
     """The route parameter of the waiting booking of the tenant."""
     return {"pk": world.booking_id}
@@ -103,6 +109,9 @@ TABLE = [
     Row("listing-detail", "DELETE", (401, 403, 409, 403), listing),
     Row("listing-my", "GET", (401, 403, 200, 200)),
     Row("listing-reviews", "GET", (200, 200, 200, 200), listing),
+    # A photo comes as multipart/form-data: the JSON body of the table is 415 once the owner is let in.
+    Row("listing-photo-list", "POST", (401, 403, 415, 403), listing, data={}),
+    Row("listing-photo-detail", "DELETE", (401, 403, 404, 403), unknown_photo),
     Row("booking-list", "GET", (401, 200, 200, 200)),
     Row("booking-list", "POST", (401, 400, 403, 400), data={}),
     Row("booking-incoming", "GET", (401, 403, 200, 200)),
@@ -164,10 +173,13 @@ def readme_access_rows() -> dict[tuple[str, str], str]:
 
 
 def table_address(row: Row) -> str:
-    """The address of a TABLE row as the README writes it: under api/v1/, with {pk} for the route parameter."""
-    placeholder = "00000000-0000-0000-0000-000000000000"
-    kwargs = {"pk": placeholder} if row.kwargs(World({}, *[""] * 5)) else {}
-    return reverse(row.name, kwargs=kwargs).removeprefix("/api/v1/").replace(placeholder, "{pk}")
+    """The address of a TABLE row as the README writes it: under api/v1/, with {name} for each route parameter."""
+    names = row.kwargs(World({}, *[""] * 5))
+    placeholders = {name: str(uuid.UUID(int=number)) for number, name in enumerate(names, 1)}
+    address = reverse(row.name, kwargs=placeholders).removeprefix("/api/v1/")
+    for name, placeholder in placeholders.items():
+        address = address.replace(placeholder, f"{{{name}}}")
+    return address
 
 
 class AccessTableTests(TestCase):

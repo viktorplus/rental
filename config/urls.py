@@ -1,14 +1,26 @@
 """Root URL configuration of the project: the admin, the API docs and the app routes under /api/v1/."""
 
+from django.conf import settings
 from django.contrib import admin
+from django.http import HttpRequest, HttpResponse
 from django.urls import include, path, re_path
+from django.views.static import serve
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 
 from apps.common.errors.handlers import api_not_found
 
+
+def media(request: HttpRequest, path: str) -> HttpResponse:
+    """Send an uploaded file from MEDIA_ROOT, also with DEBUG=False: the application serves the photos itself."""
+    # MEDIA_ROOT is read on each request, not once when the addresses are loaded: tests put files in their own folder.
+    return serve(request, path, document_root=settings.MEDIA_ROOT)
+
+
 # The version in the address: the next API version can be served next to this one without breaking its clients.
 urlpatterns = [
     path("admin/", admin.site.urls),
+    # Django reads MEDIA_URL as /media/ (with the script prefix); a route is written without the first slash.
+    path(f"{settings.MEDIA_URL.lstrip('/')}<path:path>", media, name="media"),
 
     # The OpenAPI schema and the two pages that show it: Swagger and ReDoc. They describe the whole project,
     # so they live here and not in an app.

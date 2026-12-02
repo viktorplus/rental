@@ -1,5 +1,6 @@
 """The seed command: fills the database with demo data (Faker, German addresses)."""
 
+import io
 import os
 import random
 from collections import Counter
@@ -10,10 +11,12 @@ from typing import Any
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import Group
+from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 from django.utils import timezone
 from faker import Faker
+from PIL import Image
 
 from apps.activity.models import ListingVisit, SearchRecord
 from apps.bookings.choices import BookingStatus
@@ -22,7 +25,8 @@ from apps.bookings.models import Booking, books_own_listing, stay_is_over
 from apps.bookings.repositories.bookings import stale_pending
 from apps.listings.choices import HousingType
 from apps.listings.constants import MAX_GUESTS
-from apps.listings.models import Address, City, District, Land, Listing
+from apps.listings.models import Address, City, District, Land, Listing, ListingPhoto
+from apps.listings.repositories import ListingPhotoRepository
 from apps.reviews.constants import REVIEW_WINDOW_DAYS
 from apps.reviews.models import Review, review_window_closed
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
@@ -57,6 +61,9 @@ TENANTS = 12
 BOTH_ROLES = 2
 LISTINGS = 40
 SEARCHES = 80
+# Photos of a demo listing: one square of one colour up to this many; the side of a square in pixels.
+PHOTOS_PER_LISTING = 3
+SQUARE_SIZE = 400
 
 
 class Command(BaseCommand):
@@ -83,6 +90,7 @@ class Command(BaseCommand):
         cities = self.create_places()
         landlords, tenants = self.create_users(password)
         listings = self.create_listings(cities, landlords)
+        self.create_photos(listings)
         bookings = self.create_bookings(listings, tenants)
         self.create_reviews(bookings, tenants[0])
         self.create_history(listings, landlords + tenants)
@@ -94,6 +102,10 @@ class Command(BaseCommand):
         # Review.objects would only mark live reviews as deleted: the bookings below would stay protected.
         Review.all_objects.all().hard_delete()
         Booking.objects.all().delete()
+        # Photos one by one, as the API deletes them: the files leave the media folder after the commit.
+        photos = ListingPhotoRepository()
+        for photo in ListingPhoto.objects.all():
+            photos.delete(photo)
         Listing.all_objects.all().hard_delete()
         Address.objects.all().delete()
         District.objects.all().delete()
@@ -170,6 +182,19 @@ class Command(BaseCommand):
             ))
         self.stdout.write(self.style.SUCCESS(f"Listings: {len(listings)} created"))
         return listings
+
+    def create_photos(self, listings: list[Listing]) -> None:
+        """Give every listing one to PHOTOS_PER_LISTING coloured squares as PNG files in the media folder."""
+        count = 0
+        for listing in listings:
+            for position in range(random.randint(1, PHOTOS_PER_LISTING)):
+                buffer = io.BytesIO()
+                colour = tuple(random.randint(0, 255) for _ in range(3))
+                Image.new("RGB", (SQUARE_SIZE, SQUARE_SIZE), colour).save(buffer, "PNG")
+                ListingPhoto.objects.create(listing=listing, position=position,
+                                            image=ContentFile(buffer.getvalue(), name="square.png"))
+                count += 1
+        self.stdout.write(self.style.SUCCESS(f"Listing photos: {count} created"))
 
     def create_bookings(self, listings: list[Listing], tenants: list[User]) -> list[Booking]:
         """Create chains of bookings without overlaps: from 150-180 days ago up to 120 days ahead."""

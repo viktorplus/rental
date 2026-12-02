@@ -2,6 +2,7 @@
 
 import os
 import secrets
+import tempfile
 from datetime import timedelta
 from io import StringIO
 from unittest import mock
@@ -27,8 +28,12 @@ User = get_user_model()
 
 
 def seed(*args: str, debug: bool = True) -> None:
-    """Run seed with a random password in the environment; debug turns DEBUG on or off."""
-    with override_settings(DEBUG=debug), mock.patch.dict(os.environ, {"SEED_USER_PASSWORD": secrets.token_urlsafe(16)}):
+    """Run seed with a random password in the environment; debug turns DEBUG on or off.
+
+    The photo squares go to a temporary media folder that is removed afterwards.
+    """
+    with (tempfile.TemporaryDirectory() as media, override_settings(DEBUG=debug, MEDIA_ROOT=media),
+          mock.patch.dict(os.environ, {"SEED_USER_PASSWORD": secrets.token_urlsafe(16)})):
         call_command("seed", *args, stdout=StringIO())
 
 

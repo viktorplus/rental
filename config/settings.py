@@ -183,6 +183,11 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 
+# Uploaded files (photos of listings): their address starts with MEDIA_URL, the files lie in MEDIA_ROOT. The folder
+# is in .gitignore: the files are data, not code.
+MEDIA_URL = "media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
 
 MAILERS = {
     'default': {
