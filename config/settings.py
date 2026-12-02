@@ -216,6 +216,23 @@ MAILERS = {
     },
 }
 
+# Booking mails: printed to the console while SMTP_HOST is empty; with SMTP_HOST in .env they go to that server
+# (port 587 with STARTTLS). The timeout keeps a silent server from holding the booking request.
+DEFAULT_FROM_EMAIL = "Rental <noreply@example.com>"
+SMTP_HOST = env.str("SMTP_HOST", default="")
+if SMTP_HOST:
+    MAILERS["default"] = {
+        "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+        "OPTIONS": {
+            "host": SMTP_HOST,
+            "port": 587,
+            "use_tls": True,
+            "username": env.str("SMTP_USER", default=""),
+            "password": env.str("SMTP_PASSWORD", default=""),
+            "timeout": 10,
+        },
+    }
+
 
 # Logs: the logs/ folder is created on start and is not committed.
 LOGS_DIR = BASE_DIR / "logs"

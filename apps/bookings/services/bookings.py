@@ -2,6 +2,7 @@
 
 import logging
 from datetime import date, timedelta
+from functools import partial
 from typing import Any
 from uuid import UUID
 
@@ -24,6 +25,7 @@ from apps.bookings.errors import (
 )
 from apps.bookings.models import Booking, books_own_listing
 from apps.bookings.repositories import BookingRepository
+from apps.bookings.services.notifications import notify_booking_party
 from apps.listings.errors import ListingNotFoundError
 from apps.listings.repositories import ListingRepository
 from apps.users.models import User
@@ -69,6 +71,8 @@ class BookingService:
             # DRF does not call the model rules on save: full_clean() runs the fields, clean() and the constraints.
             booking.full_clean()
             self.repository.create(booking)
+            # The mail goes after the commit: a rolled back booking sends nothing, and a mail failure cannot undo it.
+            transaction.on_commit(partial(notify_booking_party, booking, tenant))
         logger.info("Booking %s created: listing %s, %s - %s", booking.pk, listing.pk, booking.start_date,
                     booking.end_date)
         return booking
@@ -143,6 +147,7 @@ class BookingService:
             # clean() aligns the cancellation time with the status and checks the move once more.
             booking.full_clean()
             self.repository.update(booking, STATUS_FIELDS)
+            transaction.on_commit(partial(notify_booking_party, booking, user))
         logger.info("Booking %s is %s now, by %s", booking.pk, status, user.pk)
         return booking
 

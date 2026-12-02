@@ -1,0 +1,161 @@
+"""Tests of the booking mails: who gets which mail, what it shows, a failing mail server and the mail settings."""
+
+import contextlib
+import importlib
+import os
+from smtplib import SMTPException
+from typing import Any
+from unittest import mock
+
+from django.core import mail
+from django.test import TestCase
+
+import config.settings
+from apps.bookings.choices import BookingStatus
+from apps.bookings.errors import InvalidStatusTransitionError
+from apps.bookings.models import Booking
+from apps.bookings.services import BookingService
+from apps.common.tests.factories import (
+    bearer,
+    booking_data,
+    create_booking,
+    create_landlord,
+    create_listing,
+    create_tenant,
+)
+
+
+class BookingMailTestCase(TestCase):
+    """A landlord with a listing and a tenant with their own names: the mails must not show what the API hides."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        """The landlord Lena Owner and the tenant Tom Guest."""
+        cls.landlord = create_landlord("landlord@example.com")
+        cls.landlord.first_name, cls.landlord.last_name = "Lena", "Owner"
+        cls.landlord.save()
+        cls.listing = create_listing(owner=cls.landlord, title="Altbau in Mitte")
+        cls.tenant = create_tenant("tenant@example.com")
+        cls.tenant.first_name, cls.tenant.last_name = "Tom", "Guest"
+        cls.tenant.save()
+
+    def send(self, action: str, *args: Any) -> list[mail.EmailMessage]:
+        """Run a BookingService method, let the transaction commit and return the mails it sent."""
+        with self.captureOnCommitCallbacks(execute=True):
+            getattr(BookingService(), action)(*args)
+        return mail.outbox
+
+
+class BookingMailRecipientTests(BookingMailTestCase):
+    """Each booking event mails the other side, once, after the commit."""
+
+    def test_new_booking_mails_the_landlord(self) -> None:
+        """A new request: one mail to the landlord with the listing, the dates and the guests, without the name."""
+        data = {**booking_data(self.listing, self.tenant), "listing": self.listing.pk}
+        del data["tenant"], data["price_per_night"]
+        outbox = self.send("create_booking", self.tenant, data)
+        self.assertEqual(len(outbox), 1)
+        message = outbox[0]
+        self.assertEqual(message.to, ["landlord@example.com"])
+        self.assertIn("Altbau in Mitte", message.body)
+        self.assertIn(str(data["start_date"]), message.body)
+        # The name of a pending request is hidden in the API (tenant_name is null), so it is hidden in the mail too.
+        self.assertNotIn("Tom", message.body)
+
+    def test_answers_and_landlord_cancellation_mail_the_tenant(self) -> None:
+        """Confirm, reject and a landlord's cancellation: one mail to the tenant each, name as tenant_name."""
+        cases = (
+            ("confirm", BookingStatus.PENDING, (), "Tom Guest"),
+            ("reject", BookingStatus.PENDING, (), "-"),
+            ("cancel", BookingStatus.CONFIRMED, ("The roof leaks",), "-"),
+        )
+        for action, status, extra, name in cases:
+            with self.subTest(action):
+                mail.outbox = []
+                booking = create_booking(self.listing, self.tenant, status=status)
+                outbox = self.send(action, booking.pk, self.landlord, *extra)
+                self.assertEqual(len(outbox), 1)
+                self.assertEqual(outbox[0].to, ["tenant@example.com"])
+                self.assertIn("Altbau in Mitte", outbox[0].body)
+                self.assertIn(f"Tenant: {name}\n", outbox[0].body)
+                for text in extra:
+                    self.assertIn(text, outbox[0].body)
+
+    def test_tenant_cancellation_mails_the_landlord(self) -> None:
+        """The tenant cancels a confirmed booking: one mail to the landlord, no name."""
+        booking = create_booking(self.listing, self.tenant, status=BookingStatus.CONFIRMED)
+        outbox = self.send("cancel", booking.pk, self.tenant)
+        self.assertEqual(len(outbox), 1)
+        self.assertEqual(outbox[0].to, ["landlord@example.com"])
+        self.assertNotIn("Tom", outbox[0].body)
+
+    def test_no_mail_before_the_commit_or_after_a_failed_rule(self) -> None:
+        """The mail waits for the commit; a rejected status change sends nothing."""
+        booking = create_booking(self.listing, self.tenant, status=BookingStatus.REJECTED)
+        with self.captureOnCommitCallbacks() as callbacks:
+            BookingService().cancel(create_booking(self.listing, self.tenant).pk, self.tenant)
+        self.assertEqual((len(callbacks), mail.outbox), (1, []))
+        with self.captureOnCommitCallbacks(execute=True), self.assertRaises(InvalidStatusTransitionError):
+            BookingService().confirm(booking.pk, self.landlord)
+        self.assertEqual(mail.outbox, [])
+
+    def test_mail_shows_no_ids_and_no_other_emails(self) -> None:
+        """No UUID of the booking or the people and no email of the other side in the subject or the body."""
+        booking = create_booking(self.listing, self.tenant, status=BookingStatus.CONFIRMED)
+        message = self.send("cancel", booking.pk, self.tenant)[0]
+        text = message.subject + message.body
+        for hidden in (booking.pk, self.listing.pk, self.tenant.pk, self.landlord.pk, "tenant@example.com"):
+            self.assertNotIn(str(hidden), text)
+
+
+class BookingMailFailureTests(BookingMailTestCase):
+    """A failing mail server is written to the log; the booking and the answer of the API stay as they were."""
+
+    def test_failing_mail_server_does_not_break_the_booking(self) -> None:
+        """POST /bookings/ with a failing backend: 201, the booking is saved, the log apps has an ERROR record."""
+        # A title with a line break passes the serializer, but a mail subject cannot hold it: the backend itself
+        # refuses the header, nothing is patched.
+        title_with_break = create_listing(owner=self.landlord, title="Altbau\nin Mitte")
+        failures = {"SMTPException": (self.listing, SMTPException("421 service not available")),
+                    "OSError": (self.listing, OSError("connection refused")),
+                    "line break in the subject": (title_with_break, None)}
+        for name, (listing, error) in failures.items():
+            with self.subTest(name):
+                Booking.objects.all().delete()
+                data = booking_data(listing, self.tenant)
+                body = {"listing": str(listing.pk), "start_date": str(data["start_date"]),
+                        "end_date": str(data["end_date"]), "guests": 1}
+                backend = (mock.patch("django.core.mail.backends.locmem.EmailBackend.send_messages", side_effect=error)
+                           if error else contextlib.nullcontext())
+                with backend, self.assertLogs("apps", "ERROR") as logs, self.captureOnCommitCallbacks(execute=True):
+                    response = self.client.post("/api/v1/bookings/", body, content_type="application/json",
+                                                **bearer(self.tenant))
+                self.assertEqual(response.status_code, 201)
+                self.assertTrue(Booking.objects.filter(pk=response.json()["id"]).exists())
+                self.assertIn("mail", logs.output[0])
+
+
+class MailSettingsTests(TestCase):
+    """MAILERS: the console without SMTP_HOST, the SMTP server from the .env variables with it."""
+
+    @staticmethod
+    def mailers(variables: dict[str, str]) -> dict[str, Any]:
+        """Read config/settings.py again with these environment variables and return its MAILERS."""
+        try:
+            with mock.patch.dict(os.environ, variables):
+                return importlib.reload(config.settings).MAILERS
+        finally:
+            importlib.reload(config.settings)
+
+    def test_console_without_smtp_host(self) -> None:
+        """An empty SMTP_HOST leaves the console backend."""
+        default = self.mailers({"SMTP_HOST": ""})["default"]
+        self.assertEqual(default["BACKEND"], "django.core.mail.backends.console.EmailBackend")
+
+    def test_smtp_with_smtp_host(self) -> None:
+        """SMTP_HOST set: the SMTP backend with the host, the user and the password in OPTIONS."""
+        variables = {"SMTP_HOST": "smtp.example.com", "SMTP_USER": "user", "SMTP_PASSWORD": "pass"}
+        default = self.mailers(variables)["default"]
+        self.assertEqual(default["BACKEND"], "django.core.mail.backends.smtp.EmailBackend")
+        self.assertEqual({key: default["OPTIONS"][key] for key in ("host", "username", "password", "use_tls")},
+                         {"host": "smtp.example.com", "username": "user", "password": "pass", "use_tls": True})
