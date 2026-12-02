@@ -440,3 +440,32 @@ backups/mysql.sql && docker compose start web`. Новый `deploy.cmd` оста
 
 Дальше вместо `deploy.cmd` — `git push`: через минуту-две после зелёных проверок сервер работает на новом коде.
 Журнал — `journalctl -u app-autoupdate` через `ssh.cmd`. После `destroy.cmd` удалите Deploy key в репозитории.
+
+## Перед сдачей
+
+Команды — из корня проекта, одинаковые в Git Bash и PowerShell (кроме помощника MySQL).
+
+1. Кириллицы в коде вне тестов нет (в тестах она — данные и названия разделов README и папок Postman):
+
+   ```bash
+   git grep -n -P "[\x{0400}-\x{04FF}]" -- "*.py" ":(exclude)*/tests/*"
+   ```
+
+2. `ruff check .` — `All checks passed!`; правила в `pyproject.toml`: PEP 8 (`E`, `W`), докстринги `D`, аннотации
+   `ANN`, строки для перевода `INT`.
+3. Секретов нет в истории git — оба вывода пустые:
+
+   ```bash
+   git log --all --oneline -- .env
+   git grep -n -P "^(SECRET_KEY|DB_PASSWORD|DB_ROOT_PASSWORD|SEED_USER_PASSWORD|SMTP_PASSWORD|GEMINI_API_KEY)=.|(SECRET_KEY|PASSWORD|API_KEY)[\x22\x27]?\s*([:=]|,\s*(default\s*=)?)\s*[\x22\x27][^\x22\x27]" $(git rev-list --all) -- ":(exclude)*/tests/*"
+   ```
+
+   Первая — `.env` ни разу не попадал в коммит. Вторая ищет во всех коммитах вне `tests/` секрет из `.env.example`
+   с непустым значением и строку в кавычках у `SECRET_KEY`, пароля или `API_KEY` в коде (в том числе в `default=`).
+   Нашлось — смените этот ключ или пароль.
+4. Проект поднимается из чистой папки: `git clone <адрес на GitHub> ../rental-check`, затем всё по разделам выше —
+   окружение, `.env` из `.env.example`, `docker compose up -d --wait db`, `migrate` и `seed --clear` на обеих базах,
+   `python manage.py test` и `./manage_mysql.sh test --noinput` (`.\manage_mysql.cmd` в PowerShell). Порт `db` тот
+   же, поэтому сначала `docker compose stop db` в основной папке; том базы у клона свой.
+5. Архив — только если его просят: `git archive --format=zip --output=../rental.zip HEAD`. В нём только файлы из
+   git, без `.env`, `.venv`, `db.sqlite3` и логов; папки `deploy/` нет (`export-ignore` в `.gitattributes`).
