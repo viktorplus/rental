@@ -94,6 +94,18 @@ class BookingServiceTests(TestCase):
                          ["lock_tenant", "get_public_for_update", "count_pending"])
         bookings.lock_tenant.assert_called_once_with(tenant.pk)
 
+    def test_status_change_reads_the_booking_under_lock(self) -> None:
+        """Confirm, reject and cancel read the booking with get_for_update; an unknown one stops them at once."""
+        for action, args in (("confirm", ()), ("reject", ()), ("cancel", ("Water damage",))):
+            with self.subTest(action=action):
+                bookings = mock.Mock(spec=BookingRepository)
+                bookings.get_for_update.return_value = None
+                booking_id = uuid.uuid4()
+                with self.assertRaises(BookingNotFoundError):
+                    getattr(BookingService(bookings), action)(booking_id, mock.Mock(pk=uuid.uuid4()), *args)
+                bookings.get_for_update.assert_called_once_with(booking_id)
+                bookings.update.assert_not_called()
+
     def test_unknown_booking_raises_domain_error(self) -> None:
         """The repository found nothing: BookingNotFoundError, 404 booking_not_found."""
         bookings = mock.Mock(spec=BookingRepository)

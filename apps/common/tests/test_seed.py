@@ -136,6 +136,16 @@ class SeedCommandTests(TestCase):
         self.assertTrue(any(counts))
         self.assertLess(max(counts), MAX_PENDING_BOOKINGS)
 
+    def test_past_requests_expired_and_landlord_cancellations_have_reasons(self) -> None:
+        """No request is left with a past check-in day: such ones are expired; some cancellations carry a reason."""
+        seed("--clear")
+        today = timezone.localdate()
+        self.assertFalse(Booking.objects.filter(status="pending", start_date__lt=today).exists())
+        self.assertTrue(Booking.objects.filter(status="expired", start_date__lt=today).exists())
+        cancelled = Booking.objects.filter(status="cancelled")
+        self.assertTrue(cancelled.exclude(cancellation_reason="").exists())
+        self.assertTrue(cancelled.filter(cancellation_reason="").exists())
+
     def test_seed_data_passes_full_clean(self) -> None:
         """Every object the command creates passes the full model check: fields, clean() and constraints."""
         seed("--clear")

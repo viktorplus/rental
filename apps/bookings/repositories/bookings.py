@@ -21,19 +21,24 @@ def stale_pending(today: date) -> Q:
     return Q(status=BookingStatus.PENDING, start_date__lt=today)
 
 
+def occupying(start: date, end: date, today: date) -> QuerySet[Booking]:
+    """Return the bookings that hold a night of the stay from start to end: the overlap rule of a new booking."""
+    # Two stays overlap when each begins before the other ends. A check-out on the day of another check-in is
+    # no overlap: the night before the check-out is the last one.
+    return (
+        Booking.objects.filter(start_date__lt=end, end_date__gt=start)
+        .exclude(status__in=FREE_STATUSES)
+        .exclude(stale_pending(today))
+    )
+
+
 class BookingRepository:
     """Queries for bookings: it knows the ORM, but neither HTTP nor the rules of the project."""
 
     def has_overlap(self, listing: Listing, start: date, end: date, today: date) -> bool:
         """Answer whether a booking that holds the listing overlaps the stay from start to end."""
-        # Two stays overlap when each begins before the other ends. A check-out on the day of another check-in is
-        # no overlap: the night before the check-out is the last one. exists() asks the database for one row only.
-        return (
-            Booking.objects.filter(listing=listing, start_date__lt=end, end_date__gt=start)
-            .exclude(status__in=FREE_STATUSES)
-            .exclude(stale_pending(today))
-            .exists()
-        )
+        # exists() asks the database for one row only.
+        return occupying(start, end, today).filter(listing=listing).exists()
 
     def lock_tenant(self, tenant_id: UUID) -> None:
         """Lock the tenant row until the transaction ends: the requests of one tenant are counted one at a time."""
@@ -57,9 +62,37 @@ class BookingRepository:
         """Return the booking with this pk, or None: what to do then is the service's choice."""
         return self._with_listing().filter(pk=booking_id).first()
 
+    def get_for_update(self, booking_id: UUID) -> Booking | None:
+        """Return the booking with this pk and lock its row until the transaction ends, or None."""
+        # A second status change of the same booking waits here until this one is saved, and then reads the new
+        # status. of=("self",) locks only the booking row, not the listing of the JOIN.
+        return self._with_listing().select_for_update(of=("self",)).filter(pk=booking_id).first()
+
+    def has_upcoming(self, listing: Listing, today: date) -> bool:
+        """Answer whether the listing has a confirmed stay that has not ended or a request that still waits."""
+        return (
+            Booking.objects.filter(listing=listing, status__in=(BookingStatus.PENDING, BookingStatus.CONFIRMED),
+                                   end_date__gt=today)
+            .exclude(stale_pending(today))
+            .exists()
+        )
+
+    def ended_confirmed(self, today: date) -> QuerySet[Booking]:
+        """Return the confirmed bookings whose check-out day has come: their stay is over."""
+        return Booking.objects.filter(status=BookingStatus.CONFIRMED, end_date__lte=today)
+
+    def stale_requests(self, today: date) -> QuerySet[Booking]:
+        """Return the requests whose check-in day has passed without an answer."""
+        return Booking.objects.filter(stale_pending(today))
+
     def create(self, booking: Booking) -> Booking:
         """Save a new booking."""
         booking.save()
+        return booking
+
+    def update(self, booking: Booking, fields: Iterable[str]) -> Booking:
+        """Save only these fields of the booking."""
+        booking.save(update_fields=list(fields))
         return booking
 
     @staticmethod

@@ -3,15 +3,20 @@
 from typing import Any
 
 from django import forms
-from django.db.models import Q, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-from django_filters import CharFilter, ChoiceFilter, FilterSet, NumberFilter
+from django_filters import CharFilter, ChoiceFilter, DateFilter, FilterSet, NumberFilter
 
+from apps.bookings.models import new_booking_date_errors
+from apps.bookings.repositories.bookings import occupying
 from apps.listings.choices import HousingType
 from apps.listings.models import Listing
 
 # Pairs of range parameters: the lower bound may not be above the upper one.
 RANGES = (("price_min", "price_max"), ("rooms_min", "rooms_max"))
+# The parameter of each booking date: an error of a booking date goes under its name.
+DATE_PARAMETERS = {"start_date": "available_from", "end_date": "available_to"}
 
 
 class ListingFilterForm(forms.Form):
@@ -23,7 +28,22 @@ class ListingFilterForm(forms.Form):
         for low, high in RANGES:
             if cleaned.get(low) is not None and cleaned.get(high) is not None and cleaned[low] > cleaned[high]:
                 self.add_error(low, _("Must not be greater than %(high)s.") % {"high": high})
+        self.clean_free_dates(cleaned)
         return cleaned
+
+    def clean_free_dates(self, cleaned: dict[str, Any]) -> None:
+        """The free dates come as a pair: both or none, and only dates a booking would take."""
+        if self.errors.get("available_from") or self.errors.get("available_to"):
+            return
+        start, end = cleaned.get("available_from"), cleaned.get("available_to")
+        if start and not end:
+            self.add_error("available_to", _("Set together with available_from."))
+        elif end and not start:
+            self.add_error("available_from", _("Set together with available_to."))
+        elif start and end:
+            # The date rules of a new booking itself: dates it would refuse find nothing to book.
+            for field, error in new_booking_date_errors(start, end, timezone.localdate()).items():
+                self.add_error(DATE_PARAMETERS[field], error)
 
 
 class ListingFilter(FilterSet):
@@ -39,10 +59,15 @@ class ListingFilter(FilterSet):
     rooms_max = NumberFilter(field_name="rooms", lookup_expr="lte")
     housing_type = ChoiceFilter(choices=HousingType.choices)
     location = CharFilter(method="filter_location", label=_("Part of the city, district or land name"))
+    # Both dates make one filter: it runs once, under the name of the first one.
+    available_from = DateFilter(method="filter_free_dates", label=_("Free from this check-in date (with available_to)"))
+    available_to = DateFilter(method="filter_free_dates", label=_("Free until this check-out date (with "
+                                                                  "available_from)"))
 
     class Meta:
         model = Listing
-        fields = ["price_min", "price_max", "rooms_min", "rooms_max", "housing_type", "location"]
+        fields = ["price_min", "price_max", "rooms_min", "rooms_max", "housing_type", "location", "available_from",
+                  "available_to"]
         form = ListingFilterForm
 
     def filter_location(self, queryset: QuerySet[Listing], name: str, value: str) -> QuerySet[Listing]:
@@ -51,3 +76,12 @@ class ListingFilter(FilterSet):
         # for the answer (select_related), and a foreign key never multiplies the rows.
         return queryset.filter(Q(address__city__name__icontains=value) | Q(address__district__name__icontains=value)
                                | Q(address__city__land__name__icontains=value))
+
+    def filter_free_dates(self, queryset: QuerySet[Listing], name: str, value: Any) -> QuerySet[Listing]:
+        """Leave the listings that no booking holds on a night from available_from to available_to."""
+        if name != "available_from":
+            return queryset
+        start, end = value, self.form.cleaned_data["available_to"]
+        # The overlap rule of a new booking, the same as in BookingRepository.has_overlap.
+        taken = occupying(start, end, timezone.localdate()).filter(listing=OuterRef("pk"))
+        return queryset.exclude(Exists(taken))

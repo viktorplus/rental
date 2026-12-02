@@ -7,9 +7,11 @@ from uuid import UUID
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import QuerySet
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
-from apps.listings.errors import AddressTakenError, ListingNotFoundError
+from apps.bookings.repositories import BookingRepository
+from apps.listings.errors import AddressTakenError, ListingHasBookingsError, ListingNotFoundError
 from apps.listings.models import Address, Listing
 from apps.listings.repositories import ListingRepository
 from apps.users.models import User
@@ -27,9 +29,11 @@ class ListingService:
     Every write goes through the service, which calls full_clean() before save().
     """
 
-    def __init__(self, repository: ListingRepository | None = None) -> None:
-        # The repository is passed in from outside: a test can substitute its own.
+    def __init__(self, repository: ListingRepository | None = None,
+                 booking_repository: BookingRepository | None = None) -> None:
+        # The repositories are passed in from outside: a test can substitute its own.
         self.repository = repository or ListingRepository()
+        self.booking_repository = booking_repository or BookingRepository()
 
     def list_listings(self) -> QuerySet[Listing]:
         """Return the public listings."""
@@ -93,6 +97,12 @@ class ListingService:
         return listing
 
     def delete_listing(self, listing: Listing) -> None:
-        """Delete the listing softly: the admin can restore it, the API cannot."""
-        self.repository.soft_delete(listing)
+        """Delete the listing softly; with bookings ahead it is ListingHasBookingsError. Only the admin restores it."""
+        with transaction.atomic():
+            # The listing row is locked as a new booking locks it: no booking slips in between the check and the
+            # deletion.
+            self.repository.get_for_update(listing.pk)
+            if self.booking_repository.has_upcoming(listing, timezone.localdate()):
+                raise ListingHasBookingsError()
+            self.repository.soft_delete(listing)
         logger.info("Listing %s deleted", listing.pk)

@@ -39,6 +39,11 @@ class ListingRepository:
         # Works only inside transaction.atomic(); SQLite has no row locks and ignores it.
         return self.public_listings().select_for_update(of=("self",)).filter(pk=listing_id).first()
 
+    def get_for_update(self, listing_id: UUID) -> Listing | None:
+        """Return the live listing with this pk and lock its row until the transaction ends, or None."""
+        # The same row lock that a new booking takes: a booking and a deletion of one listing go one after the other.
+        return Listing.objects.select_for_update().filter(pk=listing_id).first()
+
     def owner_listings(self, user: User) -> QuerySet[Listing]:
         """Return all live listings of this owner, hidden ones and unverified ones too; the newest first."""
         # The same JOIN as in public_listings(): ListingSerializer reads the address, city, land and district.

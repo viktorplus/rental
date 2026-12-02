@@ -69,3 +69,11 @@ class BookingQuerySerializer(serializers.Serializer):
 
     state = serializers.ChoiceField(choices=BookingState.choices, required=False,
                                     help_text=_("active: pending and confirmed; completed: completed."))
+
+
+class BookingCancelSerializer(serializers.Serializer):
+    """Input of a cancellation: the reason, a landlord must give one; whether it is required decides the service."""
+
+    reason = serializers.CharField(required=False, allow_blank=True,
+                                   max_length=Booking._meta.get_field("cancellation_reason").max_length,
+                                   help_text=_("Why the booking is cancelled; required when the landlord cancels."))

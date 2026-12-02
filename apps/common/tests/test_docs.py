@@ -43,8 +43,8 @@ class ApiDocsTests(SimpleTestCase):
 
         self.assertEqual(parameters("/api/v1/locations/cities/"), ["land"])
         self.assertEqual(parameters("/api/v1/listings/"), [
-            "housing_type", "location", "ordering", "page", "page_size", "price_max", "price_min", "rooms_max",
-            "rooms_min", "search"])
+            "available_from", "available_to", "housing_type", "location", "ordering", "page", "page_size",
+            "price_max", "price_min", "rooms_max", "rooms_min", "search"])
         self.assertEqual(parameters("/api/v1/listings/my/"), ["page", "page_size"])
         self.assertEqual(parameters("/api/v1/listings/{pk}/"), ["pk"])
 

@@ -1,6 +1,6 @@
 """Housing booking for dates."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -10,6 +10,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import F, Q
 from django.utils import timezone
+from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
 from simple_history.models import HistoricalRecords
 
@@ -18,12 +19,36 @@ from apps.bookings.constants import MAX_DAYS_AHEAD, MAX_NIGHTS
 from apps.common.models import BaseModel
 from apps.listings.constants import MAX_GUESTS, MIN_GUESTS, MIN_PRICE
 
+# An error text: a lazy gettext_lazy string, or a plain str once a lazy one is formatted with %.
+type ErrorText = str | Promise
+
+
+def new_booking_date_errors(start_date: date | None, end_date: date | None, today: date) -> dict[str, ErrorText]:
+    """Check the dates of a new booking; return the error text by field (start_date, end_date), empty if they fit.
+
+    Check-out after check-in and at most MAX_NIGHTS nights, check-in neither in the past nor more than MAX_DAYS_AHEAD
+    days ahead; each check runs once its dates are set. Booking.clean() and the free dates filter of the catalog both
+    call it, so the catalog refuses exactly the dates a booking refuses.
+    """
+    errors: dict[str, ErrorText] = {}
+    if start_date and end_date:
+        nights = (end_date - start_date).days
+        if nights < 1:
+            errors["end_date"] = _("Check-out must be after check-in")
+        elif nights > MAX_NIGHTS:
+            errors["end_date"] = _("Booking cannot be longer than %(nights)s nights") % {"nights": MAX_NIGHTS}
+    if start_date and start_date < today:
+        errors["start_date"] = _("Start date cannot be in the past")
+    elif start_date and start_date > today + timedelta(days=MAX_DAYS_AHEAD):
+        errors["start_date"] = _("Start date cannot be more than %(days)s days ahead") % {"days": MAX_DAYS_AHEAD}
+    return errors
+
 
 class Booking(BaseModel):
     """Booking: a tenant takes a listing from the check-in date to the check-out date."""
 
     # Where a status may move to; the other four statuses are final. clean() checks every status change against
-    # this table.
+    # this table, and the services call full_clean() before they save a new status.
     ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
         BookingStatus.PENDING: frozenset({BookingStatus.CONFIRMED, BookingStatus.REJECTED, BookingStatus.CANCELLED,
                                           BookingStatus.EXPIRED}),
@@ -126,13 +151,10 @@ class Booking(BaseModel):
             self._check_new_booking()
 
     def _check_dates(self) -> None:
-        """Check-out after check-in and at most MAX_NIGHTS nights; each check runs once both dates are set."""
-        nights = self.nights
-        if nights is not None and nights < 1:
-            raise ValidationError({"end_date": _("Check-out must be after check-in")})
-        if nights is not None and nights > MAX_NIGHTS:
-            raise ValidationError({"end_date": _("Booking cannot be longer than %(nights)s nights")
-                                   % {"nights": MAX_NIGHTS}})
+        """Check-out after check-in and at most MAX_NIGHTS nights: the end_date rule of new_booking_date_errors()."""
+        error = new_booking_date_errors(self.start_date, self.end_date, timezone.localdate()).get("end_date")
+        if error:
+            raise ValidationError({"end_date": error})
 
     def _check_new_booking(self) -> None:
         """Check a new booking: roles, status pending, guests within the listing limit, check-in up to a year ahead."""
@@ -147,12 +169,9 @@ class Booking(BaseModel):
         if self.listing_id and self.guests and self.guests > self.listing.max_guests:
             raise ValidationError({"guests": _("This listing accepts at most %(max_guests)s guests")
                                    % {"max_guests": self.listing.max_guests}})
-        today = timezone.localdate()
-        if self.start_date and self.start_date < today:
-            raise ValidationError({"start_date": _("Start date cannot be in the past")})
-        if self.start_date and self.start_date > today + timedelta(days=MAX_DAYS_AHEAD):
-            raise ValidationError({"start_date": _("Start date cannot be more than %(days)s days ahead")
-                                   % {"days": MAX_DAYS_AHEAD}})
+        error = new_booking_date_errors(self.start_date, self.end_date, timezone.localdate()).get("start_date")
+        if error:
+            raise ValidationError({"start_date": error})
 
     def _check_status_change(self) -> None:
         """Check a status change of a saved booking against ALLOWED_TRANSITIONS; the old status takes one query."""

@@ -49,6 +49,9 @@ ROOMS = {HousingType.APARTMENT: (1, 5), HousingType.HOUSE: (3, 8), HousingType.S
          HousingType.ROOM: (1, 1)}
 KEYWORDS = ["berlin", "münchen altbau", "balkon", "wg zimmer", "hamburg", "studio", "köln zentrum",
             "haus mit garten", "frankfurt", "leipzig", "dresden altstadt", "ruhig"]
+# Reasons of the landlords who cancelled a booking; a cancellation without a reason is the tenant's.
+CANCELLATION_REASONS = ["Water damage in the bathroom", "The flat is being renovated",
+                        "Booked twice by mistake", "The heating has broken down"]
 LANDLORDS = 6
 TENANTS = 12
 BOTH_ROLES = 2
@@ -188,12 +191,16 @@ class Command(BaseCommand):
                         status = BookingStatus.CONFIRMED
                     else:
                         waiting[tenant.pk] += 1
+                cancelled = status == BookingStatus.CANCELLED
                 bookings.append(Booking(
                     listing=listing, tenant=tenant, start_date=start, end_date=end,
                     guests=random.randint(1, listing.max_guests),
                     status=status, price_per_night=listing.price,
                     # bulk_create does not call save(), so the cancellation time is set here
-                    cancelled_at=timezone.now() if status == BookingStatus.CANCELLED else None,
+                    cancelled_at=timezone.now() if cancelled else None,
+                    # about half of the cancellations are the landlord's: he always gives a reason
+                    cancellation_reason=random.choice(CANCELLATION_REASONS) if cancelled and random.random() < 0.5
+                    else "",
                 ))
                 start = end + timedelta(days=random.randint(3, 25))
         # tenant1, the tenant of the demo scenarios, gets two completed stays inside the review window, one of them
@@ -203,7 +210,8 @@ class Command(BaseCommand):
         recent = [b for b in bookings if window_start <= b.end_date <= today]
         fresh = random.choice([b for b in recent if b.end_date >= today - timedelta(days=REVIEW_WINDOW_DAYS // 2)])
         for booking in (fresh, random.choice([b for b in recent if b is not fresh])):
-            booking.tenant, booking.status, booking.cancelled_at = tenants[0], BookingStatus.COMPLETED, None
+            booking.tenant, booking.status = tenants[0], BookingStatus.COMPLETED
+            booking.cancelled_at, booking.cancellation_reason = None, ""
         Booking.objects.bulk_create(bookings)
         past = sum(b.end_date <= today for b in bookings)
         self.stdout.write(self.style.SUCCESS(
@@ -214,8 +222,9 @@ class Command(BaseCommand):
     def status_for(start: date, end: date, today: date) -> str:
         """Pick a booking status by the dates: past, current and future bookings get different statuses."""
         if end <= today:
-            return random.choices([BookingStatus.COMPLETED, BookingStatus.CANCELLED, BookingStatus.REJECTED],
-                                  weights=[75, 15, 10])[0]
+            # expired: a request the landlord did not answer before its check-in day
+            return random.choices([BookingStatus.COMPLETED, BookingStatus.CANCELLED, BookingStatus.REJECTED,
+                                   BookingStatus.EXPIRED], weights=[70, 12, 10, 8])[0]
         if start <= today:
             return BookingStatus.CONFIRMED
         return random.choices([BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.CANCELLED],

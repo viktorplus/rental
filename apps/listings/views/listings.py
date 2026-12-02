@@ -25,8 +25,9 @@ from apps.users.permissions import IsLandlord
 
 @extend_schema_view(
     list=extend_schema(description=_("Public listings in pages: active ones of verified landlords, newest first. "
-                                     "Filters, search in title and description, ordering by price or date; a wrong "
-                                     "value is 400 with the parameter under fields.")),
+                                     "Filters, free dates (available_from with available_to), search in title and "
+                                     "description, ordering by price or date; a wrong value is 400 with the "
+                                     "parameter under fields.")),
     retrieve=extend_schema(description=_("One listing: a public one for everyone, and the owner's own live one even "
                                          "if hidden; a deleted, another's hidden or unknown one is 404.")),
     create=extend_schema(description=_("A new listing of the landlord: the address is found or created; a live "
@@ -35,8 +36,9 @@ from apps.users.permissions import IsLandlord
     partial_update=extend_schema(description=_("The owner changes the listing, is_active hides or shows it; the "
                                                "address does not change. Another landlord's listing is 403."),
                                  request=ListingUpdateSerializer, responses=ListingSerializer),
-    destroy=extend_schema(description=_("The owner deletes the listing softly; only the admin can restore it."),
-                          responses={204: None}),
+    destroy=extend_schema(description=_("The owner deletes the listing softly; only the admin can restore it. With "
+                                        "bookings ahead (a waiting request, a confirmed stay that has not ended) 409 "
+                                        "listing_has_bookings."), responses={204: None}),
 )
 class ListingViewSet(viewsets.ModelViewSet):
     """listings/: the catalog, create; listings/{pk}/: read, edit, delete; listings/my/: the owner's listings."""

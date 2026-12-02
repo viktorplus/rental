@@ -626,6 +626,57 @@
         "description": "One booking for its tenant or the landlord of its listing: night price, nights, sum, cancellation. Anyone else 403 not_your_booking, unknown id 404 booking_not_found."
       },
       "response": []
+    },
+    {
+      "name": "booking confirm",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/bookings/{{booking_pk}}/confirm/",
+          "host": ["{{base_url}}"],
+          "path": ["bookings", "{{booking_pk}}", "confirm", ""]
+        },
+        "description": "The landlord of the listing (after login (landlord)) confirms the pending request in booking_pk. Another status 409 invalid_status_transition, check-in day passed 409 booking_expired, another landlord 403 not_your_booking."
+      },
+      "response": []
+    },
+    {
+      "name": "booking reject",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/bookings/{{booking_pk}}/reject/",
+          "host": ["{{base_url}}"],
+          "path": ["bookings", "{{booking_pk}}", "reject", ""]
+        },
+        "description": "The landlord of the listing (after login (landlord)) rejects the pending request in booking_pk. Another status 409 invalid_status_transition."
+      },
+      "response": []
+    },
+    {
+      "name": "booking cancel",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"reason\": \"Water damage in the bathroom\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/bookings/{{booking_pk}}/cancel/",
+          "host": ["{{base_url}}"],
+          "path": ["bookings", "{{booking_pk}}", "cancel", ""]
+        },
+        "description": "A side of the booking cancels it. The tenant: pending or confirmed, at least CANCELLATION_DEADLINE_DAYS days before check-in, the reason may be empty. The landlord: only confirmed, before the check-in day, the reason is required (400 cancellation_reason_required). Too late 409 cancellation_deadline_passed."
+      },
+      "response": []
     }
   ]
 }

@@ -222,6 +222,32 @@ class ListingDeleteTests(ListingWriteTestCase):
         with self.assertLogs("apps.common.errors", "WARNING"):
             self.assertEqual(self.client.delete(url, **bearer(self.landlord)).json(), NOT_FOUND)
 
+    def test_listing_with_bookings_ahead_is_409(self) -> None:
+        """A request still waiting or a confirmed stay that has not ended: 409 listing_has_bookings, it stays."""
+        tenant = create_user("guest@example.com", TENANT_GROUP)
+        table = [
+            # bookings of the listing: (check-in in days, nights, status); status code of DELETE
+            ([(10, 3, "pending")], 409),
+            ([(10, 3, "confirmed")], 409),
+            ([(-1, 3, "confirmed")], 409),
+            ([(0, 2, "pending")], 409),
+            ([(-1, 2, "pending")], 204),
+            ([(-10, 3, "completed"), (10, 3, "cancelled"), (12, 3, "rejected"), (14, 3, "expired")], 204),
+        ]
+        for bookings, status in table:
+            with self.subTest(bookings=bookings):
+                listing = create_listing(owner=self.landlord)
+                for start_in, nights, booking_status in bookings:
+                    create_booking(listing, tenant, start_in=start_in, nights=nights, status=booking_status)
+                if status == 204:
+                    response = self.client.delete(f"/api/v1/listings/{listing.pk}/", **bearer(self.landlord))
+                    self.assertEqual(response.status_code, 204)
+                else:
+                    with self.assertLogs("apps.common.errors", "WARNING"):
+                        response = self.client.delete(f"/api/v1/listings/{listing.pk}/", **bearer(self.landlord))
+                    self.assertEqual((response.status_code, response.json()["code"]), (409, "listing_has_bookings"))
+                    self.assertTrue(Listing.objects.filter(pk=listing.pk).exists())
+
 
 class ListingVisibilityTests(ListingWriteTestCase):
     """The visibility table: public, own (also hidden), another's hidden 404, another's visible to change 403."""

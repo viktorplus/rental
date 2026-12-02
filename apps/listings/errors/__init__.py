@@ -17,3 +17,10 @@ class AddressTakenError(ConflictError):
 
     code = "address_taken"
     detail = _("A live listing at this address already exists.")
+
+
+class ListingHasBookingsError(ConflictError):
+    """The listing still has bookings ahead: a confirmed stay that has not ended or a request still waiting."""
+
+    code = "listing_has_bookings"
+    detail = _("The listing has upcoming bookings and cannot be deleted.")

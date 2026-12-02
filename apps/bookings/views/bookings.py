@@ -1,4 +1,4 @@
-"""The booking addresses: bookings/ (mine and new), bookings/incoming/, bookings/{pk}/."""
+"""The booking addresses: bookings/ (mine and new), bookings/incoming/, bookings/{pk}/ and its status actions."""
 
 from typing import Any
 
@@ -12,9 +12,15 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
+from apps.bookings.constants import CANCELLATION_DEADLINE_DAYS
 from apps.bookings.models import Booking
-from apps.bookings.permissions import IsBookingParty
-from apps.bookings.serializers import BookingCreateSerializer, BookingQuerySerializer, BookingSerializer
+from apps.bookings.permissions import IsBookingLandlord, IsBookingParty
+from apps.bookings.serializers import (
+    BookingCancelSerializer,
+    BookingCreateSerializer,
+    BookingQuerySerializer,
+    BookingSerializer,
+)
 from apps.bookings.services import BookingService
 from apps.users.permissions import IsLandlord, IsTenant
 
@@ -32,7 +38,10 @@ from apps.users.permissions import IsLandlord, IsTenant
 )
 class BookingViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.RetrieveModelMixin,
                      viewsets.GenericViewSet):
-    """bookings/: my bookings and a new one; bookings/incoming/: bookings of my listings; bookings/{pk}/: one."""
+    """bookings/: my bookings and a new one; bookings/incoming/: bookings of my listings; bookings/{pk}/: one.
+
+    bookings/{pk}/confirm/, reject/, cancel/: the status changes by POST, each with its own permissions and rules.
+    """
 
     serializer_class = BookingSerializer
     # The address takes only a UUID as pk: any other string matches no route and gets the common JSON 404.
@@ -45,13 +54,19 @@ class BookingViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retr
             return [IsTenant()]
         if self.action == "incoming":
             return [IsLandlord()]
-        if self.action == "retrieve":
+        if self.action in ("confirm", "reject"):
+            return [IsLandlord(), IsBookingLandlord()]
+        if self.action in ("retrieve", "cancel"):
             return [*super().get_permissions(), IsBookingParty()]
         return super().get_permissions()
 
     def get_serializer_class(self) -> type[BaseSerializer]:
-        """The input serializer for create; every answer is BookingSerializer."""
-        return BookingCreateSerializer if self.action == "create" else BookingSerializer
+        """The input serializers for create and cancel; every answer is BookingSerializer."""
+        if self.action == "create":
+            return BookingCreateSerializer
+        if self.action == "cancel":
+            return BookingCancelSerializer
+        return BookingSerializer
 
     def get_queryset(self) -> QuerySet[Booking]:
         """Take the bookings from the service: of my listings for incoming, my own otherwise; ?state= narrows."""
@@ -82,3 +97,35 @@ class BookingViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retr
     def incoming(self, request: Request) -> Response:
         """GET bookings/incoming/: the bookings of the landlord's listings in pages."""
         return self.list(request)
+
+    @extend_schema(description=_("The landlord of the listing confirms a pending request. Another status 409 "
+                                 "invalid_status_transition, a request whose check-in day has passed 409 "
+                                 "booking_expired."), request=None, responses=BookingSerializer)
+    @action(detail=True, methods=["post"])
+    def confirm(self, request: Request, pk: str | None = None) -> Response:
+        """POST bookings/{pk}/confirm/: the request becomes confirmed."""
+        booking = self.service.confirm(self.get_object().pk, request.user)
+        return Response(BookingSerializer(booking).data)
+
+    @extend_schema(description=_("The landlord of the listing rejects a pending request. Another status 409 "
+                                 "invalid_status_transition."), request=None, responses=BookingSerializer)
+    @action(detail=True, methods=["post"])
+    def reject(self, request: Request, pk: str | None = None) -> Response:
+        """POST bookings/{pk}/reject/: the request becomes rejected."""
+        booking = self.service.reject(self.get_object().pk, request.user)
+        return Response(BookingSerializer(booking).data)
+
+    @extend_schema(description=_("A side cancels the booking. The tenant: a pending or confirmed booking until "
+                                 "%(days)s day(s) before check-in, the reason is optional. The landlord: a confirmed "
+                                 "booking before the check-in day, with a reason (400 cancellation_reason_required). "
+                                 "Too late 409 cancellation_deadline_passed, another status 409 "
+                                 "invalid_status_transition.") % {"days": CANCELLATION_DEADLINE_DAYS},
+                   responses=BookingSerializer)
+    @action(detail=True, methods=["post"])
+    def cancel(self, request: Request, pk: str | None = None) -> Response:
+        """POST bookings/{pk}/cancel/: the booking becomes cancelled, with the reason if given."""
+        booking = self.get_object()
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        booking = self.service.cancel(booking.pk, request.user, serializer.validated_data.get("reason", ""))
+        return Response(BookingSerializer(booking).data)

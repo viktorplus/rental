@@ -60,6 +60,8 @@ docker compose up -d --wait db
 | `bookings/` | POST | арендатор |
 | `bookings/incoming/` | GET (брони своих объявлений, `?state=`) | арендодатель |
 | `bookings/{pk}/` | GET | арендатор брони, владелец объявления |
+| `bookings/{pk}/confirm/`, `bookings/{pk}/reject/` | POST | владелец объявления брони |
+| `bookings/{pk}/cancel/` | POST | арендатор брони, владелец объявления |
 | `auth/register/` | POST | все |
 | `auth/login/`, `auth/refresh/`, `auth/logout/` | POST | все |
 | `auth/me/` | GET, PATCH | вошедший |
@@ -71,7 +73,8 @@ docker compose up -d --wait db
 `POST listings/` создаёт объявление с вложенным адресом: известный адрес берётся из базы, новый создаётся. На
 одном адресе — одно живое объявление, второе получает 409 `address_taken`. `PATCH listings/{pk}/` правит своё
 объявление (`is_active: false` скрывает его из каталога), `DELETE` — мягкое удаление, ответ 204; восстанавливает
-администратор в админке. Скрытое или ещё не проверенное объявление владелец видит по `listings/{pk}/` и в
+администратор в админке. Объявление с бронями впереди (заявка ждёт ответа или подтверждённая бронь не
+закончилась) не удаляется — 409 `listing_has_bookings`. Скрытое или ещё не проверенное объявление владелец видит по `listings/{pk}/` и в
 `listings/my/`; остальным оно отвечает 404 `listing_not_found`. Чужое публичное объявление править нельзя — 403.
 
 ### Поиск, фильтры, сортировка
@@ -83,11 +86,14 @@ docker compose up -d --wait db
 | `housing_type` | тип жилья: `apartment`, `house`, `studio`, `room` |
 | `location` | часть названия города, района или земли, без учёта регистра |
 | `search` | слова в заголовке или описании, без учёта регистра |
+| `available_from`, `available_to` | даты заезда и выезда (`2027-01-10`), только вместе: остаются объявления, свободные на эти ночи |
 | `ordering` | `price`, `created_at` (с минусом — по убыванию); без параметра — новые сверху |
 
 Параметры складываются: `?location=berlin&price_max=100&ordering=price`; пустой параметр не применяется. Неверное
 значение — 400 `invalid` с ошибкой в `fields` под именем параметра: не число в `price_min`, неизвестный
-`housing_type`, неизвестное поле в `ordering`, `price_min` больше `price_max`. `listings/my/` фильтры не применяет.
+`housing_type`, неизвестное поле в `ordering`, `price_min` больше `price_max`, одна из дат `available_from`,
+`available_to` без другой, а также даты, которые не примет бронь: выезд не позже заезда, заезд в прошлом или дальше
+`MAX_DAYS_AHEAD` дней, ночей больше `MAX_NIGHTS`. `listings/my/` фильтры не применяет.
 
 ### Брони
 
@@ -102,6 +108,32 @@ docker compose up -d --wait db
 `bookings/` — мои брони, `bookings/incoming/` — брони моих объявлений: поздний заезд сверху, по страницам,
 `?state=active` (`pending` и `confirmed`) или `completed`, другое значение — 400. `bookings/{pk}/` видят арендатор
 брони и владелец объявления, остальные — 403 `not_your_booking`, неизвестный id — 404 `booking_not_found`.
+
+### Статусы брони
+
+Статус меняют `POST bookings/{pk}/confirm/`, `reject/` и `cancel/`, ответ — карточка брони. Переходы: `pending` →
+`confirmed`, `rejected`, `cancelled`, `expired`; `confirmed` → `cancelled`, `completed`; остальные статусы конечные.
+Действие, которое не подходит к статусу, — 409 `invalid_status_transition`.
+
+| Действие | Кто | Когда | Ответ при нарушении |
+|---|---|---|---|
+| `confirm` | владелец объявления | заявка `pending`, день заезда не прошёл | 409 `booking_expired` |
+| `reject` | владелец объявления | заявка `pending` | 409 `invalid_status_transition` |
+| `cancel` | арендатор брони | `pending` или `confirmed`, не позже чем за `CANCELLATION_DEADLINE_DAYS` дней до заезда; `reason` — по желанию | 409 `cancellation_deadline_passed` |
+| `cancel` | владелец объявления | только `confirmed`, до дня заезда; `reason` обязателен | 409 `invalid_status_transition`, 409 `cancellation_deadline_passed`, 400 `cancellation_reason_required` |
+
+Отмена проверяется по порядку: подходит ли статус, не поздно ли, есть ли причина. Чужая бронь — 403
+`not_your_booking`, арендатор на `confirm` и `reject` — 403 `permission_denied`. Время отмены (`cancelled_at`) и
+причина видны обеим сторонам в карточке.
+
+Завершение — командой раз в час (cron, планировщик задач):
+
+```bash
+python manage.py complete_bookings
+```
+
+Подтверждённая бронь, у которой наступил день выезда, становится `completed`; заявка, у которой прошёл день заезда,
+— `expired`. Повторный запуск ничего не меняет.
 
 ### Вход
 
