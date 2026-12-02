@@ -3,8 +3,10 @@
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
+from apps.bookings.choices import BookingState
 from apps.bookings.constants import TENANT_NAME_STATUSES
 from apps.bookings.models import Booking
 
@@ -60,3 +62,10 @@ class BookingSerializer(serializers.ModelSerializer):
         if booking.status not in TENANT_NAME_STATUSES:
             return None
         return booking.tenant.get_full_name()
+
+
+class BookingQuerySerializer(serializers.Serializer):
+    """Query parameters of the booking lists: ?state= narrows them to active or completed bookings."""
+
+    state = serializers.ChoiceField(choices=BookingState.choices, required=False,
+                                    help_text=_("active: pending and confirmed; completed: completed."))

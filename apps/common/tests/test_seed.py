@@ -8,12 +8,13 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.management import CommandError, call_command
-from django.db.models import Exists, F, OuterRef
+from django.db.models import Count, Exists, F, OuterRef, Q
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from apps.activity.models import ListingVisit, SearchRecord
 from apps.bookings.choices import BookingStatus
+from apps.bookings.constants import MAX_PENDING_BOOKINGS
 from apps.bookings.models import Booking
 from apps.listings.choices import HousingType
 from apps.listings.constants import MAX_GUESTS
@@ -125,6 +126,15 @@ class SeedCommandTests(TestCase):
             self.assertTrue(listing.owner.has_perm("listings.add_listing"), listing.owner.email)
         for tenant in User.objects.filter(bookings__isnull=False).distinct():
             self.assertTrue(tenant.has_perm("bookings.add_booking"), tenant.email)
+
+    def test_every_demo_tenant_can_still_book(self) -> None:
+        """After two runs every tenant has fewer waiting requests than the limit: a demo booking is not 409."""
+        seed()
+        seed()
+        waiting = Q(bookings__status="pending", bookings__start_date__gte=timezone.localdate())
+        counts = User.objects.annotate(waiting=Count("bookings", filter=waiting)).values_list("waiting", flat=True)
+        self.assertTrue(any(counts))
+        self.assertLess(max(counts), MAX_PENDING_BOOKINGS)
 
     def test_seed_data_passes_full_clean(self) -> None:
         """Every object the command creates passes the full model check: fields, clean() and constraints."""

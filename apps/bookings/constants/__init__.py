@@ -6,3 +6,5 @@ MAX_NIGHTS = 30
 MAX_DAYS_AHEAD = 365
 # The landlord sees the name of the tenant once the booking is confirmed: they meet the guest at check-in.
 TENANT_NAME_STATUSES = (BookingStatus.CONFIRMED, BookingStatus.COMPLETED)
+# A tenant may have at most this many requests waiting for the landlord's answer; the next one is 409.
+MAX_PENDING_BOOKINGS = 3

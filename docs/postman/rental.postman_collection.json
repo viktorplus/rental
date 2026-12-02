@@ -35,6 +35,11 @@
       "description": "The id of a listing from the listings response."
     },
     {
+      "key": "booking_pk",
+      "value": "",
+      "description": "The id of a booking: booking create saves it."
+    },
+    {
       "key": "password",
       "value": "",
       "description": "The password of the demo users: SEED_USER_PASSWORD from your .env. Fill it in yourself."
@@ -523,6 +528,102 @@
           ]
         },
         "description": "The catalog with filters, search and ordering; untick a parameter in Params to switch it off. A wrong value, an unknown ordering or min above max: 400 invalid with the parameter under fields."
+      },
+      "response": []
+    },
+    {
+      "name": "booking create",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);",
+              "pm.variables.set(\"start_date\", day(30));",
+              "pm.variables.set(\"end_date\", day(33));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 201) {",
+              "    pm.collectionVariables.set(\"booking_pk\", pm.response.json().id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"listing\": \"{{listing_pk}}\", \"start_date\": \"{{start_date}}\", \"end_date\": \"{{end_date}}\", \"guests\": 1}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/bookings/",
+          "host": ["{{base_url}}"],
+          "path": ["bookings", ""]
+        },
+        "description": "A pending booking of the tenant (after login): the pre-request script puts check-in 30 days ahead, 3 nights. Own listing 403 own_listing, MAX_PENDING_BOOKINGS pending requests already 409 pending_limit_reached, taken dates 409 dates_unavailable. The test script saves the id into booking_pk."
+      },
+      "response": []
+    },
+    {
+      "name": "bookings mine",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/bookings/?state=active",
+          "host": ["{{base_url}}"],
+          "path": ["bookings", ""],
+          "query": [
+            {
+              "key": "state",
+              "value": "active",
+              "description": "active (pending and confirmed) or completed; untick for all."
+            }
+          ]
+        },
+        "description": "My bookings as a tenant in pages, the latest check-in first."
+      },
+      "response": []
+    },
+    {
+      "name": "bookings incoming",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/bookings/incoming/",
+          "host": ["{{base_url}}"],
+          "path": ["bookings", "incoming", ""]
+        },
+        "description": "Bookings of my listings (after login (landlord)) in pages; ?state= as in bookings mine. A tenant without the landlord role: 403."
+      },
+      "response": []
+    },
+    {
+      "name": "booking detail",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/bookings/{{booking_pk}}/",
+          "host": ["{{base_url}}"],
+          "path": ["bookings", "{{booking_pk}}", ""]
+        },
+        "description": "One booking for its tenant or the landlord of its listing: night price, nights, sum, cancellation. Anyone else 403 not_your_booking, unknown id 404 booking_not_found."
       },
       "response": []
     }

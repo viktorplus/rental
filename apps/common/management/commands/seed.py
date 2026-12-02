@@ -2,6 +2,7 @@
 
 import os
 import random
+from collections import Counter
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
@@ -16,7 +17,9 @@ from faker import Faker
 
 from apps.activity.models import ListingVisit, SearchRecord
 from apps.bookings.choices import BookingStatus
+from apps.bookings.constants import MAX_PENDING_BOOKINGS
 from apps.bookings.models import Booking
+from apps.bookings.repositories.bookings import stale_pending
 from apps.listings.choices import HousingType
 from apps.listings.constants import MAX_GUESTS
 from apps.listings.models import Address, City, District, Land, Listing
@@ -169,6 +172,10 @@ class Command(BaseCommand):
         """Create chains of bookings without overlaps: from 150-180 days ago up to 120 days ahead."""
         today = timezone.localdate()
         bookings = []
+        # Waiting requests per tenant, the ones of an earlier run too: each tenant stays below the limit,
+        # so a demo booking of any tenant is not 409 pending_limit_reached.
+        waiting = Counter(Booking.objects.filter(status=BookingStatus.PENDING).exclude(stale_pending(today))
+                          .values_list("tenant_id", flat=True))
         for listing in listings:
             start = today - timedelta(days=random.randint(150, 180))
             while start < today + timedelta(days=120):
@@ -176,6 +183,11 @@ class Command(BaseCommand):
                 end = start + timedelta(days=nights)
                 tenant = random.choice([t for t in tenants if t != listing.owner])
                 status = self.status_for(start, end, today)
+                if status == BookingStatus.PENDING:
+                    if waiting[tenant.pk] >= MAX_PENDING_BOOKINGS - 1:
+                        status = BookingStatus.CONFIRMED
+                    else:
+                        waiting[tenant.pk] += 1
                 bookings.append(Booking(
                     listing=listing, tenant=tenant, start_date=start, end_date=end,
                     guests=random.randint(1, listing.max_guests),

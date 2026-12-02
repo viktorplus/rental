@@ -32,6 +32,13 @@ class ListingRepository:
         # first() instead of get(): no record gives None, not an exception.
         return self.public_listings().filter(pk=listing_id).first()
 
+    def get_public_for_update(self, listing_id: UUID) -> Listing | None:
+        """Return the public listing with this pk and lock its row until the transaction ends, or None."""
+        # SELECT ... FOR UPDATE: a second transaction that asks for the same row waits for this one to end.
+        # of=("self",) locks only the listing row, not the address, city and land rows of the JOIN.
+        # Works only inside transaction.atomic(); SQLite has no row locks and ignores it.
+        return self.public_listings().select_for_update(of=("self",)).filter(pk=listing_id).first()
+
     def owner_listings(self, user: User) -> QuerySet[Listing]:
         """Return all live listings of this owner, hidden ones and unverified ones too; the newest first."""
         # The same JOIN as in public_listings(): ListingSerializer reads the address, city, land and district.

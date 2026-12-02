@@ -35,3 +35,11 @@ class ConflictError(DomainError):
     status_code = status.HTTP_409_CONFLICT
     code = "conflict"
     detail = _("Request conflicts with the current state.")
+
+
+class ForbiddenError(DomainError):
+    """The user is logged in but may not do this; a subclass names the reason with its own code."""
+
+    status_code = status.HTTP_403_FORBIDDEN
+    code = "permission_denied"
+    detail = _("You do not have permission to perform this action.")

@@ -10,7 +10,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.bookings.models import Booking
 from apps.listings.models import Address, City, Land, Listing
-from apps.users.constants import LANDLORD_GROUP
+from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 from apps.users.models import User
 
 _house_numbers = count(1)
@@ -32,6 +32,11 @@ def create_user(email: str, *groups: str, **fields: Any) -> User:
 def create_landlord(email: str = "verified@example.com") -> User:
     """Create a landlord whom the admin has already verified: only such a landlord's listings are public."""
     return create_user(email, LANDLORD_GROUP, landlord_verified_at=timezone.now())
+
+
+def create_tenant(email: str = "tenant@example.com") -> User:
+    """Create a tenant: a user in the tenant group, the role that may book."""
+    return create_user(email, TENANT_GROUP)
 
 
 def create_staff(email: str, *permissions: str) -> User:

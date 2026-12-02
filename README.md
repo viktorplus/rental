@@ -56,6 +56,10 @@ docker compose up -d --wait db
 | `listings/my/` | GET | арендодатель (свои объявления) |
 | `listings/{pk}/` | GET | все |
 | `listings/{pk}/` | PATCH, DELETE | владелец объявления |
+| `bookings/` | GET (свои брони, `?state=`) | вошедший |
+| `bookings/` | POST | арендатор |
+| `bookings/incoming/` | GET (брони своих объявлений, `?state=`) | арендодатель |
+| `bookings/{pk}/` | GET | арендатор брони, владелец объявления |
 | `auth/register/` | POST | все |
 | `auth/login/`, `auth/refresh/`, `auth/logout/` | POST | все |
 | `auth/me/` | GET, PATCH | вошедший |
@@ -84,6 +88,20 @@ docker compose up -d --wait db
 Параметры складываются: `?location=berlin&price_max=100&ordering=price`; пустой параметр не применяется. Неверное
 значение — 400 `invalid` с ошибкой в `fields` под именем параметра: не число в `price_min`, неизвестный
 `housing_type`, неизвестное поле в `ordering`, `price_min` больше `price_max`. `listings/my/` фильтры не применяет.
+
+### Брони
+
+`POST bookings/` с `listing` (UUID объявления), `start_date`, `end_date`, `guests` создаёт заявку `pending`; цена
+ночи копируется из объявления и потом не меняется. Сначала поля: 400 `invalid` — заезд в прошлом, выезд не позже
+заезда, ночей больше `MAX_NIGHTS`. Затем правила по порядку, отвечает первое нарушенное: объявления не видно в
+каталоге — 404 `listing_not_found`; своё объявление — 403 `own_listing`; уже `MAX_PENDING_BOOKINGS` заявок ждут
+ответа — 409 `pending_limit_reached`; даты заняты — 409 `dates_unavailable`; гостей больше, чем принимает
+объявление, — 400 `invalid` в `fields.guests`. Даты держат брони `pending` (пока не прошёл день заезда) и
+`confirmed`; выезд в день чужого заезда — не пересечение.
+
+`bookings/` — мои брони, `bookings/incoming/` — брони моих объявлений: поздний заезд сверху, по страницам,
+`?state=active` (`pending` и `confirmed`) или `completed`, другое значение — 400. `bookings/{pk}/` видят арендатор
+брони и владелец объявления, остальные — 403 `not_your_booking`, неизвестный id — 404 `booking_not_found`.
 
 ### Вход
 
