@@ -12,7 +12,8 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from django.db import transaction
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.common.choices import Language
@@ -161,7 +162,13 @@ class AiRatingService:
                       or ListingRating(address_id=address_id, owner_id=owner_id))
             rating.score, rating.model_name = result.score, client.model_name
             rating.reviews_count, rating.computed_at = len(reviews), timezone.now()
-            self._save(rating, result.summaries)
+            try:
+                self._save(rating, result.summaries)
+            except (ValidationError, IntegrityError) as exc:
+                # Another run has saved the first rating of the pair since of_pair() found none: its rating stays.
+                skipped += 1
+                logger.warning("AI rating not saved for address %s, owner %s: %s", address_id, owner_id, exc)
+                continue
             rated += 1
             logger.info("AI rating %s saved for address %s, owner %s", result.score, address_id, owner_id)
         return rated, skipped, 0

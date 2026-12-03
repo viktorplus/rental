@@ -8,6 +8,7 @@ from datetime import datetime
 from decimal import Decimal
 from io import StringIO
 from typing import Any
+from unittest import mock
 from zoneinfo import ZoneInfo
 
 from django.core.management import call_command
@@ -29,6 +30,7 @@ from apps.common.tests.factories import (
 from apps.common.tests.test_seed import seed
 from apps.listings.models import Listing
 from apps.reviews.models import ListingRating, ListingRatingSummary, Review
+from apps.reviews.repositories import ListingRatingRepository
 from apps.reviews.services.ai_rating import SYSTEM_PROMPT, build_payload
 from apps.users.models import User
 
@@ -146,6 +148,28 @@ class RateListingsTests(TestCase):
         self.assertEqual(list(ListingRating.objects.values_list("address_id", flat=True)), [self.listing.address_id])
         self.assertIn(str(broken.address_id), logs.output[0])
         self.assertIn("Rated: 1, skipped: 1", output)
+
+    def test_pair_another_run_rates_at_the_same_moment_is_skipped(self) -> None:
+        """Another run saves the first rating of the pair before the model check or before the INSERT of this run."""
+        self.other_listing()
+        of_pair, save = ListingRatingRepository.of_pair, ListingRatingRepository.save
+
+        def look_too_early(repository: ListingRatingRepository, *pair: Any) -> ListingRating | None:
+            found = of_pair(repository, *pair)
+            if pair[0] == self.listing.address_id:
+                save_rating(self.listing)
+            return found
+
+        def save_too_late(repository: ListingRatingRepository, rating: ListingRating) -> ListingRating:
+            if rating.address_id == self.listing.address_id:
+                save_rating(self.listing)
+            return save(repository, rating)
+
+        for method, call in (("of_pair", look_too_early), ("save", save_too_late)):
+            ListingRating.objects.all().delete()
+            with (self.subTest(method), mock.patch.object(ListingRatingRepository, method, call),
+                  self.assertLogs("apps.reviews", "WARNING")):
+                self.assertIn("Rated: 1, skipped: 1", rate(FakeClient()))
 
     def test_answer_without_one_of_the_languages_changes_nothing(self) -> None:
         """A summary missing in one language skips the pair: the score and the summaries of the last run stay."""
