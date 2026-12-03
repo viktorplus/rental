@@ -9,13 +9,17 @@ LANGUAGE = "en"
 
 
 def move_summaries(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
-    """Copy the summary of every rating; the next migration removes the old column."""
+    """Copy the summary of every rating; the next migration removes the old column.
+
+    An empty summary gives no row: a missing one reads the same. A rating that has its row is left out, so a migration
+    that stopped half-way runs again.
+    """
     alias = schema_editor.connection.alias
     ListingRating = apps.get_model("reviews", "ListingRating")
     ListingRatingSummary = apps.get_model("reviews", "ListingRatingSummary")
     ListingRatingSummary.objects.using(alias).bulk_create(
         ListingRatingSummary(rating=rating, language=LANGUAGE, text=rating.summary)
-        for rating in ListingRating.objects.using(alias))
+        for rating in ListingRating.objects.using(alias).exclude(summary="").exclude(summaries__language=LANGUAGE))
 
 
 def return_summaries(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
