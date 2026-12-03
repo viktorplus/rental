@@ -11,6 +11,7 @@ from django_filters import CharFilter, ChoiceFilter, DateFilter, FilterSet, Numb
 from apps.bookings.models import new_booking_date_errors
 from apps.bookings.repositories.bookings import occupying
 from apps.listings.choices import HousingType
+from apps.listings.constants import MAX_GUESTS, MIN_GUESTS
 from apps.listings.models import Listing
 
 # Pairs of range parameters: the lower bound may not be above the upper one.
@@ -46,8 +47,14 @@ class ListingFilterForm(forms.Form):
                 self.add_error(DATE_PARAMETERS[field], error)
 
 
+class WholeNumberFilter(NumberFilter):
+    """A number of rooms or guests: 2.5 is a wrong value, where NumberFilter would drop the fraction."""
+
+    field_class = forms.IntegerField
+
+
 class ListingFilter(FilterSet):
-    """Price and rooms from-to, the housing type and the place; an empty parameter is not applied.
+    """Price and rooms from-to, guests, the housing type and the place; an empty parameter is not applied.
 
     A wrong value is a form error: DjangoFilterBackend raises it as a ValidationError, the common handler answers
     400 invalid with the parameter under fields.
@@ -56,8 +63,11 @@ class ListingFilter(FilterSet):
     # label is the description of the parameter in Swagger.
     price_min = NumberFilter(field_name="price", lookup_expr="gte", label=_("Night price from"))
     price_max = NumberFilter(field_name="price", lookup_expr="lte", label=_("Night price up to"))
-    rooms_min = NumberFilter(field_name="rooms", lookup_expr="gte", label=_("Number of rooms from"))
-    rooms_max = NumberFilter(field_name="rooms", lookup_expr="lte", label=_("Number of rooms up to"))
+    rooms_min = WholeNumberFilter(field_name="rooms", lookup_expr="gte", label=_("Number of rooms from"))
+    rooms_max = WholeNumberFilter(field_name="rooms", lookup_expr="lte", label=_("Number of rooms up to"))
+    # The bounds of Listing.max_guests: no listing takes a number of guests outside them.
+    guests = WholeNumberFilter(field_name="max_guests", lookup_expr="gte", min_value=MIN_GUESTS, max_value=MAX_GUESTS,
+                               label=_("Number of guests the listing must take"))
     housing_type = ChoiceFilter(choices=HousingType.choices, label=_("Kind of housing"))
     location = CharFilter(method="filter_location", label=_("Part of the city, district or land name"))
     # Both dates make one filter: it runs once, under the name of the first one.
@@ -67,8 +77,8 @@ class ListingFilter(FilterSet):
 
     class Meta:
         model = Listing
-        fields = ["price_min", "price_max", "rooms_min", "rooms_max", "housing_type", "location", "available_from",
-                  "available_to"]
+        fields = ["price_min", "price_max", "rooms_min", "rooms_max", "guests", "housing_type", "location",
+                  "available_from", "available_to"]
         form = ListingFilterForm
 
     def filter_location(self, queryset: QuerySet[Listing], name: str, value: str) -> QuerySet[Listing]:

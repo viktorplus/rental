@@ -10,6 +10,7 @@ from PIL import Image, UnidentifiedImageError
 
 from apps.common.models import BaseModel
 from apps.listings.constants import (
+    MAX_PHOTO_PIXELS,
     MAX_PHOTO_REQUEST_SIZE,
     MAX_PHOTO_SIZE,
     MAX_PHOTO_SIZE_MB,
@@ -30,7 +31,7 @@ def photo_path(photo: "ListingPhoto", filename: str) -> str:
 def picture_format(file: File) -> str | None:
     """Return the Pillow format of the picture in the file, or None when Pillow does not read it as a whole picture.
 
-    Image.open() reads only the header. A picture of more pixels than Image.MAX_IMAGE_PIXELS is refused before it is
+    Image.open() reads only the header. A picture of more than MAX_PHOTO_PIXELS pixels is refused before it is
     decoded: a small file must not unpack into hundreds of megabytes. verify() checks the structure of the file (the
     chunks and checksums of a PNG); it is not a decoder and lets a cut JPEG through, so load() on a second opening
     decodes every pixel and refuses a picture of any format that ends too early.
@@ -38,7 +39,7 @@ def picture_format(file: File) -> str | None:
     file.seek(0)
     try:
         with Image.open(file) as picture:
-            if picture.width * picture.height > Image.MAX_IMAGE_PIXELS:
+            if picture.width * picture.height > MAX_PHOTO_PIXELS:
                 return None
             picture.verify()
             kind = picture.format
@@ -48,7 +49,7 @@ def picture_format(file: File) -> str | None:
             picture.load()
         return kind
     # verify() reports a broken PNG chunk as SyntaxError, a cut file as OSError, load() a cut file as OSError;
-    # open() refuses a picture of more than twice MAX_IMAGE_PIXELS with DecompressionBombError.
+    # open() refuses a picture of more than twice Image.MAX_IMAGE_PIXELS with DecompressionBombError.
     except (UnidentifiedImageError, OSError, SyntaxError, Image.DecompressionBombError):
         return None
     finally:
@@ -75,10 +76,12 @@ def validate_photo_size(file: File) -> None:
 
 
 def validate_photo_format(file: File) -> None:
-    """Refuse a file that Pillow does not read as a picture of one of PHOTO_FORMATS."""
+    """Refuse a file that Pillow does not read as a picture of one of PHOTO_FORMATS within MAX_PHOTO_PIXELS."""
     if picture_format(file) not in PHOTO_FORMATS:
-        raise ValidationError(_("Send a picture in one of the formats: %(formats)s."),
-                              params={"formats": ", ".join(PHOTO_FORMATS)}, code="photo_format")
+        raise ValidationError(_("Send a picture of at most %(megapixels)s megapixels in one of the formats: "
+                                "%(formats)s."),
+                              params={"megapixels": MAX_PHOTO_PIXELS // 1_000_000, "formats": ", ".join(PHOTO_FORMATS)},
+                              code="photo_format")
 
 
 class ListingPhoto(BaseModel):

@@ -8,7 +8,6 @@ import tempfile
 import threading
 import time
 import uuid
-import warnings
 from io import StringIO
 from pathlib import Path
 from typing import Any
@@ -24,7 +23,13 @@ from PIL import Image
 from rest_framework.test import APIClient
 
 from apps.common.tests.factories import bearer, create_landlord, create_listing
-from apps.listings.constants import MAX_PHOTO_REQUEST_SIZE, MAX_PHOTO_SIZE, MAX_PHOTOS, PHOTO_FORMATS
+from apps.listings.constants import (
+    MAX_PHOTO_PIXELS,
+    MAX_PHOTO_REQUEST_SIZE,
+    MAX_PHOTO_SIZE,
+    MAX_PHOTOS,
+    PHOTO_FORMATS,
+)
 from apps.listings.models import Listing, ListingPhoto
 from apps.listings.repositories import ListingPhotoRepository
 from apps.listings.services import ListingPhotoService
@@ -40,23 +45,27 @@ def image_file(name: str = "room.png", kind: str = "PNG", padding: int = 0) -> S
     return SimpleUploadedFile(name, buffer.getvalue() + b"\0" * padding)
 
 
+def plain_picture(pixels: int) -> bytes:
+    """Return a small PNG of one colour with this many pixels: a file of kilobytes whatever the number."""
+    buffer = io.BytesIO()
+    Image.new("1", (pixels // 1000, 1000)).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
 def broken_pictures() -> dict[str, bytes]:
     """Return files that are no whole picture Pillow may decode, by name.
 
     The first half of a 64x64 picture of grey noise in every format of PHOTO_FORMATS: its header is whole, its pixels
-    are not. And a few kilobytes of PNG that unpack into hundreds of megabytes: over Image.MAX_IMAGE_PIXELS Pillow
-    only warns, over twice as many its open() raises DecompressionBombError.
+    are not. And a few kilobytes of PNG that unpack into many megabytes: Pillow itself opens the one just over
+    MAX_PHOTO_PIXELS, over twice Image.MAX_IMAGE_PIXELS its open() raises DecompressionBombError.
     """
     pictures = {}
     for kind in PHOTO_FORMATS:
         buffer = io.BytesIO()
         Image.effect_noise((64, 64), 64).convert("RGB").save(buffer, kind)
         pictures[f"cut {kind}"] = buffer.getvalue()[:len(buffer.getvalue()) // 2]
-    for times in (1.5, 2.5):
-        side = int((times * Image.MAX_IMAGE_PIXELS) ** 0.5)
-        buffer = io.BytesIO()
-        Image.new("1", (side, side)).save(buffer, "PNG")
-        pictures[f"{times} x MAX_IMAGE_PIXELS"] = buffer.getvalue()
+    pictures["over MAX_PHOTO_PIXELS"] = plain_picture(MAX_PHOTO_PIXELS + 1000)
+    pictures["over the limit of Pillow"] = plain_picture(3 * Image.MAX_IMAGE_PIXELS)
     return pictures
 
 
@@ -134,10 +143,9 @@ class PhotoUploadTests(PhotoTestCase):
         self.assertFalse(ListingPhoto.objects.exists())
 
     def test_broken_picture_is_400(self) -> None:
-        """A cut PNG, JPEG or WebP and a picture of more pixels than Pillow decodes: 400, no photo row."""
+        """A cut PNG, JPEG or WebP and a picture of more than MAX_PHOTO_PIXELS: 400, no photo row."""
         for name, content in broken_pictures().items():
-            with self.subTest(name), warnings.catch_warnings():
-                warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+            with self.subTest(name):
                 self.image_error(self.upload(self.owner, self.listing.pk, SimpleUploadedFile("room.png", content)))
                 self.assertFalse(ListingPhoto.objects.exists())
 
@@ -146,12 +154,19 @@ class PhotoUploadTests(PhotoTestCase):
         whole = image_file().read()
         pictures = {"cut 8x8 PNG": whole[:-12], **broken_pictures()}
         for name, content in pictures.items():
-            with self.subTest(name), warnings.catch_warnings():
-                warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+            with self.subTest(name):
                 with self.assertRaises(ValidationError) as ctx:
                     ListingPhotoService().add_photo(self.listing, SimpleUploadedFile("room.png", content))
                 self.assertEqual(set(ctx.exception.message_dict), {"image"})
                 self.assertFalse(ListingPhoto.objects.exists())
+
+    def test_largest_picture_is_accepted_and_the_error_of_a_larger_one_names_the_limit(self) -> None:
+        """MAX_PHOTO_PIXELS pixels are taken; the text of the refusal gives the limit in megapixels."""
+        largest, larger = (SimpleUploadedFile("room.png", plain_picture(pixels))
+                           for pixels in (MAX_PHOTO_PIXELS, MAX_PHOTO_PIXELS + 1000))
+        self.assertEqual(self.upload(self.owner, self.listing.pk, largest).status_code, 201)
+        self.assertIn(f"{MAX_PHOTO_PIXELS // 1_000_000} megapixels",
+                      self.image_error(self.upload(self.owner, self.listing.pk, larger)))
 
     def test_picture_of_another_format_is_400(self) -> None:
         """A GIF is a picture, but not one of PHOTO_FORMATS; the text names the formats."""
@@ -264,6 +279,15 @@ class PhotoCardTests(PhotoTestCase):
         self.assertEqual([photo["id"] for photo in photos], [str(earlier.pk), str(later.pk)])
         self.assertEqual(photos[0], {"id": str(earlier.pk), "position": 1,
                                      "url": f"http://testserver/media/{earlier.image.name}"})
+
+    def test_catalog_gives_the_first_photo_as_cover(self) -> None:
+        """cover: the address of the photo with the smallest position; null for a listing without photos."""
+        create_listing(owner=self.other, title="No photos")
+        stored_photo(self.listing, 5)
+        first = stored_photo(self.listing, 1)
+        covers = {item["id"]: item["cover"] for item in self.client.get("/api/v1/listings/").json()["results"]}
+        self.assertEqual(covers.pop(str(self.listing.pk)), f"http://testserver/media/{first.image.name}")
+        self.assertEqual(list(covers.values()), [None])
 
     def test_deleted_listing_is_not_shown_with_its_photos(self) -> None:
         """A softly deleted listing is 404; its photo rows stay in the database with it."""

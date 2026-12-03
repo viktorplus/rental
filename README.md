@@ -90,6 +90,7 @@ python manage.py runserver
 |---|---|
 | `price_min`, `price_max` | цена ночи от и до, включительно |
 | `rooms_min`, `rooms_max` | комнат от и до, включительно |
+| `guests` | объявления, которые принимают столько гостей; от `MIN_GUESTS` до `MAX_GUESTS` |
 | `housing_type` | тип жилья: `apartment`, `house`, `studio`, `room` |
 | `location` | часть названия города, района или земли, без учёта регистра |
 | `search` | слова в заголовке или описании, без учёта регистра |
@@ -97,22 +98,22 @@ python manage.py runserver
 | `ordering` | `price`, `created_at`, `reviews_count`, `views_count` (с минусом — по убыванию); без параметра — новые сверху |
 
 Параметры складываются: `?location=berlin&price_max=100&ordering=price`; пустой параметр не применяется. Неверное
-значение — 400 `invalid` с ошибкой в `fields` под именем параметра: не число в `price_min`, неизвестный
-`housing_type`, неизвестное поле в `ordering`, `price_min` больше `price_max`, одна из дат `available_from`,
-`available_to` без другой, а также даты, которые не примет бронь: выезд не позже заезда, заезд в прошлом или дальше
-`MAX_DAYS_AHEAD` дней, ночей больше `MAX_NIGHTS`. `listings/my/` фильтры не применяет.
+значение — 400 `invalid` с ошибкой в `fields` под именем параметра: не число в `price_min`, дробь в `guests`,
+неизвестный `housing_type`, неизвестное поле в `ordering`, `price_min` больше `price_max`, одна из дат
+`available_from`, `available_to` без другой, а также даты, которые не примет бронь: выезд не позже заезда, заезд в
+прошлом или дальше `MAX_DAYS_AHEAD` дней, ночей больше `MAX_NIGHTS`. `listings/my/` фильтры не применяет.
 
 ### Фото объявлений
 
 Фото — отдельная таблица `ListingPhoto`, у объявления их не больше `MAX_PHOTOS`. Владелец добавляет фото запросом
 `POST listings/{pk}/photos/` (`multipart/form-data`, файл в поле `image`), ответ 201 — `id`, `url`, `position`; новое
 фото встаёт последним. Лимит проверяется под блокировкой строки объявления, поэтому два одновременных запроса не
-превысят его. Не картинка, обрезанная или повреждённая картинка, слишком большая по пикселям, не из `PHOTO_FORMATS`,
-файл больше `MAX_PHOTO_SIZE` или фото уже `MAX_PHOTOS` — 400 `invalid` с текстом в `fields.image` (константы —
-`apps/listings/constants/__init__.py`). `DELETE listings/{pk}/photos/{photo_pk}/` — 204, файл стирается с диска после
-коммита; чужое или неизвестное фото — 404 `photo_not_found`. Проверки входа, роли и владельца — те же, что у
-`PATCH listings/{pk}/`. Карточка `listings/{pk}/` отдаёт `photos` по `position`, каталог — `cover`: адрес первого фото
-или `null`.
+превысят его. Не картинка, обрезанная или повреждённая картинка, больше `MAX_PHOTO_PIXELS` пикселей, не из
+`PHOTO_FORMATS`, файл больше `MAX_PHOTO_SIZE` или фото уже `MAX_PHOTOS` — 400 `invalid` с текстом в `fields.image`
+(константы — `apps/listings/constants/__init__.py`). `DELETE listings/{pk}/photos/{photo_pk}/` — 204, файл стирается с
+диска после коммита; чужое или неизвестное фото — 404 `photo_not_found`. Проверки входа, роли и владельца — те же, что
+у `PATCH listings/{pk}/`. Карточка `listings/{pk}/` отдаёт `photos` по `position`, каталог — `cover`: адрес первого
+фото или `null`.
 
 Файлы лежат в `media/` (в git не попадает), `url` — полный адрес с путём `/media/…`, имя файла случайное, расширение — по формату
 картинки. `seed` кладёт каждому объявлению фото по типу жилья из `apps/common/demo/photos/`, `seed --clear` стирает

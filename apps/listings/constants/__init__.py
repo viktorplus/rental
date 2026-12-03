@@ -21,6 +21,8 @@ MAX_PHOTO_SIZE = MAX_PHOTO_SIZE_MB * 1024 * 1024
 # The whole upload request: the file plus room for the multipart boundaries and headers (64 KB).
 MAX_PHOTO_REQUEST_SIZE = MAX_PHOTO_SIZE + 64 * 1024
 MAX_PHOTOS = 10
+# The most pixels of a picture. A decoded pixel takes 3-4 bytes of memory whatever the size of the file.
+MAX_PHOTO_PIXELS = 25_000_000
 # The suffix of a stored file by its Pillow format: the name of the sent file does not count.
 PHOTO_SUFFIXES = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
 PHOTO_FORMATS = tuple(PHOTO_SUFFIXES)

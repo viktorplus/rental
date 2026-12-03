@@ -18,6 +18,7 @@ from apps.common.tests.factories import (
     create_tenant,
     create_user,
 )
+from apps.listings.constants import MAX_GUESTS, MIN_GUESTS
 from apps.listings.models import Address, City, District, Land, Listing
 from apps.users.constants import LANDLORD_GROUP
 from apps.users.models import User
@@ -47,11 +48,13 @@ class ListingSearchTests(TestCase):
         munich, schwabing = create_place("Bayern", "München", "Schwabing")
         cls.landlord = create_landlord()
         create_listing(owner=cls.landlord, address=address_in(berlin, mitte), title="Altbau mit Garten",
-                       description="Hell", price=50, rooms=1, housing_type="studio")
+                       description="Hell", price=50, rooms=1, max_guests=2,
+                       housing_type="studio")
         create_listing(owner=cls.landlord, address=address_in(munich, schwabing), title="Loft",
-                       description="Nahe der Uni", price=120, rooms=3, housing_type="apartment")
+                       description="Nahe der Uni", price=120, rooms=3, max_guests=4,
+                       housing_type="apartment")
         create_listing(owner=cls.landlord, address=address_in(munich), title="Haus am See", description="Ruhig",
-                       price=200, rooms=5, housing_type="house")
+                       price=200, rooms=5, max_guests=MAX_GUESTS, housing_type="house")
         create_listing(owner=cls.landlord, address=address_in(berlin, mitte), title="Hidden Garten Haus",
                        description="Uni", price=100, rooms=3, housing_type="house", is_active=False)
         create_listing(owner=create_user("new@example.com", LANDLORD_GROUP), address=address_in(munich),
@@ -75,6 +78,10 @@ class ListingSearchTests(TestCase):
             ({"rooms_min": 3}, [c, b]),
             ({"rooms_max": 1}, [a]),
             ({"rooms_min": 2, "rooms_max": 4}, [b]),
+            ({"guests": MIN_GUESTS}, [c, b, a]),
+            ({"guests": 4}, [c, b]),
+            ({"guests": 5}, [c]),
+            ({"guests": MAX_GUESTS}, [c]),
             ({"housing_type": "house"}, [c]),
             ({"location": "mitte"}, [a]),
             ({"location": "München"}, [c, b]),
@@ -97,10 +104,19 @@ class ListingSearchTests(TestCase):
                 self.assertEqual(self.titles(**params), expected)
 
     def test_wrong_values_are_400_with_fields(self) -> None:
-        """A value that is not a number or a choice, an unknown ordering, min above max: 400 invalid, one key."""
+        """Not a number or a choice, half a room or guest, guests out of bounds, an unknown ordering, min above max.
+
+        Each is 400 invalid with the one parameter under fields.
+        """
         table = [
             ({"price_min": "cheap"}, "price_min"),
             ({"rooms_max": "two"}, "rooms_max"),
+            ({"guests": MIN_GUESTS - 1}, "guests"),
+            ({"guests": MAX_GUESTS + 1}, "guests"),
+            ({"guests": "many"}, "guests"),
+            ({"guests": "2.5"}, "guests"),
+            ({"rooms_min": "2.5"}, "rooms_min"),
+            ({"rooms_max": "2.5"}, "rooms_max"),
             ({"housing_type": "castle"}, "housing_type"),
             ({"ordering": "title"}, "ordering"),
             ({"ordering": "price,-owner"}, "ordering"),
