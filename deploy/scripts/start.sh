@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Starts a stopped server, points ALLOWED_HOSTS at its (possibly new) IP and checks the app.
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+aws_only
 check_tools
 ID="$(server_id)"
 [ -n "$ID" ] || die "the server is not created - run deploy.cmd first"

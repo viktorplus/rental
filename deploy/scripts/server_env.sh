@@ -1,9 +1,10 @@
 #!/bin/bash
-# Runs ON the server (ec2-user): creates ~/app/.env once, with secrets generated here; on every run sets ALLOWED_HOSTS.
+# Runs ON the server (SSH_USER of config.env): creates APP_HOME/.env once, with secrets generated here; on every run sets
+# the address, the domain (may be empty) and the network of the shared Caddy (may be empty).
 # Prints NEW_ENV when .env was created now (deploy.sh then fills the database). Values are never printed.
 set -euo pipefail
-IP="$1"
-cd ~/app
+APP="$1" IP="$2" DOMAIN="$3" NETWORK="$4"
+cd "$APP"
 setv() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else echo "$1=$2" >> .env; fi; }
 gen() { openssl rand -hex "$1"; }
 
@@ -27,3 +28,10 @@ fi
 grep -q "^WEB_BIND=" .env || echo "WEB_BIND=0.0.0.0" >> .env
 # localhost: the container health check calls the app by this name
 setv ALLOWED_HOSTS "$IP,localhost"
+# settings.py reads the domain; docker compose reads COMPOSE_FILE, so every command here, the timers and the
+# auto-update take the same files
+setv SITE_DOMAIN "$DOMAIN"
+setv PROXY_NETWORK "$NETWORK"
+if [ -n "$NETWORK" ]; then setv COMPOSE_FILE docker-compose.yml:docker-compose.proxy.yml
+elif [ -n "$DOMAIN" ]; then setv COMPOSE_FILE docker-compose.yml:docker-compose.caddy.yml
+else setv COMPOSE_FILE docker-compose.yml; fi

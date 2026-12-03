@@ -112,6 +112,18 @@ REST_FRAMEWORK = {
     "NUM_PROXIES": 0,
 }
 
+# The domain of the site, "rental.example.com"; empty: the site answers over HTTP by the address of the server.
+# With a domain one proxy (Caddy) takes HTTPS and is the only one who reaches this process: its headers are trusted.
+SITE_DOMAIN = env.str("SITE_DOMAIN", default="")
+if SITE_DOMAIN:
+    ALLOWED_HOSTS.append(SITE_DOMAIN)
+    CSRF_TRUSTED_ORIGINS = [f"https://{SITE_DOMAIN}"]
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    # The visitor is the last address of X-Forwarded-For, the one the proxy wrote; what stands before it can be forged.
+    REST_FRAMEWORK["NUM_PROXIES"] = 1
+
 SIMPLE_JWT = {
     # A short access token: a stolen one soon stops working; the refresh token saves logging in again.
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),

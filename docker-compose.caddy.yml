@@ -1,0 +1,28 @@
+# The site on its own domain over HTTPS, on top of docker-compose.yml: Caddy gets the certificate of SITE_DOMAIN
+# (Let's Encrypt), renews it and sends http:// to https://. The server turns this file on by COMPOSE_FILE in .env
+# (deploy/scripts/server_env.sh).
+services:
+  web:
+    # only Caddy reaches web, inside the compose network: nobody can write X-Forwarded-For past it
+    ports: !reset []
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    command: caddy reverse-proxy --from ${SITE_DOMAIN} --to web:8000
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - web
+    volumes:
+      # the certificate survives a new container: Let's Encrypt limits how many it gives a week
+      - caddy_data:/data
+
+volumes:
+  caddy_data:

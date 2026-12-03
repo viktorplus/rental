@@ -2,6 +2,7 @@
 # Deletes everything deploy.sh created in AWS (server, security group, Elastic IP, key pair) and the local state.
 # Works for a running or a stopped server. terraform/.terraform.lock.hcl stays: it is part of the project (git).
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+aws_only
 check_tools
 
 echo "The server $NAME (running or stopped, with its database), the security group,"

@@ -14,8 +14,8 @@ PLUGINS=/usr/local/lib/docker/cli-plugins
 dnf update -y
 dnf install -y docker
 systemctl enable --now docker
-# ec2-user runs docker without sudo (from the next SSH login)
-usermod -aG docker ec2-user
+# ${ssh_user} runs docker without sudo (from the next SSH login)
+usermod -aG docker ${ssh_user}
 
 # Compose and Buildx are docker plugins; Amazon Linux has no packages for them, they come from GitHub releases
 mkdir -p $PLUGINS
@@ -31,5 +31,5 @@ chmod +x $PLUGINS/docker-compose $PLUGINS/docker-buildx
 docker compose version
 docker buildx version
 
-mkdir -p /home/ec2-user/app
-chown ec2-user:ec2-user /home/ec2-user/app
+mkdir -p ${app_home}
+chown ${ssh_user}:${ssh_user} ${app_home}

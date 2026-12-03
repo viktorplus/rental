@@ -1,11 +1,11 @@
-# Деплой одним кликом (AWS EC2 + Docker)
+# Деплой одним кликом (AWS EC2 или свой сервер + Docker)
 
 Короткая памятка: что запустить и что делает каждый файл.
 
 Двойной клик — и проект (папка над `deploy/`, `APP_DIR=..`) работает на сервере в AWS: Terraform создаёт сервер,
 последний коммит уходит по SSH, `.env` с паролями создаётся на самом сервере, `docker compose up -d --build`
-поднимает MySQL и приложение, база наполняется `seed`, `complete_bookings` запускается раз в час,
-`geocode_addresses` — раз в сутки.
+поднимает MySQL и приложение, база наполняется `seed`, четыре таймера запускают команды проекта: раз в час
+`complete_bookings` и `translate_listings`, раз в сутки `geocode_addresses` и `rate_listings`.
 
 | Файл | Что делает |
 |---|---|
@@ -15,7 +15,7 @@
 | `destroy.cmd` | удаляет всё созданное в AWS — у работающего и у остановленного сервера: сервер (вместе с базой), Elastic IP, группу безопасности, ключевую пару; затем — локальное состояние |
 | `ssh.cmd` | терминал на сервере; проект — в `~/app` |
 | `autoupdate.cmd` | один раз: сервер забирает ветку `deploy` с GitHub своим ключом только для чтения и пересобирает контейнеры |
-| `config.env` | регион, тип сервера, имя, Elastic IP, папка проекта, что проверить и чем наполнить базу |
+| `config.env` | куда выкладывать (`TARGET`), домен (`SITE_DOMAIN`), регион, тип сервера, имя, Elastic IP, папка проекта здесь и на сервере (`APP_HOME`), пользователь сервера, что проверить и чем наполнить базу |
 | `scripts/` | сами сценарии (Git Bash); `server_*.sh` выполняются на сервере |
 | `terraform/` | описание сервера: `main.tf`, первый запуск `user_data.sh`, версия провайдера `.terraform.lock.hcl` |
 
@@ -48,7 +48,8 @@
 2. GitHub → Settings → Deploy keys → Add deploy key; «Allow write access» не ставить. Ответ `y`.
 3. `~/app` становится клоном ветки `deploy` (`.env` сохраняется), таймер `app-autoupdate` проверяет её раз в минуту.
 
-После этого `deploy.cmd` код не заливает — обновление идёт через `git push`. Журнал: `journalctl -u app-autoupdate`.
+После этого `deploy.cmd` код не заливает — обновление идёт через push в `main` (`develop` сервер не
+трогает). Журнал: `journalctl -u app-autoupdate`.
 После `destroy.cmd` удалите Deploy key на GitHub.
 
 ## IP-адрес и деньги
@@ -73,10 +74,12 @@
 - `docker compose exec web python manage.py complete_bookings` — то же, что делает таймер раз в час
 - `docker compose ps`, `docker compose logs web`, `docker compose restart web`
 - `systemctl list-timers complete-bookings`, `journalctl -u complete-bookings` — расписание и его журнал
+- `docker compose exec web python manage.py translate_listings`, `rate_listings` — переводы объявлений и ИИ-рейтинг,
+  то же, что делают их таймеры; `GEMINI_API_KEY` в `.env` пустой — команды ничего не отправляют
 - `docker compose exec web python manage.py geocode_addresses` — то же, что делает таймер раз в сутки: координаты
   адресов, которым их не нашли при сохранении; `NOMINATIM_USER_AGENT` в `.env` пустой — команда ничего не отправляет
   (впишите его в `~/app/.env`, затем `docker compose up -d web`)
-- `systemctl list-timers geocode-addresses`, `journalctl -u geocode-addresses` — его расписание и журнал
+- `systemctl list-timers`, `journalctl -u geocode-addresses` — расписание всех таймеров и журнал одного
 
 `migrate` вручную не нужен: контейнер `web` применяет миграции сам при каждом запуске. `seed --clear` на сервере
 запрещён (`DEBUG=False`).
@@ -84,10 +87,17 @@
 **Нельзя на сервере** — разойдётся с репозиторием: `makemigrations`, правка файлов в `~/app`, `pip install` в
 контейнере. Всё это — у себя, коммит, затем до автообновления — `deploy.cmd`, после `autoupdate.cmd` — `git push`.
 
+## Домен и свой сервер
+
+- `SITE_DOMAIN=rental.example.com` — HTTPS через Caddy; сначала запись DNS типа A на IP сервера, затем `deploy.cmd`.
+- `TARGET=ssh` — готовый сервер с Docker: `SSH_TARGET`, `APP_HOME` и, если сайты на нём уже обслуживает общий Caddy,
+  `PROXY_NETWORK`. AWS CLI и Terraform не нужны; `start.cmd`, `stop.cmd`, `destroy.cmd` не работают. Подробно —
+  `README.md` проекта, раздел «Домен и HTTPS».
+
 ## Что создаётся в AWS
 
 - сервер EC2 Amazon Linux 2023 (`INSTANCE_TYPE`, диск `VOLUME_SIZE` ГБ, шифрованный), тег `Name = NAME`;
-- группа безопасности `NAME`: порт 22 — только с вашего IP, порт 80 — всем;
+- группа безопасности `NAME`: порт 22 — только с вашего IP, порт 80 (с доменом и 443) — всем;
 - Elastic IP с тегом `Name = NAME` — если `ELASTIC_IP=yes`;
 - ключевая пара `NAME`; закрытый ключ — в `.state/NAME.pem` (в `.gitignore`).
 
@@ -99,5 +109,6 @@
 - **Docker не установился** — `ssh.cmd`, затем `sudo tail -50 /var/log/user-data.log`.
 - **Удалили `.state` или `terraform.tfstate` до `destroy.cmd`** — Terraform больше не знает о сервере: удалите
   сервер, Elastic IP, группу и ключевую пару с именем `NAME` в консоли EC2 вручную.
-- **HTTPS нет**: пароль и токены идут по сети открытым текстом. Для учебного сервера допустимо, для настоящего
-  сервиса нужен домен и сертификат.
+- **HTTPS нет**: без домена пароль и токены идут по сети открытым текстом. Домен — `SITE_DOMAIN` в `config.env`.
+- **Домен есть, а `https://` не отвечает** — `ssh.cmd`, затем `cd app && docker compose logs caddy`: видно, почему
+  Let's Encrypt не дал сертификат (чаще всего запись DNS ведёт не на этот сервер).

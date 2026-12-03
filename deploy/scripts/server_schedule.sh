@@ -1,30 +1,35 @@
 #!/bin/bash
-# Runs ON the server as root (deploy.sh: sudo bash -s): systemd timers run commands in the web container.
-# complete-bookings, every hour: past confirmed bookings become completed, unanswered requests past check-in become
-# expired. geocode-addresses, once a day: addresses that got no coordinates when they were saved (no network, not
-# found) get another try; with an empty NOMINATIM_USER_AGENT in .env the command sends nothing.
-# Safe to run again: the files are rewritten, the timers stay on.
-# Log: journalctl -u complete-bookings, journalctl -u geocode-addresses
+# Runs ON the server as root (deploy.sh: sudo bash -s APP_HOME): systemd timers run commands in the web container as the
+# user who came over SSH. Safe to run again: the files are rewritten, the timers stay on.
+# Log of a timer: journalctl -u <its name>, complete-bookings for example.
 set -euo pipefail
+APP="$1"
 
-cat > /etc/systemd/system/complete-bookings.service <<'EOF'
+# timer NAME WHEN COMMAND DESCRIPTION: WHEN is hourly or daily, COMMAND is a command of manage.py
+timer() {
+  # on a shared server the name may be taken by another project: its timer stays as it is
+  if [ -f "/etc/systemd/system/$1.service" ] && ! grep -qxF "WorkingDirectory=$APP" "/etc/systemd/system/$1.service"; then
+    echo "$1.service on the server belongs to another folder, it is not changed" >&2
+    exit 1
+  fi
+  cat > "/etc/systemd/system/$1.service" <<EOF
 [Unit]
-Description=Complete past bookings and expire stale requests
+Description=$4
 After=docker.service
 
 [Service]
 Type=oneshot
-User=ec2-user
-WorkingDirectory=/home/ec2-user/app
-ExecStart=/usr/bin/docker compose exec -T web python manage.py complete_bookings
+User=$SUDO_USER
+WorkingDirectory=$APP
+ExecStart=/usr/bin/docker compose exec -T web python manage.py $3
 EOF
 
-cat > /etc/systemd/system/complete-bookings.timer <<'EOF'
+  cat > "/etc/systemd/system/$1.timer" <<EOF
 [Unit]
-Description=Run complete-bookings every hour
+Description=Run $1 $2
 
 [Timer]
-OnCalendar=hourly
+OnCalendar=$2
 # a run missed while the server was stopped happens right after the start
 Persistent=true
 
@@ -32,32 +37,16 @@ Persistent=true
 WantedBy=timers.target
 EOF
 
-cat > /etc/systemd/system/geocode-addresses.service <<'EOF'
-[Unit]
-Description=Look up the coordinates of addresses without them
-After=docker.service
+  systemctl daemon-reload
+  systemctl enable --now "$1.timer"
+  echo "$1.timer ($2): $(systemctl is-active "$1.timer")"
+}
 
-[Service]
-Type=oneshot
-User=ec2-user
-WorkingDirectory=/home/ec2-user/app
-ExecStart=/usr/bin/docker compose exec -T web python manage.py geocode_addresses
-EOF
-
-cat > /etc/systemd/system/geocode-addresses.timer <<'EOF'
-[Unit]
-Description=Run geocode-addresses once a day
-
-[Timer]
-OnCalendar=daily
-# a run missed while the server was stopped happens right after the start
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-EOF
-
-systemctl daemon-reload
-systemctl enable --now complete-bookings.timer geocode-addresses.timer
-echo "complete-bookings.timer: $(systemctl is-active complete-bookings.timer)"
-echo "geocode-addresses.timer: $(systemctl is-active geocode-addresses.timer)"
+# Past confirmed bookings become completed, unanswered requests past check-in become expired
+timer complete-bookings hourly complete_bookings "Complete past bookings and expire stale requests"
+# Addresses saved without coordinates get another try; with an empty NOMINATIM_USER_AGENT nothing is sent
+timer geocode-addresses daily geocode_addresses "Look up the coordinates of addresses without them"
+# New and changed listings get their translations; with an empty GEMINI_API_KEY nothing is sent
+timer translate-listings hourly translate_listings "Translate new and changed listings"
+# The AI rating of listings by their reviews; with an empty GEMINI_API_KEY nothing is sent
+timer rate-listings daily rate_listings "Rate listings by their reviews"

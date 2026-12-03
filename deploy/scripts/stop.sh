@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Stops the server: EC2 hours stop; the disk (and the Elastic IP, if on) are still billed. Data stays.
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+aws_only
 check_tools
 ID="$(server_id)"
 [ -n "$ID" ] || die "the server is not created - nothing to stop"

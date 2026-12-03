@@ -14,13 +14,11 @@ esac
 # The server reads over SSH with its deploy key, so the address is the SSH one even if origin is https
 REPO="git@github.com:${path%.git}.git"
 
-[ -n "$(server_id)" ] && [ -s "$KEY" ] || die "the server is not deployed - run deploy.cmd first"
-IP="$(server_ip)"
-[ -n "$IP" ] || die "the server is stopped - run start.cmd first"
+find_server
 echo "server: $IP, repository: $REPO"
 
 say "Deploy key of the server (github.com is checked against its published key)"
-pub="$(ssh_srv "bash -s key" < "$HERE/scripts/server_autoupdate.sh")"
+pub="$(ssh_srv "bash -s '$APP_HOME' key" < "$HERE/scripts/server_autoupdate.sh")"
 cat <<EOF
 
 $pub
@@ -30,9 +28,9 @@ Title - any (for example, server); "Allow write access" stays OFF: the server on
 EOF
 confirm "Is the key added?"
 
-say "~/app becomes a clone of the deploy branch (.env and backups/ stay), timer every minute"
-ssh_srv "bash -s clone $REPO" < "$HERE/scripts/server_autoupdate.sh"
+say "$APP_HOME becomes a clone of the deploy branch (.env and backups/ stay), timer every minute"
+ssh_srv "bash -s '$APP_HOME' clone $REPO" < "$HERE/scripts/server_autoupdate.sh"
 
 say "Done"
-echo "Now: commit -> git push -> green checks on GitHub -> in 1-2 minutes the server runs the new code."
-echo "Server log: ssh.cmd, then journalctl -u app-autoupdate"
+echo "Now: merge develop into main -> git push -> green checks on GitHub -> in 1-2 minutes the server runs the new code."
+echo "Server log: ssh.cmd, then journalctl -u $(basename "$APP_HOME")-autoupdate"

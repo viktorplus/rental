@@ -1,0 +1,25 @@
+# The site behind the Caddy that already runs on the server, on top of docker-compose.yml: web joins its network
+# (PROXY_NETWORK) as rental-web and is published nowhere else. The server turns this file on by COMPOSE_FILE in .env
+# (deploy/scripts/server_env.sh).
+services:
+  db:
+    # only web needs the database: it stays out of the shared network and takes no port of the server
+    ports: !reset []
+    networks:
+      default:
+        # a name of its own: the shared network may have a db of another site
+        aliases: [rental-db]
+
+  web:
+    ports: !reset []
+    environment:
+      DB_HOST: rental-db
+    networks:
+      default:
+      proxy:
+        aliases: [rental-web]
+
+networks:
+  proxy:
+    name: ${PROXY_NETWORK}
+    external: true

@@ -38,6 +38,18 @@ resource "aws_security_group" "web" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
+  # Only with SITE_DOMAIN in config.env: Caddy listens there
+  dynamic "ingress" {
+    for_each = var.https ? [443] : []
+    content {
+      description = "HTTPS from the internet"
+      from_port   = 443
+      to_port     = 443
+      protocol    = "tcp"
+      cidr_blocks = ["0.0.0.0/0"]
+    }
+  }
+
   egress {
     from_port   = 0
     to_port     = 0
@@ -66,7 +78,7 @@ resource "aws_instance" "web" {
   vpc_security_group_ids      = [aws_security_group.web.id]
 
   # Installs Docker, Compose and Buildx only; code and .env arrive later over SSH (user_data is visible in the console)
-  user_data = file("${path.module}/user_data.sh")
+  user_data = templatefile("${path.module}/user_data.sh", { ssh_user = var.ssh_user, app_home = var.app_home })
 
   # IMDSv2 only
   metadata_options {
@@ -101,6 +113,11 @@ variable "elastic_ip" {
   default = false
 }
 
+variable "https" {
+  type    = bool
+  default = false
+}
+
 variable "region" { type = string }
 variable "name" { type = string }
 variable "instance_type" { type = string }
@@ -108,6 +125,16 @@ variable "volume_size" { type = number }
 variable "vpc_id" { type = string }
 variable "subnet_id" { type = string }
 variable "ssh_allowed_cidr" { type = string }
+
+# SSH_USER and APP_HOME of config.env; the defaults are for a terraform.tfvars written before these two lines
+variable "ssh_user" {
+  type    = string
+  default = "ec2-user"
+}
+variable "app_home" {
+  type    = string
+  default = "/home/ec2-user/app"
+}
 
 # Without Elastic IP this is the address at apply time; the scripts ask AWS for the current one
 output "public_ip" {

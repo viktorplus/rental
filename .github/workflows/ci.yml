@@ -1,13 +1,13 @@
-# Checks on GitHub: on every push to main and every pull request - ruff, Django checks, migrations and tests on SQLite,
-# the same tests on MySQL, and the image build. After all three are green on a push to main the deploy branch moves to
-# that commit; the server pulls deploy itself (deploy/autoupdate.cmd). No secrets here and none in the repository
-# settings: GitHub never connects to the server.
+# Checks on GitHub: on every push to develop (work) and main (ready), and every pull request - ruff, Django checks,
+# migrations and tests on SQLite, the same tests on MySQL, and the image build. After all three are green on a push to
+# main the deploy branch moves to that commit; the server pulls deploy itself (deploy/autoupdate.cmd). No secrets here
+# and none in the repository settings: GitHub never connects to the server.
 # Every action is pinned by the full hash of its commit (the tag in the comment): a tag can be moved, a hash cannot.
 name: checks
 
 on:
   push:
-    branches: [main]
+    branches: [develop, main]
   pull_request:
 
 # The token of the workflow only reads the code; the deploy-branch job asks for more itself.
@@ -94,7 +94,7 @@ jobs:
         run: docker build .
 
   deploy-branch:
-    # only after all three checks are green, only for a push to main (a pull request does not move it)
+    # only after all three checks are green, only for a push to main (develop and a pull request do not move it)
     needs: [checks, mysql, image]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

@@ -491,21 +491,23 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build --w
 
 ## Сервер в AWS
 
-Папка `deploy/` поднимает проект на одном сервере EC2 — те же контейнеры `db` и `web`. Нужны Git for Windows,
-AWS CLI v2 (`aws configure`) и Terraform; памятка по файлам — `deploy/README.md`.
+Папка `deploy/` поднимает проект на одном сервере EC2 — те же контейнеры `db` и `web`. Нужны Git for Windows, AWS CLI
+v2 (`aws configure`) и Terraform; памятка по файлам — `deploy/README.md`. Готовый сервер вместо AWS и домен с HTTPS —
+раздел «Домен и HTTPS».
 
 1. Проверьте `deploy/config.env` (регион, тип сервера, `NAME`, `ELASTIC_IP`). Секретов там нет: ключи AWS — в
    `~/.aws/credentials`, пароли приложения создаются на сервере.
 2. Закоммитьте проект: на сервер уходит последний коммит (`git archive HEAD`) без папки `deploy/`.
-3. `deploy/deploy.cmd`, ответ `y`. Скрипт создаёт ключ, группу безопасности (22 — только ваш адрес, 80 — всем),
-   сервер и адрес, заливает код, пишет на сервере `.env` (`DEBUG=False`, `WEB_PORT`, `WEB_BIND=0.0.0.0`, случайные
-   пароли), запускает `docker compose up -d --build`, один раз `seed` и ставит таймеры: `complete_bookings` раз в час
-   и `geocode_addresses` раз в сутки. `NOMINATIM_USER_AGENT` на сервере пустой — впишите его в `~/app/.env`
-   (`ssh.cmd`) и выполните `docker compose up -d web`. В конце скрипт печатает адрес Swagger и `base_url` для Postman.
+3. `deploy/deploy.cmd`, ответ `y`. Скрипт создаёт ключ, группу безопасности (22 — только ваш адрес, 80 — всем), сервер
+   и адрес, заливает код, пишет на сервере `.env` (`DEBUG=False`, `WEB_PORT`, `WEB_BIND=0.0.0.0`, случайные пароли),
+   запускает `docker compose up -d --build`, один раз `seed` и ставит таймеры: `complete_bookings` и
+   `translate_listings` раз в час, `geocode_addresses` и `rate_listings` раз в сутки. `NOMINATIM_USER_AGENT` и
+   `GEMINI_API_KEY` на сервере пустые — впишите их в `~/app/.env` (`ssh.cmd`) и выполните `docker compose up -d web`.
+   В конце скрипт печатает адрес Swagger и `base_url` для Postman.
 4. `stop.cmd` — перерыв, `start.cmd` — продолжить, `destroy.cmd` — удалить всё, `ssh.cmd` — терминал на сервере.
 
 Состояние Terraform и ключ сервера (`deploy/.state/`, `deploy/terraform/`) в git не попадают, кроме
-`deploy/terraform/.terraform.lock.hcl`. HTTPS нет: пароли и токены идут открытым текстом.
+`deploy/terraform/.terraform.lock.hcl`. Без домена HTTPS нет: пароли и токены идут открытым текстом.
 
 Своя база на сервер: `./backup_mysql.sh`, затем `scp -i deploy/.state/<NAME>.pem -o
 UserKnownHostsFile=deploy/.state/known_hosts backups/mysql.sql ec2-user@<IP>:app/backups/` (папку `~/app/backups`
@@ -515,13 +517,26 @@ backups/mysql.sql && docker compose start web`. Новый `deploy.cmd` оста
 
 ## Автообновление
 
-Цепочка: push в `main` → проверки GitHub → ветка `deploy` → сервер.
+Цепочка: работа в `develop` → готовое в `main` → проверки GitHub → ветка `deploy` → сервер.
 
-- `.github/workflows/ci.yml` на каждый push в `main` и pull request запускает три проверки: `checks` (`ruff check .`,
-  `check`, `makemigrations --check --dry-run`, тесты на SQLite), `mysql` (те же тесты на MySQL 8.4) и `image`
-  (`docker build .`). Секретов нет: переменные для тестов — заглушки, `SECRET_KEY` создаётся в прогоне. Действия
-  GitHub закреплены полным хэшем коммита.
-- Когда все три проверки зелёные, job `deploy-branch` сдвигает ветку `deploy` на этот коммит (только вперёд, без
+| Ветка | Что в ней | Кто двигает |
+|---|---|---|
+| `develop` | текущая работа: коммиты и push сколько угодно, сервер их не видит | вы |
+| `main` | готовое: сюда вливается `develop` | вы |
+| `deploy` | то, что работает на сервере | только GitHub Actions, после зелёных проверок `main` |
+
+```bash
+git switch develop                                     # работа
+git push -u origin develop                             # проверки идут, сервер не меняется
+git switch main && git merge develop && git push       # готово: проверки, затем обновление сервера
+git switch develop                                     # работать дальше
+```
+
+- `.github/workflows/ci.yml` на каждый push в `develop` и `main` и pull request запускает три проверки: `checks`
+  (`ruff check .`, `check`, `makemigrations --check --dry-run`, тесты на SQLite), `mysql` (те же тесты на MySQL 8.4) и
+  `image` (`docker build .`). Секретов нет: переменные для тестов — заглушки, `SECRET_KEY` создаётся в прогоне.
+  Действия GitHub закреплены полным хэшем коммита.
+- Когда все три проверки `main` зелёные, job `deploy-branch` сдвигает ветку `deploy` на этот коммит (только вперёд, без
   `--force`). Красные проверки — `deploy` не двигается, сервер работает на прежнем коде.
 - Сервер раз в минуту (таймер systemd `app-autoupdate`) смотрит ветку `deploy`; есть новый коммит — обновляет код и
   выполняет `docker compose up -d --build`. `.env` и `backups/` при этом остаются.
@@ -532,8 +547,43 @@ backups/mysql.sql && docker compose start web`. Новый `deploy.cmd` оста
 2. GitHub: Settings → Deploy keys → Add deploy key, вставить ключ, «Allow write access» не ставить; ответить `y`.
 3. `~/app` на сервере становится клоном ветки `deploy`, таймер включается.
 
-Дальше вместо `deploy.cmd` — `git push`: через минуту-две после зелёных проверок сервер работает на новом коде.
+Дальше вместо `deploy.cmd` — push в `main`: через минуту-две после зелёных проверок сервер работает на новом коде.
 Журнал — `journalctl -u app-autoupdate` через `ssh.cmd`. После `destroy.cmd` удалите Deploy key в репозитории.
+
+## Домен и HTTPS
+
+По желанию: без домена сайт работает по адресу `http://<IP>/`.
+
+1. У регистратора домена — запись DNS типа A: имя сайта (`rental.example.com`) → IP сервера.
+2. `deploy/config.env`: `SITE_DOMAIN=rental.example.com`, затем `deploy.cmd`. Домен ещё не указывает на сервер — скрипт
+   остановится и скажет об этом.
+
+Рядом с `web` появляется контейнер `caddy` (`docker-compose.caddy.yml`): он получает и продлевает сертификат Let's
+Encrypt, переводит `http://` на `https://` и передаёт запросы в `web`, который наружу больше не публикуется. В AWS
+открывается порт 443. Убрать домен — `SITE_DOMAIN=` пусто и снова `deploy.cmd`.
+
+`SITE_DOMAIN` в `.env` сервера включает и настройки Django (`config/settings.py`): домен в `ALLOWED_HOSTS` и
+`CSRF_TRUSTED_ORIGINS`, cookie админки только по HTTPS, адреса фото с `https://`. Лимит входа считает посетителя по
+адресу, который записал Caddy: поддельный заголовок `X-Forwarded-For` его не обходит.
+
+### Свой сервер вместо AWS
+
+`TARGET=ssh` в `deploy/config.env` — выложить на готовый сервер с Docker; Terraform и AWS CLI не нужны.
+
+| Параметр | Что это |
+|---|---|
+| `SSH_TARGET` | кто и куда: `root@203.0.113.5` или имя из `~/.ssh/config`; вход по ключу |
+| `APP_HOME` | папка проекта на сервере, только его: `/opt/rental` |
+| `SITE_DOMAIN` | домен сайта или пусто |
+| `PROXY_NETWORK` | сеть Docker, в которой на этом сервере уже работает общий Caddy; пусто — порты 80 и 443 свободны |
+
+Дальше тот же `deploy.cmd`: код, `.env`, контейнеры, `seed`, четыре таймера; `ssh.cmd` и `autoupdate.cmd` работают так
+же. `start.cmd`, `stop.cmd` и `destroy.cmd` в этом режиме отказываются: сервер не только для этого проекта.
+
+С `PROXY_NETWORK` (`docker-compose.proxy.yml`) `web` подключается к сети общего Caddy под именем `rental-web`, порты
+сервера не занимает, а `db` в эту сеть не попадает. `Caddyfile` общего Caddy скрипт не меняет: он печатает блок сайта и
+команды (копия файла, `caddy validate`, `caddy reload`). Занятые на сервере имена `deploy.cmd` находит до первого
+изменения и останавливается.
 
 ## Перед сдачей
 
