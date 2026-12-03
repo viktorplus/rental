@@ -1,5 +1,6 @@
 """Registration, login, token refresh and logout: auth/register/, login/, refresh/, logout/."""
 
+from threading import Lock
 from typing import Any
 
 from django.utils.translation import gettext_lazy as _
@@ -20,6 +21,21 @@ from apps.users.services import UserService
 REGISTRATION_ACCEPTED = _("Registration accepted. Log in with your email and password.")
 
 
+class AttemptThrottle(ScopedRateThrottle):
+    """ScopedRateThrottle for a process with several threads (gunicorn): one attempt is counted at a time.
+
+    The throttle of DRF reads the attempts of an address, checks their number and writes the new one in separate
+    steps: requests sent at the same moment would read the same number and all get through.
+    """
+
+    lock = Lock()
+
+    def allow_request(self, request: Request, view: APIView) -> bool:
+        """Count the attempt while no other thread is counting."""
+        with self.lock:
+            return super().allow_request(request, view)
+
+
 class RegisterView(APIView):
     """POST auth/register/: a new user; the response is one sentence, the tokens come from login.
 
@@ -31,7 +47,7 @@ class RegisterView(APIView):
     permission_classes = [AllowAny]
     # Attempts a minute from one address by the "register" rate in settings; one more gets 429. The limit is
     # counted before the form is read: a free and a taken email are counted alike.
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [AttemptThrottle]
     throttle_scope = "register"
     service = UserService()
 
@@ -66,7 +82,7 @@ class LoginView(TokenObtainPairView):
     """
 
     # Attempts a minute from one address by the "login" rate in settings; one more gets 429.
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [AttemptThrottle]
     throttle_scope = "login"
 
 

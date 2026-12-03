@@ -1,0 +1,13 @@
+# Debug mode, on top of docker-compose.yml (dev.cmd starts both files): the code comes from this folder instead of the
+# image, DEBUG=True, and runserver restarts itself after every saved .py file. MySQL is the same db service.
+# A change in requirements*.txt or client/ needs a new image: run dev.cmd again.
+services:
+  web:
+    command: sh -c "python manage.py migrate --noinput && exec python manage.py runserver 0.0.0.0:8000"
+    environment:
+      DEBUG: "True"
+    volumes:
+      # Only the folders with code: the built client and the packages stay those of the image
+      - ./apps:/app/apps
+      - ./config:/app/config
+      - ./locale:/app/locale

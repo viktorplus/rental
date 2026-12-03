@@ -439,7 +439,8 @@ docker compose stop web                   # остановить приложе�
   (`.dockerignore`), переменные приходят через `env_file`.
 - При запуске `web` применяет миграции (`docker/web/entrypoint.sh`) и запускает gunicorn одним процессом с
   несколькими потоками (`threads` в `entrypoint.sh`): счётчики лимитов входа и регистрации живут в памяти процесса и
-  должны быть одни, а долгий запрос (Nominatim, загрузка фото) занимает только свой поток.
+  должны быть одни, а долгий запрос (Nominatim, загрузка фото) занимает только свой поток. Одновременные попытки входа
+  лимит не обходят: `AttemptThrottle` в `apps/users/views/auth.py` считает их по одной.
 - `web` стартует, когда `db` здоров, и сам здоров, когда отвечает `health/`. Лог приложения — в томе `app_logs`
   (`docker compose exec web tail logs/app.log`), фото — в томе `media_files`, их отдаёт сам `web` по `/media/`;
   новый образ их не стирает. Процесс в контейнере работает от пользователя `app`, не от root.
@@ -456,6 +457,20 @@ docker compose exec -e DEBUG=True web python manage.py seed --clear   # толь
 Пароли базы MySQL записывает в том `mysql_data` при первом запуске `db`. Если потом поменять `DB_PASSWORD` в `.env`,
 `web` не подключится (`Access denied` в `docker compose logs web`); проверка — `python manage.py check --database
 default`. Верните прежний пароль или смените его в самой базе (`ALTER USER` через `docker compose exec db mysql`).
+
+### Режим отладки в Docker
+
+Двойной клик `dev.cmd` — те же `db` (MySQL) и `web`, но код берётся из папки проекта, а не из образа, `DEBUG=True`, и
+вместо gunicorn работает `runserver`: сохранённый файл `.py` виден следующему запросу, образ заново не собирается.
+Окно показывает журнал `web`; `Ctrl+C` закрывает журнал, контейнеры работают дальше. Не на Windows — команда из
+`dev.cmd`:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build --wait web
+```
+
+Обратно к gunicorn и коду из образа — `docker compose up -d web`. Новый пакет в `requirements.txt` или правка `client/`
+требуют нового образа: запустите `dev.cmd` ещё раз. Для правки клиента удобнее `npm run dev` (раздел «Клиент»).
 
 ### Копия базы MySQL
 

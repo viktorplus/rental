@@ -1,12 +1,16 @@
 """Tests of registration, login, token refresh, logout and the profile, through HTTP."""
 
+import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
+from unittest import mock
 
 from django.conf import settings
 from django.contrib.auth.models import Group
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
+from rest_framework.throttling import ScopedRateThrottle
 
 from apps.common.tests.factories import bearer, create_landlord, create_user
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
@@ -115,6 +119,27 @@ class LoginTests(AuthApiTestCase):
         response = self.login("tenant@example.com")
         self.assertEqual((response.status_code, response.json()["code"]), (429, "throttled"))
 
+    def test_attempts_at_the_same_time_do_not_dodge_the_limit(self) -> None:
+        """Attempts in parallel threads, twice the "login" rate: exactly the rate gets through, the rest get 429.
+
+        The throttle asks the clock between reading and writing its history: a slow clock lets every thread read the
+        history before anyone writes to it. An empty form gets 400 without a database query.
+        """
+        def slow_clock() -> float:
+            time.sleep(0.05)
+            return time.time()
+
+        def attempt(number: int) -> int:
+            return APIClient().post("/api/v1/auth/login/", {}, format="json").status_code
+
+        attempts = 2 * limit("login")
+        with (mock.patch.object(ScopedRateThrottle, "timer", staticmethod(slow_clock)),
+              ThreadPoolExecutor(attempts) as threads):
+            codes = list(threads.map(attempt, range(attempts)))
+        self.assertEqual((codes.count(400), codes.count(429)), (limit("login"), attempts - limit("login")))
+
+    # Without a proxy, whatever SITE_DOMAIN says in .env; behind one - test_site_domain.py.
+    @override_settings(REST_FRAMEWORK={**settings.REST_FRAMEWORK, "NUM_PROXIES": 0})
     def test_limit_ignores_forwarded_for_header(self) -> None:
         """Another X-Forwarded-For in every request does not dodge the limit: it counts by the connection address."""
         for number in range(limit("login")):
