@@ -1,7 +1,18 @@
-# The app image: Django under gunicorn. Two stages:
+# The app image: Django under gunicorn. Three stages:
+#   client - Node builds the React page of client/ into client/dist/;
 #   build - a compiler and the MySQL client headers build wheels from requirements.txt;
-#   the final image - Python, the MySQL client library and the ready wheels, without the compiler.
+#   the final image - Python, the MySQL client library, the ready wheels and the built page, without Node or the
+#   compiler.
 # No secrets inside: .env is not copied (.dockerignore), the variables come from docker-compose.yml.
+
+FROM node:24-slim AS client
+WORKDIR /client
+# The packages first, from package-lock.json: this layer is rebuilt only when the packages change
+COPY client/package.json client/package-lock.json ./
+RUN npm ci
+COPY client/ ./
+RUN npm run build
+
 
 FROM python:3.14-slim AS build
 # mysqlclient is built from source on Linux: it needs gcc, the MySQL client headers and pkg-config
@@ -28,6 +39,8 @@ RUN useradd --create-home --uid 1000 app
 WORKDIR /app
 # The code belongs to root and the app user only reads it: a broken process cannot rewrite code or settings
 COPY . .
+# The built page: WhiteNoise serves client/dist/ from the site root (WHITENOISE_ROOT in config/settings.py)
+COPY --from=client /client/dist client/dist
 
 # Static files of the admin and DRF go to staticfiles/, WhiteNoise serves them from there. settings.py does not
 # load without SECRET_KEY, so this one command gets a placeholder: it is not a real key and stays out of the image.

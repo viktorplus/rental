@@ -28,7 +28,9 @@ export default function LoginForm({ call, onLogin }) {
         onChange={(e) => setPassword(e.target.value)}
         required
       />
-      <button type="submit">Войти</button>
+      <button type="submit" className="primary">
+        Войти
+      </button>
       <ErrorMessage error={error} />
     </form>
   )

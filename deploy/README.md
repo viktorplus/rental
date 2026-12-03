@@ -31,7 +31,8 @@
 1. Закоммитьте проект: на сервер уходит **последний коммит** (`git archive HEAD`), незакоммиченное — нет.
    Папка `deploy/` в архив не попадает (`deploy export-ignore` в `.gitattributes` проекта).
 2. Двойной клик по `deploy.cmd`, ответ `y` на вопрос «Create the server?». Первый раз — 5–8 минут.
-3. В конце скрипт печатает адреса и открывает Swagger: `http://<IP>/api/v1/docs/`.
+3. В конце скрипт печатает адреса и открывает Swagger: `http://<IP>/api/v1/docs/`. Сайт (клиент из `client/`) —
+   `http://<IP>/`.
    Адреса сохраняются в `.state/info.txt`; `base_url` для Postman — `http://<IP>/api/v1`.
 4. На время перерыва — `stop.cmd`, продолжить — `start.cmd`. Совсем не нужен — `destroy.cmd`, ответ `y`.
 

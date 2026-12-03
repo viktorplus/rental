@@ -120,6 +120,7 @@ check_and_info() {
   [ "$EIP" = true ] && kind="fixed (Elastic IP)"
   cat > "$STATE/info.txt" <<EOF
 IP:       $IP  ($kind)
+Site:     http://$IP/  (the React client)
 Swagger:  http://$IP/api/v1/docs/
 ReDoc:    http://$IP/api/v1/schema/redoc/
 base_url: http://$IP/api/v1  (Postman)

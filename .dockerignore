@@ -23,9 +23,10 @@ backups/
 __pycache__/
 *.py[cod]
 
-# React client (client/): installed packages and the build
-node_modules/
-dist/
+# React client (client/): installed packages and the build; a pattern without a folder matches only the root,
+# and the Windows packages of client/node_modules would break npm run build in the client stage of the Dockerfile
+client/node_modules/
+client/dist/
 
 # git, caches, IDE
 .git/

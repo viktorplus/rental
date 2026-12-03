@@ -3,10 +3,12 @@ import { api } from './api.js'
 import Catalog from './Catalog.jsx'
 import Listing from './Listing.jsx'
 import LoginForm from './LoginForm.jsx'
+import Icon from './Icon.jsx'
 
-// The page: login at the top, the catalog or one listing below. The tokens live in memory: a reload logs out.
+// The page: the header with login, the catalog or one listing below. The tokens live in memory: a reload logs out.
 export default function App() {
   const [session, setSession] = useState(null)
+  const [loginOpen, setLoginOpen] = useState(false)
   const [listingId, setListingId] = useState(null)
 
   const token = session?.access
@@ -23,6 +25,11 @@ export default function App() {
     [token],
   )
 
+  function login(tokens) {
+    setSession(tokens)
+    setLoginOpen(false)
+  }
+
   async function logout() {
     // The refresh token goes to the blacklist; the page forgets both tokens even if the API did not answer.
     await call('auth/logout/', { method: 'POST', body: { refresh: session.refresh } }).catch(() => {})
@@ -30,25 +37,38 @@ export default function App() {
   }
 
   return (
-    <main>
-      <header>
-        <h1>Аренда жилья</h1>
-        {session ? (
-          <p>
-            {session.email}{' '}
-            <button type="button" onClick={logout}>
-              Выйти
+    <>
+      <header className="top">
+        <button type="button" className="logo" onClick={() => setListingId(null)}>
+          <Icon name="logo" size={26} />
+          Аренда
+        </button>
+        <div className="account">
+          {session ? (
+            <>
+              <span className="muted">{session.email}</span>
+              <button type="button" className="outline pill" onClick={logout}>
+                Выйти
+              </button>
+            </>
+          ) : (
+            <button type="button" className="outline pill" onClick={() => setLoginOpen(!loginOpen)}>
+              <Icon name="user" />
+              Войти
             </button>
-          </p>
-        ) : (
-          <LoginForm call={call} onLogin={setSession} />
-        )}
+          )}
+          {loginOpen && !session && <LoginForm call={call} onLogin={login} />}
+        </div>
       </header>
-      {/* the catalog stays mounted while a listing is open: back to the results keeps the filters and the page */}
-      <div hidden={listingId !== null}>
-        <Catalog call={call} onOpen={setListingId} />
-      </div>
-      {listingId && <Listing id={listingId} call={call} loggedIn={Boolean(session)} onBack={() => setListingId(null)} />}
-    </main>
+      <main>
+        {/* the catalog stays mounted while a listing is open: back to the results keeps the filters and the page */}
+        <div hidden={listingId !== null}>
+          <Catalog call={call} onOpen={setListingId} />
+        </div>
+        {listingId && (
+          <Listing id={listingId} call={call} loggedIn={Boolean(session)} onBack={() => setListingId(null)} />
+        )}
+      </main>
+    </>
   )
 }

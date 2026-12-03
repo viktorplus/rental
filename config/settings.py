@@ -209,6 +209,14 @@ STORAGES = {
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
+# The React client (client/): npm run build writes the page to client/dist/, the Docker image builds it there too.
+# WhiteNoise serves this folder from the site root: / is index.html, /assets/... are its scripts and styles; the page
+# asks the API on the same address, so no CORS is needed. The folder is in .gitignore; an empty one is created like
+# STATIC_ROOT, and without a build / stays 404.
+WHITENOISE_ROOT = BASE_DIR / "client" / "dist"
+WHITENOISE_ROOT.mkdir(exist_ok=True)
+WHITENOISE_INDEX_FILE = True
+
 
 MAILERS = {
     'default': {
