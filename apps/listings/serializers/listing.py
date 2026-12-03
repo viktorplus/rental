@@ -116,7 +116,10 @@ class ListingDetailSerializer(ListingSerializer):
         help_text=_("True when the title and the description are a translation written by a language model."))
 
     # Whoever opens the card sees the AI score next to the stars; null until rate_listings rates the pair.
-    ai_rating = ListingRatingSerializer(read_only=True, allow_null=True)
+    ai_rating = ListingRatingSerializer(
+        read_only=True, allow_null=True,
+        help_text=_("Score of the reviews by a language model, the summary in the language of the request; null until "
+                    "there is a score."))
 
     class Meta(ListingSerializer.Meta):
         fields = (*ListingSerializer.Meta.fields, "is_machine_translated", "rating", "photos", "ai_rating")

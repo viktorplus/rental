@@ -843,6 +843,14 @@ msgid ""
 "language model."
 msgstr "True, если заголовок и описание перевела языковая модель."
 
+#: apps/listings/serializers/listing.py
+msgid ""
+"Score of the reviews by a language model, the summary in the language of "
+"the request; null until there is a score."
+msgstr ""
+"Оценка отзывов языковой моделью, вывод — на языке запроса; null, пока "
+"оценки нет."
+
 #: apps/listings/serializers/location.py
 msgid "The id of a land: only its cities."
 msgstr "Id земли: только её города."
@@ -1105,6 +1113,10 @@ msgstr "ИИ-рейтинги"
 #: apps/reviews/models/listing_rating.py
 msgid "AI summary"
 msgstr "вывод ИИ"
+
+#: apps/reviews/models/listing_rating.py
+msgid "AI summaries"
+msgstr "выводы ИИ"
 
 #: apps/reviews/models/review.py
 msgid "booking"

@@ -4,14 +4,16 @@ from django.conf import settings
 from django.core.validators import MaxLengthValidator, MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
+from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 
+from apps.common.choices import Language
 from apps.common.models import BaseModel
 from apps.reviews.constants import AI_SUMMARY_MAX_LENGTH, MAX_AI_SCORE, MIN_AI_SCORE
 
 
 class ListingRating(BaseModel):
-    """The score and the summary a language model gave to the reviews of the pair "full address + owner".
+    """The score a language model gave to the reviews of the pair "full address + owner"; its summaries explain it.
 
     Only the rate_listings command writes it; the listing card reads it. It keeps no change history: it is not
     a record people change, the next run of the command computes it again.
@@ -25,8 +27,6 @@ class ListingRating(BaseModel):
     # From MIN_AI_SCORE to MAX_AI_SCORE with exactly one decimal.
     score = models.DecimalField(_("AI score"), max_digits=3, decimal_places=1,
                                 validators=[MinValueValidator(MIN_AI_SCORE), MaxValueValidator(MAX_AI_SCORE)])
-    summary = models.TextField(_("AI summary"), max_length=AI_SUMMARY_MAX_LENGTH,
-                               validators=[MaxLengthValidator(AI_SUMMARY_MAX_LENGTH)])
     model_name = models.CharField(_("model"), max_length=100)
     reviews_count = models.PositiveIntegerField(_("reviews counted"))
     computed_at = models.DateTimeField(_("computed at"))
@@ -45,3 +45,32 @@ class ListingRating(BaseModel):
 
     def __str__(self) -> str:
         return f"{self.score}/{MAX_AI_SCORE} ({self.address})"
+
+    @property
+    def summary(self) -> str | None:
+        """The summary in the language of the request; None when the model has not written one in it."""
+        return self.summaries.filter(language=get_language()).values_list("text", flat=True).first()
+
+
+class ListingRatingSummary(BaseModel):
+    """The summary of an AI rating in one language; a run of the command writes all of them anew."""
+
+    rating = models.ForeignKey(ListingRating, on_delete=models.CASCADE, related_name="summaries",
+                               verbose_name=_("AI rating"))
+    language = models.CharField(_("language"), max_length=2, choices=Language)
+    text = models.TextField(_("AI summary"), max_length=AI_SUMMARY_MAX_LENGTH,
+                            validators=[MaxLengthValidator(AI_SUMMARY_MAX_LENGTH)])
+
+    class Meta:
+        db_table = "listing_rating_summaries"
+        verbose_name = _("AI summary")
+        verbose_name_plural = _("AI summaries")
+        ordering = ["language"]
+        constraints = [
+            models.UniqueConstraint(fields=["rating", "language"], name="unique_listing_rating_summary"),
+            models.CheckConstraint(condition=Q(language__in=Language.values),
+                                   name="listing_rating_summary_language_valid"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.text} ({self.language})"

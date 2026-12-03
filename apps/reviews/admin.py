@@ -5,7 +5,7 @@ from django.http import HttpRequest
 from django.utils.translation import gettext_lazy as _
 
 from apps.common.admin import SoftDeleteAdmin
-from apps.reviews.models import ListingRating, Review
+from apps.reviews.models import ListingRating, ListingRatingSummary, Review
 
 
 @admin.register(Review)
@@ -26,12 +26,19 @@ class ReviewAdmin(SoftDeleteAdmin):  # guard: moderation, staff delete any revie
         return tuple(self.readonly_fields) if obj is None else (*self.readonly_fields, *Review.GUARDED_FIELDS)
 
 
+class ListingRatingSummaryInline(admin.TabularInline):
+    """The summaries of an AI rating; the admin of the rating is read-only, so they are only shown."""
+
+    model = ListingRatingSummary
+
+
 @admin.register(ListingRating)
 class ListingRatingAdmin(admin.ModelAdmin):
     """AI ratings: the rate_listings command writes them, the admin only shows them."""
 
     list_display = ("address", "owner", "score", "reviews_count", "model_name", "computed_at")
-    search_fields = ("address__street", "owner__email", "summary")
+    search_fields = ("address__street", "owner__email", "summaries__text")
+    inlines = [ListingRatingSummaryInline]
     list_select_related = ("address", "owner")
 
     def has_add_permission(self, request: HttpRequest) -> bool:

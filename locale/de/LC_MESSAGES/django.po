@@ -846,6 +846,14 @@ msgid ""
 "language model."
 msgstr "True, wenn ein Sprachmodell Titel und Beschreibung übersetzt hat."
 
+#: apps/listings/serializers/listing.py
+msgid ""
+"Score of the reviews by a language model, the summary in the language of "
+"the request; null until there is a score."
+msgstr ""
+"Bewertung der Rezensionen durch ein Sprachmodell, die Zusammenfassung in "
+"der Sprache der Anfrage; null, solange es keine gibt."
+
 #: apps/listings/serializers/location.py
 msgid "The id of a land: only its cities."
 msgstr "Die ID eines Bundeslandes: nur dessen Städte."
@@ -1115,6 +1123,10 @@ msgstr "KI-Bewertungen"
 #: apps/reviews/models/listing_rating.py
 msgid "AI summary"
 msgstr "KI-Zusammenfassung"
+
+#: apps/reviews/models/listing_rating.py
+msgid "AI summaries"
+msgstr "KI-Zusammenfassungen"
 
 #: apps/reviews/models/review.py
 msgid "booking"

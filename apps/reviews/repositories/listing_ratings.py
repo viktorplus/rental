@@ -4,7 +4,7 @@ from uuid import UUID
 
 from django.db.models import Exists, F, OuterRef, QuerySet, Subquery
 
-from apps.reviews.models import ListingRating, Review
+from apps.reviews.models import ListingRating, ListingRatingSummary, Review
 from apps.reviews.repositories.reviews import ReviewRepository
 
 
@@ -38,8 +38,9 @@ class ListingRatingRepository:
     def delete_without_reviews(self) -> int:
         """Delete the ratings of the pairs that have no live reviews any more; return how many were deleted."""
         reviews = self.reviews.of_pair(OuterRef("address_id"), OuterRef("owner_id"))
-        deleted, _by_model = ListingRating.objects.filter(~Exists(reviews)).delete()
-        return deleted
+        # The whole number of deleted rows counts the summaries too.
+        _rows, by_model = ListingRating.objects.filter(~Exists(reviews)).delete()
+        return by_model.get(ListingRating._meta.label, 0)
 
     def reviews_of_pair(self, address_id: UUID, owner_id: UUID) -> QuerySet[Review]:
         """Return the live reviews of the pair with their bookings: the stay dates go into the request."""
@@ -49,3 +50,12 @@ class ListingRatingRepository:
         """Save a new or a changed rating."""
         rating.save()
         return rating
+
+    def delete_summaries(self, rating: ListingRating) -> None:
+        """Delete the summaries of the rating: the new ones take their place."""
+        rating.summaries.all().delete()
+
+    def save_summary(self, summary: ListingRatingSummary) -> ListingRatingSummary:
+        """Save a new summary."""
+        summary.save()
+        return summary
