@@ -145,9 +145,9 @@ export default function Catalog({ call, onOpen }) {
             {data.results.map((listing) => (
               <li key={listing.id}>
                 <button type="button" className="card" onClick={() => onOpen(listing.id)}>
-                  {/* the catalog answer has no photos: the card shows its housing type instead */}
+                  {/* a listing without photos shows its housing type instead */}
                   <span className="cover">
-                    <Icon name={listing.housing_type} />
+                    {listing.cover ? <img src={listing.cover} alt="" loading="lazy" /> : <Icon name={listing.housing_type} />}
                   </span>
                   <span className="card-row">
                     <strong>

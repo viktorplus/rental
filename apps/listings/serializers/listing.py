@@ -78,17 +78,25 @@ class ListingSerializer(serializers.ModelSerializer):
     reviews_count = serializers.IntegerField(read_only=True, default=0)
     # An annotation of the repository as well: the visits of the listing by logged-in users who are not its owner.
     views_count = serializers.IntegerField(read_only=True, default=0)
+    # Everyone who sees the catalog sees the first photo of each listing; the other photos are in the card.
+    cover = serializers.SerializerMethodField(help_text=_("The address of the first photo; null without photos."))
 
     class Meta:
         model = Listing
         fields = ("id", "is_mine", "title", "description", "price", "rooms", "max_guests", "housing_type",
-                  "is_active", "address", "reviews_count", "views_count", "created_at", "updated_at")
+                  "is_active", "address", "cover", "reviews_count", "views_count", "created_at", "updated_at")
         read_only_fields = fields
 
     def get_is_mine(self, listing: Listing) -> bool:
         """True for the owner of the listing; false for anyone else, a guest and a response without a request."""
         request = self.context.get("request")
         return request is not None and listing.is_owned_by(request.user.pk)
+
+    def get_cover(self, listing: Listing) -> str | None:
+        """Return the address of the photo with the smallest position, as the card gives it, or None."""
+        # all() and not first(): the repository has loaded the photos of the whole page, first() would query again.
+        photos = listing.photos.all()
+        return ListingPhotoSerializer(photos[0], context=self.context).data["url"] if photos else None
 
 
 class ListingDetailSerializer(ListingSerializer):

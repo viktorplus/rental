@@ -108,7 +108,8 @@ docker compose up -d --wait db
 файл больше `MAX_PHOTO_SIZE` или фото уже `MAX_PHOTOS` — 400 `invalid` с текстом в `fields.image` (константы —
 `apps/listings/constants/__init__.py`). `DELETE listings/{pk}/photos/{photo_pk}/` — 204, файл стирается с диска после
 коммита; чужое или неизвестное фото — 404 `photo_not_found`. Проверки входа, роли и владельца — те же, что у
-`PATCH listings/{pk}/`. Карточка `listings/{pk}/` отдаёт `photos` по `position`, в каталоге фото нет.
+`PATCH listings/{pk}/`. Карточка `listings/{pk}/` отдаёт `photos` по `position`, каталог — `cover`: адрес первого фото
+или `null`.
 
 Файлы лежат в `media/` (в git не попадает), `url` — полный адрес с путём `/media/…`, имя файла случайное, расширение — по формату
 картинки. `seed` кладёт каждому объявлению фото по типу жилья из `apps/common/demo/photos/`, `seed --clear` стирает

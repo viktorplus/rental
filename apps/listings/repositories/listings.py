@@ -78,7 +78,7 @@ class ListingRepository:
         )
 
     def _with_counts(self, listings: QuerySet[Listing]) -> QuerySet[Listing]:
-        """Add reviews_count (live reviews of the pair "full address + owner") and views_count (visitors)."""
+        """Add reviews_count (live reviews of the pair "full address + owner"), views_count (visitors) and photos."""
         # A subquery per row, not a JOIN with Count: the reviews of earlier listings of the pair count too, and the
         # rows of the list are not multiplied. GROUP BY the owner inside gives one row: the count, or none (then 0).
         reviews = (
@@ -88,7 +88,7 @@ class ListingRepository:
         # The visits by a JOIN and GROUP BY listing, counted as people (count_people), as the popular searches are:
         # one person opening the card again does not push it up.
         return listings.annotate(reviews_count=Coalesce(Subquery(reviews), 0),
-                                 views_count=count_people("visits__user"))
+                                 views_count=count_people("visits__user")).prefetch_related("photos")
 
     def find_address(self, data: dict[str, Any]) -> Address | None:
         """Return the address with these parts, compared the way the unique_address constraint compares them."""

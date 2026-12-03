@@ -271,8 +271,15 @@ form.more-filters input {
   aspect-ratio: 20 / 19;
   margin-bottom: 7px;
   border-radius: 14px;
+  overflow: hidden;
   background: linear-gradient(135deg, #e3f0ec, var(--soft));
   color: var(--accent);
+}
+
+.cover img {
+  width: 100%;
+  aspect-ratio: 20 / 19;
+  object-fit: cover;
 }
 
 .cover .icon {
