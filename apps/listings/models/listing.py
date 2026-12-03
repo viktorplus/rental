@@ -102,10 +102,15 @@ class Listing(BaseModel, SoftDeleteModel, OrderedModel):
         """What holds the title and the description in the language of the request: a translation or the listing."""
         # all() and not get(): the repositories have loaded the translations of the whole page.
         language = get_language()
-        return next((item for item in self.translations.all() if item.language == language), self)
+        return next((item for item in self.translations.all()
+                     if item.language == language and not self.is_outdated(item)), self)
+
+    def is_outdated(self, translation: "ListingTranslation") -> bool:
+        """Tell whether a machine wrote the translation from an older text: it is not shown and is written again."""
+        return translation.is_machine and translation.source_hash != self.text_hash()
 
     def text_hash(self) -> str:
-        """Return the hash of the original text: a machine translation with another hash is out of date."""
+        """Return the hash of the original text."""
         return hashlib.sha256(f"{self.title}\n{self.description}".encode()).hexdigest()
 
     def clean(self) -> None:

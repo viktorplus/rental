@@ -8,7 +8,9 @@ from io import StringIO
 from typing import Any
 
 from django.core.management import call_command
+from django.forms import model_to_dict
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import translation
 from rest_framework.test import APIClient
 
@@ -18,6 +20,7 @@ from apps.common.tests.factories import bearer, create_booking, create_landlord,
 from apps.listings.constants import DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH
 from apps.listings.models import Listing, ListingTranslation
 from apps.listings.services import ListingService, ListingTranslationService
+from apps.listings.tests.test_admin import create_admin
 
 # The title on which the fake client answers with a broken text.
 BROKEN = "BROKEN"
@@ -160,7 +163,8 @@ class ListingLanguageApiTests(TestCase):
         cls.plain = create_listing(owner=cls.landlord, title="Комната", description="Тихо")
         cls.listing = create_listing(owner=cls.landlord, title="Дом", description="Сад")
         translate_one = ListingTranslation.objects.create
-        translate_one(listing=cls.listing, language="en", title="House", description="Garden garden", is_machine=True)
+        translate_one(listing=cls.listing, language="en", title="House", description="Garden garden", is_machine=True,
+                      source_hash=cls.listing.text_hash())
         translate_one(listing=cls.listing, language="de", title="Haus", description="Garten am Haus")
 
     def setUp(self) -> None:
@@ -193,6 +197,20 @@ class ListingLanguageApiTests(TestCase):
                  for language in ("ru", "en", "de")}
         self.assertEqual(marks, {"ru": False, "en": True, "de": False})
         self.assertIs(self.get(f"listings/{self.plain.pk}/", "en")["is_machine_translated"], False)
+
+    def test_machine_translation_of_a_changed_text_is_not_shown(self) -> None:
+        """After an edit in the admin the card is the original until the next run; the owner's own German stays."""
+        self.client.force_login(create_admin())
+        form = {name: value for name, value in model_to_dict(self.listing).items() if value is not None}
+        response = self.client.post(reverse("admin:listings_listing_change", args=[self.listing.pk]),
+                                    {**form, "title": "Большой дом"})
+        self.assertEqual(response.status_code, 302)
+        for language, title, is_machine in (("en", "Большой дом", False), ("de", "Haus", False)):
+            with self.subTest(language=language):
+                card = self.get(f"listings/{self.listing.pk}/", language)
+                self.assertEqual((card["title"], card["is_machine_translated"]), (title, is_machine))
+        translate(FakeClient())
+        self.assertEqual(self.get(f"listings/{self.listing.pk}/", "en")["title"], "en: Большой дом")
 
     def test_search_finds_a_translated_word_once(self) -> None:
         """A word of any translation finds its listing, one time, with the count of visits as it was."""

@@ -105,9 +105,8 @@ class ListingTranslationService:
     def _missing_languages(listing: Listing) -> list[str]:
         """Return the languages the model has to write: without a text, or with a machine one of an older original."""
         stored = {item.language: item for item in listing.translations.all()}
-        current = listing.text_hash()
         return [language.value for language in TRANSLATION_LANGUAGES
-                if language not in stored or (stored[language].is_machine and stored[language].source_hash != current)]
+                if language not in stored or listing.is_outdated(stored[language])]
 
     def _save_machine(self, listing: Listing, texts: dict[str, dict[str, str]]) -> None:
         """Save the texts of the model, all or none; a language its owner has written meanwhile stays as it is."""
