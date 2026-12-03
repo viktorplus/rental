@@ -11,10 +11,12 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import InvalidToken
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
 from rest_framework_simplejwt.views import TokenBlacklistView, TokenObtainPairView, TokenRefreshView
 
 from apps.common.schema import error_responses
+from apps.users.models import User
 from apps.users.serializers import RegisterSerializer
 from apps.users.services import UserService
 
@@ -94,6 +96,13 @@ class LoginView(TokenObtainPairView):
 )
 class RefreshView(TokenRefreshView):  # guard: no limit, a refresh token is signed and cannot be guessed
     """POST auth/refresh/: a new pair; the old refresh token goes to the blacklist (rotation)."""
+
+    def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Refresh the pair; the token of a deleted user is 401 token_not_valid, as any other bad one."""
+        try:
+            return super().post(request, *args, **kwargs)
+        except User.DoesNotExist as exc:
+            raise InvalidToken(_("Token is invalid")) from exc
 
 
 @extend_schema(

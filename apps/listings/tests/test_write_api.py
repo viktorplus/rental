@@ -4,9 +4,11 @@ import uuid
 from typing import Any
 from unittest import mock
 
+from django.contrib.auth.models import Permission
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.common.tests.factories import (
@@ -144,6 +146,30 @@ class ListingCreateTests(ListingWriteTestCase):
             "non_field_errors": ["Constraint “listing_price_positive” is violated."],
         })
         self.assertFalse(Listing.objects.exists())
+
+    def test_form_without_is_active_creates_an_active_listing(self) -> None:
+        """A multipart form has no is_active: the default of the model, as in JSON; "false" hides the listing."""
+        data = self.listing_data()
+        address = {f"address.{name}": value for name, value in data.pop("address").items()}
+        for house, extra, active in (("1", {}, True), ("2", {"is_active": "false"}, False)):
+            with self.subTest(**extra):
+                form = {**data, **address, "address.house_number": house, **extra}
+                response = self.client.post("/api/v1/listings/", form, format="multipart", **bearer(self.landlord))
+                self.assertEqual((response.status_code, response.json().get("is_active")), (201, active))
+
+    def test_postal_code_takes_latin_digits_only(self) -> None:
+        """Digits of another script are digits for a regular expression, but not a postal code: 400."""
+        response = self.post(self.landlord, self.listing_data(postal_code="١٢٣٤٥"))
+        self.assertEqual((response.status_code, list(response.json()["fields"])), (400, ["address"]))
+
+    def test_permission_without_the_group_is_the_whole_role(self) -> None:
+        """A person with the landlord permission of their own, outside the group, has their listing in the catalog."""
+        person = create_user("own.right@example.com", landlord_verified_at=timezone.now())
+        person.user_permissions.add(Permission.objects.get(codename="add_listing"))
+        response = self.post(person, self.listing_data())
+        self.assertEqual(response.status_code, 201)
+        catalog = self.client.get("/api/v1/listings/").json()["results"]
+        self.assertEqual([listing["id"] for listing in catalog], [response.json()["id"]])
 
     def test_unverified_landlord_sees_new_listing_only_in_my(self) -> None:
         """A landlord the admin has not verified yet: the listing is created and in my, but not in the catalog."""

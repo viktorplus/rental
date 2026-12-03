@@ -12,12 +12,12 @@ from apps.common.models import SoftDeleteModel
 
 
 class ChangeHistoryAdmin(SimpleHistoryAdmin):
-    """Admin with the "History" page: who changed the record, when and what; reverting needs the change right."""
+    """Admin with the "History" page: who changed the record, when and what; past versions are only viewed."""
 
     def history_form_view(self, request: HttpRequest, object_id: str, version_id: str,
                           extra_context: dict | None = None) -> HttpResponse:
-        """Show a past version of the record; saving it is refused by the rule that hides the "Revert" button."""
-        # The library saves a posted past version for anyone who may view the history, past the rules of the form.
+        """Show a past version of the record; saving it is refused (SIMPLE_HISTORY_REVERT_DISABLED in settings)."""
+        # The setting only hides the "Revert" button: the library still saves a posted past version.
         if request.method == "POST" and self.revert_disabled(request, self.get_object(request, object_id)):
             raise PermissionDenied
         return super().history_form_view(request, object_id, version_id, extra_context)

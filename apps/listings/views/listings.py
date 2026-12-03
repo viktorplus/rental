@@ -9,7 +9,6 @@ from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.filters import SearchFilter
 from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.request import Request
@@ -19,7 +18,7 @@ from rest_framework.serializers import BaseSerializer
 from apps.activity.services import ActivityService
 from apps.common.filters import StrictOrderingFilter
 from apps.common.schema import error_responses
-from apps.listings.filters import ListingFilter
+from apps.listings.filters import ListingFilter, ListingSearchFilter
 from apps.listings.models import Listing, validate_photo_request_size
 from apps.listings.permissions import IsListingOwner
 from apps.listings.serializers import (
@@ -92,9 +91,8 @@ class ListingViewSet(viewsets.ModelViewSet):
     # The catalog list only: filters, ?search= in the title and description of any language, ?ordering= by price, date
     # and the counts.
     # filter_queryset() is called by list(); my and get_object() do not call it.
-    filter_backends = [DjangoFilterBackend, SearchFilter, StrictOrderingFilter]
+    filter_backends = [DjangoFilterBackend, ListingSearchFilter, StrictOrderingFilter]
     filterset_class = ListingFilter
-    search_fields = ["title", "description", "translations__title", "translations__description"]
     ordering_fields = ["price", "created_at", "reviews_count", "views_count"]
     ordering = ["-created_at"]
 

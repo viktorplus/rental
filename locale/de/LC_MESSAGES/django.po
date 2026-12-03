@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Rental \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 15:34+0100\n"
+"POT-Creation-Date: 2026-12-03 23:33+0100\n"
 "PO-Revision-Date: 2026-12-03 14:44+0100\n"
 "Last-Translator: \n"
 "Language: de\n"
@@ -622,6 +622,10 @@ msgstr "Zahl der Gäste, die Platz haben müssen"
 #: apps/listings/filters/listings.py
 msgid "Kind of housing"
 msgstr "Art der Unterkunft"
+
+#: apps/listings/filters/listings.py
+msgid "City, its id from locations/cities/"
+msgstr "Stadt, ihre id aus locations/cities/"
 
 #: apps/listings/filters/listings.py
 msgid "Part of the city, district or land name"

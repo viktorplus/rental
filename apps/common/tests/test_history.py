@@ -4,7 +4,7 @@ from django.apps import apps
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError
-from django.test import TestCase, override_settings
+from django.test import TestCase
 from django.urls import reverse
 from simple_history.admin import SimpleHistoryAdmin
 
@@ -97,9 +97,8 @@ class HistoryPageTests(TestCase):
         self.assertTemplateUsed(response, "simple_history/object_history.html")
         self.assertContains(response, "admin@example.com")
 
-    @override_settings(SIMPLE_HISTORY_REVERT_DISABLED=True)
-    def test_past_version_is_not_saved_when_revert_is_disabled(self) -> None:
-        """With reverting turned off in the settings, a posted past version is 403 even for a superuser."""
+    def test_past_version_is_shown_and_never_saved(self) -> None:
+        """A past version opens without the "Revert" button; posting it is 403 even for a superuser."""
         admin_user = User.objects.create_superuser(email="admin@example.com", first_name="Admin", last_name="User")
         listing = create_listing(title="Altbau in Mitte")
         version = listing.history.first().history_id
@@ -107,6 +106,7 @@ class HistoryPageTests(TestCase):
         listing.save()
         self.client.force_login(admin_user)
         url = reverse("admin:listings_listing_simple_history", args=[listing.pk, version])
+        self.assertNotContains(self.client.get(url), 'value="Revert"')
         response = self.client.post(url, {"title": "Altbau in Mitte"})
         self.assertEqual(response.status_code, 403)
         listing.refresh_from_db()

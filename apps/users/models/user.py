@@ -2,15 +2,16 @@
 
 from typing import Any
 
+from django.contrib.auth import load_backend
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
-from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.db.models import QuerySet
 from django.db.models.functions import Lower
 from django.utils.translation import gettext_lazy as _
 from simple_history.models import HistoricalRecords
 
 from apps.common.models import BaseModel
-from apps.users.constants import LANDLORD_GROUP
+from apps.users.constants import LANDLORD_PERMISSION
 
 
 class UserManager(BaseUserManager):
@@ -90,7 +91,7 @@ class User(BaseModel, AbstractUser):
 
 
 def landlords(queryset: QuerySet[User]) -> QuerySet[User]:
-    """Keep the landlords of the queryset: members of the landlord group, and superusers, who have every role."""
-    # EXISTS, not a JOIN on the groups: a user in several groups stays one row.
-    in_group = User.groups.through.objects.filter(user_id=OuterRef("pk"), group__name=LANDLORD_GROUP)
-    return queryset.filter(Q(Exists(in_group)) | Q(is_superuser=True))
+    """Keep the landlords of the queryset: who has LANDLORD_PERMISSION, from a group, of their own or as a superuser."""
+    # The backend of has_perm() itself, so that a query and IsLandlord agree; is_active is left to the caller.
+    backend = load_backend("django.contrib.auth.backends.ModelBackend")
+    return queryset.filter(pk__in=backend.with_perm(LANDLORD_PERMISSION, is_active=None))

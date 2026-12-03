@@ -19,7 +19,7 @@ class ListingRepository:
     def public_listings(self) -> QuerySet[Listing]:
         """Return the listings everyone may see: active, not deleted, of an active verified landlord; newest first."""
         # Listing.objects already leaves out deleted listings; hidden ones are cut here, and so are those of an owner
-        # the admin has turned off, has not verified yet, or who is not a landlord (landlords(): group or superuser).
+        # the admin has turned off, has not verified yet, or who is not a landlord (landlords()).
         # ListingSerializer reads address.city.name, address.city.land.name and address.district.name: the address,
         # city, land and district come in the same query (JOIN), not in a query per listing. is_mine compares owner_id.
         return (

@@ -4,14 +4,20 @@ import hashlib
 
 from django.core.validators import MaxLengthValidator
 from django.db import models
-from django.db.models import Q
-from django.db.models.functions import Length
+from django.db.models import Q, Value
+from django.db.models.functions import SHA256, Concat, Length
 from django.db.models.lookups import LessThanOrEqual
 from django.utils.translation import gettext_lazy as _
 
 from apps.common.choices import TRANSLATION_LANGUAGES
 from apps.common.models import BaseModel
 from apps.listings.constants import DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH
+
+
+def up_to_date() -> Q:
+    """Keep the translations that are shown: Listing.is_outdated() as a condition of a query."""
+    original = Concat("listing__title", Value("\n"), "listing__description", output_field=models.TextField())
+    return Q(is_machine=False) | Q(source_hash=SHA256(original))
 
 
 class ListingTranslation(BaseModel):

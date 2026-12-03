@@ -3,7 +3,7 @@
 from decimal import Decimal
 
 POSTAL_CODE_LENGTH = 5
-POSTAL_CODE_REGEX = r"^\d{5}$"
+POSTAL_CODE_REGEX = r"^[0-9]{5}$"
 
 TITLE_MAX_LENGTH = 200
 DESCRIPTION_MAX_LENGTH = 5000

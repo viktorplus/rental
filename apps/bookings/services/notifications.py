@@ -42,9 +42,10 @@ def notify_booking_party(booking: Booking, actor: User) -> None:
             # A hidden name and an empty reason are printed as "-".
             values = {**data, "tenant_name": data["tenant_name"] or "-",
                       "cancellation_reason": data["cancellation_reason"] or "-"}
-            send_mail(SUBJECTS[booking.status] % values, BODY % values, None, [recipient.email])
+            # A subject is one line: a line break in the title of the listing becomes a space.
+            subject = " ".join((SUBJECTS[booking.status] % values).split())
+            send_mail(subject, BODY % values, None, [recipient.email])
     except Exception:
-        # Any failure ends here: a refused connection, a timeout, an SMTP error answer (all OSError) and a header the
-        # mail refuses, such as a listing title with a line break in the subject (ValueError). The booking is
+        # Any failure ends here: a refused connection, a timeout, an SMTP error answer (all OSError). The booking is
         # committed already: an exception raised here would turn its answer into a 500.
         logger.exception("Booking %s: the %s mail was not sent", booking.pk, booking.status)

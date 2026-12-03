@@ -198,6 +198,15 @@ class TokenTests(AuthApiTestCase):
         again = self.refresh(old)
         self.assertEqual((again.status_code, again.json()["code"]), (401, "token_not_valid"))
 
+    def test_refresh_and_logout_of_a_deleted_user(self) -> None:
+        """The user is deleted while logged in: refresh is 401 token_not_valid, logout stays 204."""
+        refresh = self.login("tenant@example.com").json()["refresh"]
+        User.objects.get(email="tenant@example.com").delete()
+        response = self.refresh(refresh)
+        self.assertEqual((response.status_code, response.json()["code"]), (401, "token_not_valid"))
+        response = self.client.post("/api/v1/auth/logout/", {"refresh": refresh}, format="json")
+        self.assertEqual(response.status_code, 204)
+
     def test_refresh_without_token_in_body_gets_400(self) -> None:
         """After a login the body has no refresh token: 400, the field is required; nothing else is read."""
         self.login("tenant@example.com")

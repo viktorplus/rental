@@ -6,7 +6,7 @@ import { useApp, useLoad } from './hooks.js'
 import Icon from './Icon.jsx'
 
 const EMPTY_FILTERS = {
-  location: '',
+  city: '',
   available_from: '',
   available_to: '',
   guests: '',
@@ -78,10 +78,10 @@ function Filters({ filters, cities, onApply, open, onToggle }) {
       <form className="search" onSubmit={submit}>
         <label className="segment">
           <span>{t.fields.location}</span>
-          <select name="location" value={form.location} onChange={change}>
+          <select name="city" value={form.city} onChange={change}>
             <option value="">{t.catalog.anyCity}</option>
             {cities.map((city) => (
-              <option key={city.id} value={city.name}>
+              <option key={city.id} value={city.id}>
                 {city.name} ({city.land_name})
               </option>
             ))}

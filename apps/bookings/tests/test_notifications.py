@@ -1,6 +1,5 @@
 """Tests of the booking mails: who gets which mail, what it shows, a failing mail server and the mail settings."""
 
-import contextlib
 import importlib
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -136,6 +135,12 @@ class BookingMailRecipientTests(BookingMailTestCase):
             BookingService().confirm(booking.pk, self.landlord)
         self.assertEqual(mail.outbox, [])
 
+    def test_line_break_in_the_title_is_a_space_in_the_subject(self) -> None:
+        """A mail subject is one line: the mail about a listing with a line break in its title is sent."""
+        listing = create_listing(owner=self.landlord, title="Altbau\nin Mitte")
+        booking = create_booking(listing, self.tenant, status=BookingStatus.CONFIRMED)
+        self.assertIn("Altbau in Mitte", self.send("cancel", booking.pk, self.tenant)[0].subject)
+
     def test_mail_shows_no_ids_and_no_other_emails(self) -> None:
         """No UUID of the booking or the people and no email of the other side in the subject or the body."""
         booking = create_booking(self.listing, self.tenant, status=BookingStatus.CONFIRMED)
@@ -150,20 +155,15 @@ class BookingMailFailureTests(BookingMailTestCase):
 
     def test_failing_mail_server_does_not_break_the_booking(self) -> None:
         """POST /bookings/ with a failing backend: 201, the booking is saved, the log apps has an ERROR record."""
-        # A title with a line break passes the serializer, but a mail subject cannot hold it: the backend itself
-        # refuses the header, nothing is patched.
-        title_with_break = create_listing(owner=self.landlord, title="Altbau\nin Mitte")
-        failures = {"SMTPException": (self.listing, SMTPException("421 service not available")),
-                    "OSError": (self.listing, OSError("connection refused")),
-                    "line break in the subject": (title_with_break, None)}
-        for name, (listing, error) in failures.items():
+        failures = {"SMTPException": SMTPException("421 service not available"),
+                    "OSError": OSError("connection refused")}
+        for name, error in failures.items():
             with self.subTest(name):
                 Booking.objects.all().delete()
-                data = booking_data(listing, self.tenant)
-                body = {"listing": str(listing.pk), "start_date": str(data["start_date"]),
+                data = booking_data(self.listing, self.tenant)
+                body = {"listing": str(self.listing.pk), "start_date": str(data["start_date"]),
                         "end_date": str(data["end_date"]), "guests": 1}
-                backend = (mock.patch("django.core.mail.backends.locmem.EmailBackend.send_messages", side_effect=error)
-                           if error else contextlib.nullcontext())
+                backend = mock.patch("django.core.mail.backends.locmem.EmailBackend.send_messages", side_effect=error)
                 with backend, self.assertLogs("apps", "ERROR") as logs, self.captureOnCommitCallbacks(execute=True):
                     response = self.client.post("/api/v1/bookings/", body, content_type="application/json",
                                                 **bearer(self.tenant))

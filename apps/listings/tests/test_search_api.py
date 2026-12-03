@@ -1,5 +1,6 @@
 """Tests of the catalog search: filters, text search, ordering and the 400 answers to wrong values."""
 
+import uuid
 from datetime import timedelta
 from typing import Any
 
@@ -102,6 +103,17 @@ class ListingSearchTests(TestCase):
         for params, expected in table:
             with self.subTest(**params):
                 self.assertEqual(self.titles(**params), expected)
+
+    def test_city_is_exact(self) -> None:
+        """?city= leaves the listings of that city only: Essen is not a part of Hessen; not an id of a city is 400."""
+        essen, wiesbaden = create_place("Nordrhein-Westfalen", "Essen")[0], create_place("Hessen", "Wiesbaden")[0]
+        for city in (essen, wiesbaden):
+            create_listing(owner=self.landlord, address=address_in(city), title=city.name)
+        self.assertEqual(self.titles(city=essen.pk), ["Essen"])
+        self.assertEqual(self.titles(city=essen.pk, location="hessen"), [])
+        for wrong in ("Essen", uuid.uuid4()):
+            response = self.client.get("/api/v1/listings/", {"city": wrong})
+            self.assertEqual((response.status_code, list(response.json()["fields"])), (400, ["city"]))
 
     def test_wrong_values_are_400_with_fields(self) -> None:
         """Not a number or a choice, half a room or guest, guests out of bounds, an unknown ordering, min above max.

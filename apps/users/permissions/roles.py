@@ -6,6 +6,8 @@ from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
+from apps.users.constants import LANDLORD_PERMISSION
+
 
 class HasModelPermission(BasePermission):
     """Let in a user who has the model permission named in the permission attribute.
@@ -28,7 +30,7 @@ class HasModelPermission(BasePermission):
 class IsLandlord(HasModelPermission):
     """A landlord: may add listings."""
 
-    permission = "listings.add_listing"
+    permission = LANDLORD_PERMISSION
     message = _("Only a landlord can do this.")
 
 

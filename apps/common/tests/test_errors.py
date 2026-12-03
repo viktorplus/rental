@@ -227,6 +227,19 @@ class ErrorFormTests(SimpleTestCase):
         self.assertIn("Traceback (most recent call last)", record)
         self.assertIn(f"RuntimeError: {marker}", record)
 
+    def test_too_large_request_gets_400(self) -> None:
+        """A body or a number of form fields over the limits of Django: 400 parse_error, nothing in the error log."""
+        requests = {
+            "body": ({"DATA_UPLOAD_MAX_MEMORY_SIZE": 10}, {"price": "1" * 20}, "json"),
+            "form body": ({"DATA_UPLOAD_MAX_MEMORY_SIZE": 10}, "price=" + "1" * 20, None),
+            "form fields": ({"DATA_UPLOAD_MAX_NUMBER_FIELDS": 1}, "price=1&price=2&price=3", None),
+        }
+        for name, (limits, data, data_format) in requests.items():
+            kind = {"format": data_format} if data_format else {"content_type": "application/x-www-form-urlencoded"}
+            with self.subTest(name), self.settings(**limits), self.assertNoLogs("apps.common.errors", "ERROR"):
+                self.assert_error(self.client.post("/price/", data, **kind), 400,
+                                  {"detail": "Malformed request.", "code": "parse_error"})
+
     def test_database_error_gets_503(self) -> None:
         """A database connection error: 503 with the code database_unavailable, and an ERROR log record."""
         with self.assertLogs("apps.common.errors", "ERROR") as logs, self.assertLogs("django.request", "ERROR"):

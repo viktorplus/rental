@@ -27,6 +27,7 @@ from apps.listings.constants import (
     MIN_ROOMS,
     TITLE_MAX_LENGTH,
 )
+from apps.users.constants import LANDLORD_PERMISSION
 
 if TYPE_CHECKING:
     from apps.listings.models.translation import ListingTranslation
@@ -110,7 +111,7 @@ class Listing(BaseModel, SoftDeleteModel, OrderedModel):
         return translation.is_machine and translation.source_hash != self.text_hash()
 
     def text_hash(self) -> str:
-        """Return the hash of the original text."""
+        """Return the hash of the original text; up_to_date() counts the same one in the database."""
         return hashlib.sha256(f"{self.title}\n{self.description}".encode()).hexdigest()
 
     def clean(self) -> None:
@@ -118,7 +119,7 @@ class Listing(BaseModel, SoftDeleteModel, OrderedModel):
         super().clean()
         # The permission is checked, not the group name; a partial object (no owner yet) is not checked. A saved
         # listing whose owner has lost the role stays valid while its owner stays the same.
-        if self.owner_id and self._owner_is_new() and not self.owner.has_perm("listings.add_listing"):
+        if self.owner_id and self._owner_is_new() and not self.owner.has_perm(LANDLORD_PERMISSION):
             raise ValidationError({"owner": _("Only a landlord can own a listing")})
 
     def _owner_is_new(self) -> bool:

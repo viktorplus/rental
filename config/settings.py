@@ -79,6 +79,10 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 
+# The "History" page of the admin only shows past versions: returning one would save the record past the rules of the
+# project (bookings ahead of a listing, one edit of a review, who verifies a landlord).
+SIMPLE_HISTORY_REVERT_DISABLED = True
+
 # manage.py test: Django's runner that refuses every network connection of a test (outside services get a fake).
 TEST_RUNNER = "apps.common.tests.runner.NoNetworkTestRunner"
 

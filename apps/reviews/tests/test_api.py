@@ -22,7 +22,9 @@ from apps.common.tests.factories import (
 )
 from apps.listings.models import Listing
 from apps.reviews.constants import REVIEW_WINDOW_DAYS
+from apps.reviews.errors import ReviewEditNotAllowedError, ReviewNotFoundError
 from apps.reviews.models import Review
+from apps.reviews.services import ReviewService
 from apps.users.models import User
 
 # Check-in of a three-night stay whose review window had its last day yesterday.
@@ -161,6 +163,27 @@ class ReviewEditDeleteTests(ReviewApiTestCase):
         self.assertIsNotNone(response.json()["edited_at"])
         with self.assertLogs("apps.common.errors", "WARNING"):
             self.assert_error(self.patch(self.tenant, review, rating=5), 409, "review_edit_not_allowed")
+
+    def test_empty_edit_does_not_use_up_the_edit(self) -> None:
+        """PATCH without fields: 200, the review is not marked as edited and the real edit still passes."""
+        review = create_review(self.stay(), rating=3)
+        response = self.patch(self.tenant, review)
+        self.assertEqual((response.status_code, response.json()["edited_at"]), (200, None))
+        self.assertEqual(self.patch(self.tenant, review, rating=4).status_code, 200)
+
+    def test_review_read_before_another_change_is_checked_again(self) -> None:
+        """Two requests read the review at the same moment: the second edit or deletion sees what the first has done."""
+        service = ReviewService()
+        edited, deleted = create_review(self.stay()), create_review(self.stay(start_in=-20))
+        stale_edited, stale_deleted = service.get_review(edited.pk), service.get_review(deleted.pk)
+        service.edit_review(edited, {"rating": 2})
+        service.delete_review(deleted)
+        with self.assertRaises(ReviewEditNotAllowedError):
+            service.edit_review(stale_edited, {"rating": 1})
+        for change in (lambda: service.edit_review(stale_deleted, {"rating": 1}),
+                       lambda: service.delete_review(stale_deleted)):
+            with self.assertRaises(ReviewNotFoundError):
+                change()
 
     def test_edit_then_delete_then_new_review_is_final(self) -> None:
         """Edit, delete, write again: the new review can be neither edited nor deleted."""

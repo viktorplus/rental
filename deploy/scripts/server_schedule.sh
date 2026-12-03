@@ -50,3 +50,5 @@ timer geocode-addresses daily geocode_addresses "Look up the coordinates of addr
 timer translate-listings hourly translate_listings "Translate new and changed listings"
 # The AI rating of listings by their reviews; with an empty GEMINI_API_KEY nothing is sent
 timer rate-listings daily rate_listings "Rate listings by their reviews"
+# Every login and refresh leaves a row in the token tables: the expired ones are deleted
+timer flush-expired-tokens daily flushexpiredtokens "Delete expired refresh tokens"

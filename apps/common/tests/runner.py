@@ -14,8 +14,14 @@ class NetworkBlockedError(RuntimeError):
     """
 
 
+real_connect = socket.socket.connect
+
+
 def refuse_connection(sock: socket.socket, address: Any) -> None:
     """Stand in for socket.connect() and connect_ex() while the tests run."""
+    # The address of a Unix socket is a path: the processes of "test --parallel" talk over it inside the computer.
+    if isinstance(address, (str, bytes)):
+        return real_connect(sock, address)
     raise NetworkBlockedError(f"Tests do not open network connections: {address!r}. Replace the service by a fake.")
 
 

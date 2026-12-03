@@ -3,7 +3,7 @@
 import logging
 from typing import Any
 
-from django.core.exceptions import NON_FIELD_ERRORS
+from django.core.exceptions import NON_FIELD_ERRORS, SuspiciousOperation
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import InterfaceError, OperationalError
 from django.http import HttpRequest, JsonResponse
@@ -11,7 +11,7 @@ from django.urls import resolve
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import ParseError, ValidationError
 from rest_framework.response import Response
 from rest_framework.settings import api_settings
 from rest_framework.views import exception_handler, set_rollback
@@ -24,6 +24,9 @@ logger = logging.getLogger(__name__)
 
 def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response:
     """Turn any view exception into a response of one shape: detail, code, and fields for field errors."""
+    if isinstance(exc, SuspiciousOperation):
+        # A request over the limits of Django (the size of the body, the number of form fields) is the client's error.
+        exc = ParseError()
     # DRF errors, and Http404 and PermissionDenied from Django: DRF sets the status, headers and rollback.
     response = exception_handler(exc, context)
     if response is not None:

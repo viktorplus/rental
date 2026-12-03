@@ -105,24 +105,33 @@ class ReviewService:
             raise
 
     def edit_review(self, review: Review, data: dict[str, Any]) -> Review:
-        """Save the new rating and comment once, within the window; edited_at marks the review as edited."""
-        self._check_window(review)
-        if not review.can_edit():
-            raise ReviewEditNotAllowedError()
-        for field, value in data.items():
-            setattr(review, field, value)
-        review.edited_at = timezone.now()
-        review.full_clean()
-        self.repository.update(review, [*data, "edited_at", "updated_at"])
+        """Save the new rating and comment once, within the window; edited_at marks the review as edited.
+
+        Data without a field changes nothing and does not use up the edit.
+        """
+        with transaction.atomic():
+            review = self._lock(review)
+            self._check_window(review)
+            if not review.can_edit():
+                raise ReviewEditNotAllowedError()
+            if not data:
+                return review
+            for field, value in data.items():
+                setattr(review, field, value)
+            review.edited_at = timezone.now()
+            review.full_clean()
+            self.repository.update(review, [*data, "edited_at", "updated_at"])
         logger.info("Review %s edited: %s", review.pk, ", ".join(data))
         return review
 
     def delete_review(self, review: Review) -> None:
         """Delete the review softly, once per booking, within the window."""
-        self._check_window(review)
-        if not review.can_delete():
-            raise ReviewDeleteNotAllowedError()
-        self.repository.soft_delete(review)
+        with transaction.atomic():
+            review = self._lock(review)
+            self._check_window(review)
+            if not review.can_delete():
+                raise ReviewDeleteNotAllowedError()
+            self.repository.soft_delete(review)
         logger.info("Review %s deleted", review.pk)
 
     def listing_reviews(self, listing: Listing) -> QuerySet[Review]:
@@ -132,6 +141,13 @@ class ReviewService:
     def rating_summary(self, listing: Listing) -> dict[str, Any]:
         """Return the median, the number of reviews per rating and their count; no reviews: median None."""
         return summarize_ratings(self.repository.ratings_for_pair(listing.address_id, listing.owner_id))
+
+    def _lock(self, review: Review) -> Review:
+        """Read the review again under the lock of its row: of two changes at one moment the second sees the first."""
+        locked = self.repository.get_for_update(review.pk)
+        if locked is None:
+            raise ReviewNotFoundError()
+        return locked
 
     def _check_window(self, review: Review) -> None:
         """Raise ReviewWindowClosedError when the review window of the stay is closed (review_window_closed())."""

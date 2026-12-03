@@ -6,13 +6,16 @@ from django import forms
 from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-from django_filters import CharFilter, ChoiceFilter, DateFilter, FilterSet, NumberFilter
+from django_filters import CharFilter, ChoiceFilter, DateFilter, FilterSet, ModelChoiceFilter, NumberFilter
+from rest_framework.filters import SearchFilter
+from rest_framework.request import Request
+from rest_framework.views import APIView
 
 from apps.bookings.models import new_booking_date_errors
 from apps.bookings.repositories.bookings import occupying
 from apps.listings.choices import HousingType
 from apps.listings.constants import MAX_GUESTS, MIN_GUESTS
-from apps.listings.models import Listing
+from apps.listings.models import City, Listing, ListingTranslation, up_to_date
 
 # Pairs of range parameters: the lower bound may not be above the upper one.
 RANGES = (("price_min", "price_max"), ("rooms_min", "rooms_max"))
@@ -49,6 +52,19 @@ class ListingFilterForm(forms.Form):
                 self.add_error(DATE_PARAMETERS[field], error)
 
 
+class ListingSearchFilter(SearchFilter):
+    """?search=: every word is in the title or the description, of the original or of a translation that is shown."""
+
+    def filter_queryset(self, request: Request, queryset: QuerySet[Listing], view: APIView) -> QuerySet[Listing]:
+        """Leave the listings that have every word of the search."""
+        shown = ListingTranslation.objects.filter(up_to_date(), listing=OuterRef("pk"))
+        for word in self.get_search_terms(request):
+            # The fields of a listing and of its translation have the same names.
+            text = Q(title__icontains=word) | Q(description__icontains=word)
+            queryset = queryset.filter(text | Exists(shown.filter(text)))
+        return queryset
+
+
 class WholeNumberFilter(NumberFilter):
     """A number of rooms or guests: 2.5 is a wrong value, where NumberFilter would drop the fraction."""
 
@@ -71,6 +87,8 @@ class ListingFilter(FilterSet):
     guests = WholeNumberFilter(field_name="max_guests", lookup_expr="gte", min_value=MIN_GUESTS, max_value=MAX_GUESTS,
                                label=_("Number of guests the listing must take"))
     housing_type = ChoiceFilter(choices=HousingType.choices, label=_("Kind of housing"))
+    city = ModelChoiceFilter(field_name="address__city", queryset=City.objects.all(),
+                             label=_("City, its id from locations/cities/"))
     location = CharFilter(method="filter_location", label=_("Part of the city, district or land name"))
     # Both dates make one filter: it runs once, under the name of the first one.
     available_from = DateFilter(method="filter_free_dates", input_formats=DATE_FORMATS,
@@ -80,8 +98,8 @@ class ListingFilter(FilterSet):
 
     class Meta:
         model = Listing
-        fields = ["price_min", "price_max", "rooms_min", "rooms_max", "guests", "housing_type", "location",
-                  "available_from", "available_to"]
+        fields = ["price_min", "price_max", "rooms_min", "rooms_max", "guests", "housing_type", "city",
+                  "location", "available_from", "available_to"]
         form = ListingFilterForm
 
     def filter_location(self, queryset: QuerySet[Listing], name: str, value: str) -> QuerySet[Listing]:

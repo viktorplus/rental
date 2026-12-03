@@ -18,7 +18,7 @@ from apps.common.choices import ORIGINAL_LANGUAGE
 from apps.common.services.gemini import GeminiQuotaExceeded
 from apps.common.tests.factories import bearer, create_booking, create_landlord, create_listing, create_tenant
 from apps.listings.constants import DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH
-from apps.listings.models import Listing, ListingTranslation
+from apps.listings.models import Listing, ListingTranslation, up_to_date
 from apps.listings.services import ListingService, ListingTranslationService
 from apps.listings.tests.test_admin import create_admin
 
@@ -220,6 +220,15 @@ class ListingLanguageApiTests(TestCase):
                 body = self.get(f"listings/?search={word}", "ru")
                 self.assertEqual([(item["title"], item["views_count"]) for item in body["results"]], [("Дом", 1)])
                 self.assertEqual(body["count"], 1)
+
+    def test_search_skips_an_outdated_machine_translation(self) -> None:
+        """After a change of the original the search and the card leave out the same texts: the machine ones."""
+        Listing.objects.filter(pk=self.listing.pk).update(title="Большой дом")
+        listing = Listing.objects.get(pk=self.listing.pk)
+        found = {word: self.get(f"listings/?search={word}", "ru")["count"] for word in ("garden", "garten", "Большой")}
+        self.assertEqual(found, {"garden": 0, "garten": 1, "Большой": 1})
+        shown = [item for item in listing.translations.all() if not listing.is_outdated(item)]
+        self.assertEqual(list(listing.translations.filter(up_to_date())), shown)
 
     def test_booking_names_the_listing_in_the_language_of_the_request(self) -> None:
         """listing_title of a booking follows the language as the listing does."""

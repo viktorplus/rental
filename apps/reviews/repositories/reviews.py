@@ -18,6 +18,11 @@ class ReviewRepository:
         # query.
         return Review.objects.select_related("booking").filter(pk=review_id).first()
 
+    def get_for_update(self, review_id: UUID) -> Review | None:
+        """Return the live review with this pk and lock its row until the transaction ends, or None."""
+        # Works only inside transaction.atomic(); SQLite has no row locks and ignores it.
+        return Review.objects.select_related("booking").select_for_update(of=("self",)).filter(pk=review_id).first()
+
     def live_exists(self, booking: Booking) -> bool:
         """Answer whether the booking already has a live review; a deleted one does not count."""
         return Review.objects.filter(booking=booking).exists()

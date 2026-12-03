@@ -96,6 +96,7 @@ python manage.py runserver
 | `rooms_min`, `rooms_max` | комнат от и до, включительно |
 | `guests` | объявления, которые принимают столько гостей; от `MIN_GUESTS` до `MAX_GUESTS` |
 | `housing_type` | тип жилья: `apartment`, `house`, `studio`, `room` |
+| `city` | `id` города из `locations/cities/` |
 | `location` | часть названия города, района или земли, без учёта регистра |
 | `search` | слова в заголовке или описании на любом языке, без учёта регистра |
 | `available_from`, `available_to` | даты заезда и выезда (`2027-01-10`), только вместе: остаются объявления, свободные на эти ночи |
@@ -504,7 +505,8 @@ v2 (`aws configure`) и Terraform; памятка по файлам — `deploy/
 3. `deploy/deploy.cmd`, ответ `y`. Скрипт создаёт ключ, группу безопасности (22 — только ваш адрес, 80 — всем), сервер
    и адрес, заливает код, пишет на сервере `.env` (`DEBUG=False`, `WEB_PORT`, `WEB_BIND=0.0.0.0`, случайные пароли),
    запускает `docker compose up -d --build`, на пустой базе — `seed` и ставит таймеры: `complete_bookings` и
-   `translate_listings` раз в час, `geocode_addresses` и `rate_listings` раз в сутки. `NOMINATIM_USER_AGENT` и
+   `translate_listings` раз в час, `geocode_addresses`, `rate_listings` и `flushexpiredtokens` раз в сутки.
+   `NOMINATIM_USER_AGENT` и
    `GEMINI_API_KEY` на сервере пустые — впишите их в `~/app/.env` (`ssh.cmd`) и выполните `docker compose up -d web`.
    В конце скрипт печатает адрес Swagger и `base_url` для Postman.
 4. `stop.cmd` — перерыв, `start.cmd` — продолжить, `destroy.cmd` — удалить всё, `ssh.cmd` — терминал на сервере.
@@ -596,7 +598,7 @@ Encrypt, переводит `http://` на `https://` и передаёт зап
 | `SITE_DOMAIN` | домен сайта или пусто |
 | `PROXY_NETWORK` | сеть Docker, в которой на этом сервере уже работает общий Caddy; пусто — порты 80 и 443 свободны |
 
-Дальше тот же `deploy.cmd`: код, `.env`, контейнеры, `seed`, четыре таймера; `ssh.cmd` и `autoupdate.cmd` работают так
+Дальше тот же `deploy.cmd`: код, `.env`, контейнеры, `seed`, пять таймеров; `ssh.cmd` и `autoupdate.cmd` работают так
 же. `start.cmd`, `stop.cmd` и `destroy.cmd` в этом режиме отказываются: сервер не только для этого проекта.
 
 С `PROXY_NETWORK` (`docker-compose.proxy.yml`) `web` подключается к сети общего Caddy под именем `rental-web`, порты

@@ -3,6 +3,7 @@
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import models
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
@@ -28,8 +29,17 @@ class AddressWriteSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class FormBooleanField(serializers.BooleanField):
+    """A boolean that a form may leave out, as JSON may; DRF takes a missing one for an unticked box, False."""
+
+    default_empty_html = serializers.empty
+
+
 class ListingUpdateSerializer(serializers.ModelSerializer):
     """Input of a listing edit: everything but the address; the description limit comes from the model field."""
+
+    serializer_field_mapping = {**serializers.ModelSerializer.serializer_field_mapping,
+                                models.BooleanField: FormBooleanField}
 
     class Meta:
         model = Listing
