@@ -48,6 +48,15 @@ class ReviewSerializer(serializers.ModelSerializer):
         return listing is not None and review.booking.listing_id != listing.pk
 
 
+class BookingReviewSerializer(serializers.ModelSerializer):
+    """The review of a booking for its author: what the form of an edit needs."""
+
+    class Meta:
+        model = Review
+        fields = ("id", "rating", "comment", "edited_at")
+        read_only_fields = fields
+
+
 class RatingSerializer(serializers.Serializer):
     """The rating of a listing: the median of the ratings, the number of reviews per rating and their count."""
 

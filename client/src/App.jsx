@@ -1,74 +1,184 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigationType } from 'react-router'
 import { api } from './api.js'
+import Bookings from './Bookings.jsx'
 import Catalog from './Catalog.jsx'
-import Listing from './Listing.jsx'
-import LoginForm from './LoginForm.jsx'
+import { LoadStatus } from './controls.jsx'
+import { formats } from './format.js'
+import { AppContext, useApp, useLoad } from './hooks.js'
+import { DICTIONARIES, readLanguage, saveLanguage } from './i18n/index.js'
 import Icon from './Icon.jsx'
+import Listing from './Listing.jsx'
+import ListingEditor from './ListingEditor.jsx'
+import LoginForm from './LoginForm.jsx'
+import MyListings from './MyListings.jsx'
+import Profile from './Profile.jsx'
+import RegisterForm from './RegisterForm.jsx'
+import { clearSession, readSession, saveSession, sessionApi } from './session.js'
 
-// The page: the header with login, the catalog or one listing below. The tokens live in memory: a reload logs out.
+// The page: the language, the session, the header with the menu and the screens below.
 export default function App() {
-  const [session, setSession] = useState(null)
-  const [loginOpen, setLoginOpen] = useState(false)
-  const [listingId, setListingId] = useState(null)
+  const [language, setLanguage] = useState(readLanguage)
+  const [loggedIn, setLoggedIn] = useState(() => readSession() !== null)
+  const [expired, setExpired] = useState(false)
+  const location = useLocation()
+  const navigationType = useNavigationType()
+  const t = DICTIONARIES[language]
 
-  const token = session?.access
-  // Every request of the page goes through call(): it adds the token; a 401 with a token means it expired - log out.
+  // Every request of the page goes through call(). A new language or login makes a new call(), and the screens load
+  // their data again: texts of the API come in the language of the page.
   const call = useCallback(
-    async (path, options) => {
-      try {
-        return await api(path, { ...options, token })
-      } catch (err) {
-        if (err.status === 401 && token) setSession(null)
-        throw err
-      }
-    },
-    [token],
+    (path, options) =>
+      sessionApi(path, { language, ...options }, () => {
+        setLoggedIn(false)
+        setExpired(true)
+      }),
+    // oxlint-disable-next-line react/exhaustive-deps
+    [language, loggedIn],
   )
+  const me = useLoad(call, loggedIn ? 'auth/me/' : null)
+
+  useEffect(() => {
+    document.documentElement.lang = language
+    document.title = t.title
+  }, [language, t])
+
+  // A new screen starts at its top; back returns to the old place by itself.
+  useEffect(() => {
+    if (navigationType === 'PUSH') window.scrollTo(0, 0)
+  }, [location.key, navigationType])
+
+  function changeLanguage(event) {
+    saveLanguage(event.target.value)
+    setLanguage(event.target.value)
+  }
 
   function login(tokens) {
-    setSession(tokens)
-    setLoginOpen(false)
+    saveSession(tokens)
+    setExpired(false)
+    setLoggedIn(true)
   }
 
-  async function logout() {
-    // The refresh token goes to the blacklist; the page forgets both tokens even if the API did not answer.
-    await call('auth/logout/', { method: 'POST', body: { refresh: session.refresh } }).catch(() => {})
-    setSession(null)
+  function logout() {
+    // The refresh token goes to the blacklist; the page forgets both tokens even if the API does not answer.
+    api('auth/logout/', { method: 'POST', body: { refresh: readSession().refresh } }).catch(() => {})
+    clearSession()
+    setLoggedIn(false)
   }
+
+  const app = useMemo(
+    () => ({ t, language, ...formats(language), call, loggedIn, me, login }),
+    [t, language, call, loggedIn, me],
+  )
 
   return (
-    <>
+    <AppContext value={app}>
       <header className="top">
-        <button type="button" className="logo" onClick={() => setListingId(null)}>
+        <Link to="/" className="logo">
           <Icon name="logo" size={26} />
-          Аренда
-        </button>
+          {t.brand}
+        </Link>
         <div className="account">
-          {session ? (
-            <>
-              <span className="muted">{session.email}</span>
-              <button type="button" className="outline pill" onClick={logout}>
-                Выйти
-              </button>
-            </>
+          <select className="language" aria-label={t.language} value={language} onChange={changeLanguage}>
+            {Object.keys(DICTIONARIES).map((value) => (
+              <option key={value} value={value}>
+                {value.toUpperCase()}
+              </option>
+            ))}
+          </select>
+          {loggedIn ? (
+            <Menu onLogout={logout} />
           ) : (
-            <button type="button" className="outline pill" onClick={() => setLoginOpen(!loginOpen)}>
+            <Link to="/login" className="outline pill">
               <Icon name="user" />
-              Войти
-            </button>
+              {t.menu.login}
+            </Link>
           )}
-          {loginOpen && !session && <LoginForm call={call} onLogin={login} />}
         </div>
       </header>
       <main>
-        {/* the catalog stays mounted while a listing is open: back to the results keeps the filters and the page */}
-        <div hidden={listingId !== null}>
-          <Catalog call={call} onOpen={setListingId} />
-        </div>
-        {listingId && (
-          <Listing id={listingId} call={call} loggedIn={Boolean(session)} onBack={() => setListingId(null)} />
+        {expired && (
+          <p className="notice expired" role="alert">
+            {t.sessionExpired}
+            <button type="button" onClick={() => setExpired(false)}>
+              {t.close}
+            </button>
+          </p>
         )}
+        <Routes>
+          <Route path="/" element={<Catalog />} />
+          <Route path="/listings/:id" element={<Listing />} />
+          <Route path="/login" element={loggedIn ? <Navigate to={location.state?.from ?? '/'} replace /> : <LoginForm />} />
+          <Route path="/register" element={<RegisterForm />} />
+          <Route element={<LoggedIn />}>
+            <Route path="/profile" element={<Profile />} />
+            <Route path="/bookings" element={<Bookings key="mine" />} />
+            <Route element={<LandlordOnly />}>
+              <Route path="/requests" element={<Bookings key="incoming" incoming />} />
+              <Route path="/my-listings" element={<MyListings />} />
+              <Route path="/my-listings/new" element={<ListingEditor key="new" />} />
+              <Route path="/my-listings/:id" element={<ListingEditor key="edit" />} />
+            </Route>
+          </Route>
+          <Route path="*" element={<NotFound />} />
+        </Routes>
       </main>
+    </AppContext>
+  )
+}
+
+// The menu of a logged-in visitor: a popover, the browser closes it on Esc and on a click outside.
+function Menu({ onLogout }) {
+  const { t, me } = useApp()
+  const isLandlord = me.data?.groups.includes('landlord')
+  return (
+    <>
+      <button type="button" className="outline pill" popoverTarget="menu">
+        <Icon name="user" />
+        {me.data?.first_name ?? t.menu.open}
+      </button>
+      <nav id="menu" popover="auto" onClick={(event) => event.currentTarget.hidePopover()}>
+        <span className="muted">{me.data?.email}</span>
+        <Link to="/profile">{t.menu.profile}</Link>
+        <Link to="/bookings">{t.menu.bookings}</Link>
+        {isLandlord && <Link to="/my-listings">{t.menu.listings}</Link>}
+        {isLandlord && <Link to="/requests">{t.menu.requests}</Link>}
+        <button type="button" onClick={onLogout}>
+          {t.menu.logout}
+        </button>
+      </nav>
     </>
+  )
+}
+
+// Screens for a logged-in visitor: a guest gets the login form at the same address, then the screen itself.
+function LoggedIn() {
+  const { loggedIn, me } = useApp()
+  if (!loggedIn) return <LoginForm />
+  return me.data ? <Outlet /> : <LoadStatus load={me} />
+}
+
+function LandlordOnly() {
+  const { t, me } = useApp()
+  if (me.data.groups.includes('landlord')) return <Outlet />
+  return (
+    <section className="page">
+      <p className="notice">{t.profile.landlordOnly}</p>
+      <Link to="/profile" className="outline">
+        {t.menu.profile}
+      </Link>
+    </section>
+  )
+}
+
+function NotFound() {
+  const { t } = useApp()
+  return (
+    <section className="page">
+      <p className="empty">{t.notFound}</p>
+      <Link to="/" className="outline">
+        {t.toCatalog}
+      </Link>
+    </section>
   )
 }

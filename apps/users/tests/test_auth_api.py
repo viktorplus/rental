@@ -8,7 +8,7 @@ from django.core.cache import cache
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from apps.common.tests.factories import bearer, create_user
+from apps.common.tests.factories import bearer, create_landlord, create_user
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 from apps.users.models import User
 
@@ -271,7 +271,13 @@ class ProfileTests(AuthApiTestCase):
         user = create_user("tenant@example.com", TENANT_GROUP)
         response = self.client.get("/api/v1/auth/me/", **bearer(user))
         self.assertEqual(response.json(), {"id": str(user.pk), "email": "tenant@example.com", "first_name": "Test",
-                                           "last_name": "User", "groups": [TENANT_GROUP]})
+                                           "last_name": "User", "groups": [TENANT_GROUP], "landlord_verified": False})
+
+    def test_profile_tells_whether_the_landlord_is_verified(self) -> None:
+        """landlord_verified is false until an administrator verifies the landlord, the date itself is not shown."""
+        shown = [self.client.get("/api/v1/auth/me/", **bearer(user)).json()["landlord_verified"]
+                 for user in (create_user("new@example.com", LANDLORD_GROUP), create_landlord())]
+        self.assertEqual(shown, [False, True])
 
     def test_patch_changes_only_names(self) -> None:
         """The email, groups and staff flag in the body are ignored; the response is the new profile."""

@@ -97,7 +97,8 @@ class BookingViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retr
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         booking = self.service.create_booking(request.user, serializer.validated_data)
-        return Response(BookingSerializer(booking).data, status=status.HTTP_201_CREATED)
+        return Response(BookingSerializer(booking, context=self.get_serializer_context()).data,
+                        status=status.HTTP_201_CREATED)
 
     @extend_schema(summary=_("Bookings of my listings"),
                    description=_("Bookings of my listings in pages, the latest check-in first; ?state= as in "
@@ -117,7 +118,7 @@ class BookingViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retr
     def confirm(self, request: Request, pk: str | None = None) -> Response:
         """POST bookings/{pk}/confirm/: the request becomes confirmed."""
         booking = self.service.confirm(self.get_object().pk, request.user)
-        return Response(BookingSerializer(booking).data)
+        return Response(BookingSerializer(booking, context=self.get_serializer_context()).data)
 
     @extend_schema(summary=_("Reject a booking"),
                    description=_("The landlord of the listing rejects a pending request. Another status 409 "
@@ -127,7 +128,7 @@ class BookingViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retr
     def reject(self, request: Request, pk: str | None = None) -> Response:
         """POST bookings/{pk}/reject/: the request becomes rejected."""
         booking = self.service.reject(self.get_object().pk, request.user)
-        return Response(BookingSerializer(booking).data)
+        return Response(BookingSerializer(booking, context=self.get_serializer_context()).data)
 
     @extend_schema(summary=_("Cancel a booking"),
                    description=format_lazy(_(
@@ -144,4 +145,4 @@ class BookingViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retr
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         booking = self.service.cancel(booking.pk, request.user, serializer.validated_data.get("reason", ""))
-        return Response(BookingSerializer(booking).data)
+        return Response(BookingSerializer(booking, context=self.get_serializer_context()).data)

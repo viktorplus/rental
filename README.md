@@ -1,6 +1,6 @@
 # Rental — аренда жилья
 
-Backend приложения для аренды жилья на Django REST Framework.
+Приложение для аренды жилья: API на Django REST Framework и сайт на React — объявления, поиск, брони, отзывы.
 
 ## Стек
 
@@ -75,7 +75,7 @@ python manage.py runserver
 | `activity/popular-searches/`, `activity/popular-listings/` | GET (страницы) |
 | `auth/register/` | POST |
 | `auth/login/`, `auth/refresh/`, `auth/logout/` | POST |
-| `auth/me/` | GET, PATCH |
+| `auth/me/` | GET (`landlord_verified` — подтверждён ли арендодатель), PATCH |
 | `auth/become-landlord/` | POST |
 | `schema/`, `docs/`, `schema/redoc/` | GET |
 
@@ -373,28 +373,34 @@ python manage.py spectacular --validate --fail-on-warn    # построить �
 
 ## Клиент
 
-`client/` — страница на React (Vite): выдача карточками с поиском (город, свободные даты заезда и выезда), типом
-жилья и фильтрами (цена, комнаты, слова, сортировка, страницы), карточка объявления с фото, рейтингом, оценкой ИИ и
-отзывами, вход и бронь из карточки. Для разработки нужен Node.js 24, Django должен быть запущен.
+В папке `client/` — сайт на React (Vite, JavaScript) к этому API. Гость ищет жильё и читает карточку с картой и
+отзывами, арендатор бронирует, отменяет и пишет отзыв, арендодатель ведёт свои объявления, фото и переводы и отвечает
+на заявки. Модератор и администратор работают в админке. Нужен Node.js 24 (`node -v`), Django должен быть запущен
+(`python manage.py runserver`).
 
 ```bash
 cd client
-npm ci            # зависимости по package-lock.json
-npm run dev       # http://localhost:5173/
-npm run lint      # oxlint
+npm ci            # зависимости ровно по package-lock.json
+npm run dev       # страница: http://localhost:5173/
+npm run lint      # проверка кода (oxlint)
 npm run build     # сборка в client/dist/
 ```
 
-Vite передаёт запросы `/api/...` в Django (`server.proxy` в `client/vite.config.js`), поэтому CORS не нужен; адрес
-Django задаёт `VITE_API_TARGET` (по умолчанию `http://127.0.0.1:8000`). Вход — заголовок `Authorization: Bearer`,
-токены живут в памяти страницы: перезагрузка — выход. Ошибки API показываются текстом `detail` и ошибками полей из
-`fields`.
+Dev-сервер Vite передаёт запросы `/api/...` в Django (`server.proxy` в `client/vite.config.js`): страница и API
+для браузера на одном адресе, поэтому CORS не нужен. По умолчанию Django ждут на `http://127.0.0.1:8000`; другой
+адрес задаёт переменная `VITE_API_TARGET`: `VITE_API_TARGET=http://127.0.0.1:8001 npm run dev`.
+
+- Вход — заголовком `Authorization: Bearer`, cookie не используются. Токены лежат в `sessionStorage`: перезагрузка
+  страницы не выкидывает, закрытая вкладка выходит. Истёкший `access` клиент обновляет сам через `auth/refresh/`.
+- Язык (русский, английский, немецкий) выбирается в шапке и хранится в `localStorage`. Тексты страницы —
+  `client/src/i18n/`, тексты и ошибки API приходят на том же языке: клиент шлёт `Accept-Language`.
+- Арендодатель всегда правит русский текст объявления, на каком бы языке ни была страница.
+- Правил API клиент не повторяет: он показывает текст `detail` и ошибки полей из `fields`.
 
 Готовую страницу отдаёт сам Django: WhiteNoise раздаёт папку `client/dist/` с корня сайта (`WHITENOISE_ROOT` в
 `config/settings.py`) — `/` открывает страницу, `/api/v1/...` остаётся API. Локально: `npm run build`, затем
 `python manage.py runserver` и `http://127.0.0.1:8000/`. Образ Docker собирает клиент сам (стадия `client` в
-`Dockerfile`, Node в итоговый образ не попадает), поэтому на сервере страница открывается по адресу сервера, а после
-`git push` автообновление ставит новую версию вместе с API.
+`Dockerfile`, Node в итоговый образ не попадает).
 
 ## Тесты и проверка кода
 

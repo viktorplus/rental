@@ -4,11 +4,15 @@ from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils.translation import gettext_lazy as _
+from drf_spectacular.extensions import OpenApiSerializerExtension
+from drf_spectacular.openapi import AutoSchema
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.bookings.choices import BookingState
 from apps.bookings.constants import TENANT_NAME_STATUSES
 from apps.bookings.models import Booking
+from apps.reviews.serializers import BookingReviewSerializer
 
 
 class BookingCreateSerializer(serializers.ModelSerializer):
@@ -49,12 +53,15 @@ class BookingSerializer(serializers.ModelSerializer):
     # The landlord meets the guest at check-in, so the name is shown once the booking is confirmed; it reads the tenant
     # of the booking: the view needs select_related("tenant").
     tenant_name = serializers.SerializerMethodField()
+    # Only the tenant gets it: whether the stay still needs a review, and which one to edit.
+    review = serializers.SerializerMethodField(help_text=_(
+        "Only in the answers to the tenant of the booking: the live review of the stay, or null."))
 
     class Meta:
         model = Booking
         fields = ("id", "listing", "listing_title", "tenant_name", "start_date", "end_date", "guests", "status",
                   "price_per_night", "nights", "total_price", "cancelled_at", "cancellation_reason",
-                  "created_at", "updated_at")
+                  "review", "created_at", "updated_at")
         read_only_fields = fields
 
     def get_tenant_name(self, booking: Booking) -> str | None:
@@ -62,6 +69,31 @@ class BookingSerializer(serializers.ModelSerializer):
         if booking.status not in TENANT_NAME_STATUSES:
             return None
         return booking.tenant.get_full_name()
+
+    @extend_schema_field(BookingReviewSerializer(allow_null=True))
+    def get_review(self, booking: Booking) -> dict[str, Any] | None:
+        """The live review of the stay, or null; the repository has loaded the reviews of the whole page."""
+        review = next(iter(booking.reviews.all()), None)
+        return BookingReviewSerializer(review).data if review else None
+
+    def to_representation(self, booking: Booking) -> dict[str, Any]:
+        """Leave review out for everyone but the tenant of the booking."""
+        data = super().to_representation(booking)
+        request = self.context.get("request")
+        if request is None or request.user.pk != booking.tenant_id:
+            del data["review"]
+        return data
+
+
+class BookingSchema(OpenApiSerializerExtension):
+    """The booking in the API schema: drf-spectacular finds this class by itself."""
+
+    target_class = BookingSerializer
+
+    def map_serializer(self, auto_schema: AutoSchema, direction: str) -> dict[str, Any]:
+        """Take review off the required fields: the landlord of the listing does not get it."""
+        schema = auto_schema._map_serializer(self.target, direction, bypass_extensions=True)
+        return {**schema, "required": [name for name in schema["required"] if name != "review"]}
 
 
 class BookingQuerySerializer(serializers.Serializer):

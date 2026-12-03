@@ -1,12 +1,15 @@
-import { useEffect, useState } from 'react'
-import ErrorMessage from './ErrorMessage.jsx'
-import { HOUSING_TYPES, money } from './format.js'
+import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { Cover, LoadStatus, Pages } from './controls.jsx'
+import { HOUSING_TYPES } from './format.js'
+import { useApp, useLoad } from './hooks.js'
 import Icon from './Icon.jsx'
 
 const EMPTY_FILTERS = {
   location: '',
   available_from: '',
   available_to: '',
+  guests: '',
   housing_type: '',
   price_min: '',
   price_max: '',
@@ -16,49 +19,54 @@ const EMPTY_FILTERS = {
   ordering: '',
 }
 
-// The values of ?ordering= that the catalog accepts; '' is the default order of the API, newest first.
-const ORDERINGS = [
-  ['', 'сначала новые'],
-  ['price', 'сначала дешёвые'],
-  ['-price', 'сначала дорогие'],
-  ['-reviews_count', 'больше отзывов'],
-  ['-views_count', 'больше просмотров'],
-]
-
-// The catalog listings/: the search bar, the housing types, the other filters, one page of cards and the pages.
-export default function Catalog({ call, onOpen }) {
-  const [form, setForm] = useState(EMPTY_FILTERS)
-  const [filters, setFilters] = useState(EMPTY_FILTERS)
-  const [page, setPage] = useState(1)
+// The catalog listings/: the search bar, the housing types, the other filters, one page of cards and the pages. The
+// filters and the page stand in the address: back from a listing and a reload show the same results.
+export default function Catalog() {
+  const { t, call } = useApp()
+  const [query, setQuery] = useSearchParams()
+  const filters = Object.fromEntries(query)
+  const load = useLoad(call, 'listings/', { params: filters })
+  const cities = useLoad(call, 'locations/cities/')
   const [moreFilters, setMoreFilters] = useState(false)
-  const [cities, setCities] = useState([])
-  const [data, setData] = useState(null)
-  const [error, setError] = useState(null)
+  const listings = load.data
 
-  useEffect(() => {
-    call('locations/cities/').then(setCities, setError)
-  }, [call])
+  return (
+    <section>
+      {/* a new address (back, a popular search) fills the forms again */}
+      <Filters
+        key={query.toString()}
+        filters={{ ...EMPTY_FILTERS, ...filters }}
+        cities={cities.data ?? []}
+        onApply={(next) => setQuery(Object.entries(next).filter(([, value]) => value !== ''))}
+        open={moreFilters}
+        onToggle={() => setMoreFilters(!moreFilters)}
+      />
+      {query.size === 0 && <Popular />}
+      <LoadStatus load={load} />
+      {listings?.count === 0 && <p className="empty">{t.catalog.empty}</p>}
+      {listings?.count > 0 && (
+        <>
+          <p className="found">{t.catalog.found(listings.count)}</p>
+          <ul className="grid">
+            {listings.results.map((listing) => (
+              <ListingCard key={listing.id} listing={listing} />
+            ))}
+          </ul>
+          <Pages data={listings} page={Number(filters.page ?? 1)} onPage={(page) => setQuery({ ...filters, page })} />
+        </>
+      )}
+    </section>
+  )
+}
 
-  useEffect(() => {
-    call('listings/', { params: { ...filters, page } }).then(
-      (answer) => {
-        setData(answer)
-        setError(null)
-      },
-      (err) => {
-        setData(null)
-        setError(err)
-      },
-    )
-  }, [call, filters, page])
+function Filters({ filters, cities, onApply, open, onToggle }) {
+  const { t } = useApp()
+  const [form, setForm] = useState(filters)
 
   const change = (event) => setForm({ ...form, [event.target.name]: event.target.value })
 
-  function apply(next) {
-    setForm(next)
-    setFilters(next)
-    setPage(1)
-  }
+  // Other filters show other results: they start from the first page.
+  const apply = (next) => onApply({ ...next, page: '' })
 
   function submit(event) {
     event.preventDefault()
@@ -66,12 +74,12 @@ export default function Catalog({ call, onOpen }) {
   }
 
   return (
-    <section>
+    <>
       <form className="search" onSubmit={submit}>
         <label className="segment">
-          <span>Где</span>
+          <span>{t.fields.location}</span>
           <select name="location" value={form.location} onChange={change}>
-            <option value="">Любой город</option>
+            <option value="">{t.catalog.anyCity}</option>
             {cities.map((city) => (
               <option key={city.id} value={city.name}>
                 {city.name} ({city.land_name})
@@ -80,21 +88,25 @@ export default function Catalog({ call, onOpen }) {
           </select>
         </label>
         <label className="segment">
-          <span>Заезд</span>
+          <span>{t.fields.available_from}</span>
           <input name="available_from" type="date" value={form.available_from} onChange={change} />
         </label>
         <label className="segment">
-          <span>Выезд</span>
+          <span>{t.fields.available_to}</span>
           <input name="available_to" type="date" value={form.available_to} onChange={change} />
         </label>
-        <button type="submit" className="search-button" aria-label="Найти">
+        <label className="segment">
+          <span>{t.fields.guests}</span>
+          <input name="guests" type="number" min="1" placeholder="1" value={form.guests} onChange={change} />
+        </label>
+        <button type="submit" className="search-button" aria-label={t.catalog.find}>
           <Icon name="search" />
         </button>
       </form>
 
       <div className="type-bar">
         <div className="types">
-          {[['', 'Всё жильё'], ...HOUSING_TYPES].map(([value, label]) => (
+          {['', ...HOUSING_TYPES].map((value) => (
             <button
               key={value}
               type="button"
@@ -102,82 +114,102 @@ export default function Catalog({ call, onOpen }) {
               onClick={() => apply({ ...form, housing_type: value })}
             >
               <Icon name={value || 'all'} />
-              {label}
+              {t.housingPlural[value]}
             </button>
           ))}
         </div>
-        <button type="button" className="outline" onClick={() => setMoreFilters(!moreFilters)}>
+        <button type="button" className="outline" aria-expanded={open} onClick={onToggle}>
           <Icon name="sliders" />
-          Фильтры
+          {t.catalog.filters}
         </button>
       </div>
 
-      {moreFilters && (
+      {open && (
         <form className="more-filters" onSubmit={submit}>
-          <input name="price_min" type="number" min="0" placeholder="цена от, €" value={form.price_min} onChange={change} />
-          <input name="price_max" type="number" min="0" placeholder="цена до, €" value={form.price_max} onChange={change} />
-          <input name="rooms_min" type="number" min="1" placeholder="комнат от" value={form.rooms_min} onChange={change} />
-          <input name="rooms_max" type="number" min="1" placeholder="комнат до" value={form.rooms_max} onChange={change} />
-          <input name="search" placeholder="слова в заголовке" value={form.search} onChange={change} />
-          <select name="ordering" value={form.ordering} onChange={change}>
-            {ORDERINGS.map(([value, label]) => (
+          {['price_min', 'price_max', 'rooms_min', 'rooms_max'].map((name) => (
+            <input
+              key={name}
+              name={name}
+              type="number"
+              min="0"
+              placeholder={t.fields[name]}
+              value={form[name]}
+              onChange={change}
+            />
+          ))}
+          <input name="search" placeholder={t.fields.search} value={form.search} onChange={change} />
+          <select name="ordering" aria-label={t.fields.ordering} value={form.ordering} onChange={change}>
+            {Object.entries(t.catalog.orderings).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
             ))}
           </select>
           <button type="submit" className="primary">
-            Показать
+            {t.catalog.show}
           </button>
-          <button type="button" className="outline" onClick={() => apply(EMPTY_FILTERS)}>
-            Сбросить
+          <button type="button" className="outline" onClick={() => onApply(EMPTY_FILTERS)}>
+            {t.catalog.reset}
           </button>
         </form>
       )}
+    </>
+  )
+}
 
-      <ErrorMessage error={error} />
+// The most visited listings and the most searched words, above the whole catalog.
+function Popular() {
+  const { t, call } = useApp()
+  const load = useLoad(call, 'activity/popular-listings/')
+  const searches = useLoad(call, 'activity/popular-searches/')
+  const listings = load.data
 
-      {data && data.count === 0 && <p className="empty">Ничего не нашлось — попробуй убрать часть фильтров.</p>}
-      {data && data.count > 0 && (
-        <>
-          <p className="found">Найдено: {data.count}</p>
-          <ul className="grid">
-            {data.results.map((listing) => (
-              <li key={listing.id}>
-                <button type="button" className="card" onClick={() => onOpen(listing.id)}>
-                  {/* a listing without photos shows its housing type instead */}
-                  <span className="cover">
-                    {listing.cover ? <img src={listing.cover} alt="" loading="lazy" /> : <Icon name={listing.housing_type} />}
-                  </span>
-                  <span className="card-row">
-                    <strong>
-                      {listing.address.city}
-                      {listing.address.district && `, ${listing.address.district}`}
-                    </strong>
-                    <span>отзывов: {listing.reviews_count}</span>
-                  </span>
-                  <span className="muted">{listing.title}</span>
-                  <span className="muted">
-                    комнат: {listing.rooms} · гостей до {listing.max_guests}
-                  </span>
-                  <span>
-                    <strong>{money(listing.price)}</strong> ночь
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <div className="pages">
-            <button type="button" className="outline" disabled={!data.previous} onClick={() => setPage(page - 1)}>
-              ← назад
-            </button>
-            <span>страница {page}</span>
-            <button type="button" className="outline" disabled={!data.next} onClick={() => setPage(page + 1)}>
-              дальше →
-            </button>
-          </div>
-        </>
+  return (
+    <div className="popular">
+      <h2>{t.catalog.popular}</h2>
+      {searches.data?.count > 0 && (
+        <p className="chips">
+          <span className="muted">{t.catalog.popularSearches}</span>
+          {searches.data.results.map(({ keyword }) => (
+            <Link key={keyword} to={`/?${new URLSearchParams({ search: keyword })}`} className="outline pill">
+              {keyword}
+            </Link>
+          ))}
+        </p>
       )}
-    </section>
+      <LoadStatus load={load} />
+      {listings?.count === 0 && <p className="empty">{t.catalog.popularEmpty}</p>}
+      {listings?.count > 0 && (
+        <ul className="strip">
+          {listings.results.map((listing) => (
+            <ListingCard key={listing.id} listing={listing} />
+          ))}
+        </ul>
+      )}
+      <h2>{t.catalog.all}</h2>
+    </div>
+  )
+}
+
+function ListingCard({ listing }) {
+  const { t, money } = useApp()
+  return (
+    <li>
+      <Link to={`/listings/${listing.id}`} className="card">
+        <Cover listing={listing} />
+        <span className="card-row">
+          <strong>
+            {listing.address.city}
+            {listing.address.district && `, ${listing.address.district}`}
+          </strong>
+          <span>{t.listing.reviews(listing.reviews_count)}</span>
+        </span>
+        <span className="muted">{listing.title}</span>
+        <span className="muted">{t.listing.size(listing.rooms, listing.max_guests)}</span>
+        <span>
+          <strong>{money(listing.price)}</strong> {t.listing.night}
+        </span>
+      </Link>
+    </li>
   )
 }

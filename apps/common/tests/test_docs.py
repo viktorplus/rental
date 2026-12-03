@@ -93,6 +93,16 @@ class ApiDocsTests(SimpleTestCase):
         self.assertEqual(parameters("/api/v1/listings/my/"), ["page", "page_size"])
         self.assertEqual(parameters("/api/v1/listings/{pk}/"), ["pk"])
 
+    def test_fields_for_one_side_and_null_fields_say_so(self) -> None:
+        """A booking may come without review (the landlord does not get it); fields of the catalog tell their null."""
+        schemas = self.client.get("/api/v1/schema/", {"format": "json"}).json()["components"]["schemas"]
+        self.assertNotIn("review", schemas["Booking"]["required"])
+        self.assertIn("status", schemas["Booking"]["required"])
+        for name, field in (("Booking", "review"), ("Listing", "cover"), ("ListingDetail", "is_machine_translated"),
+                            ("ListingDetail", "ai_rating"), ("User", "landlord_verified")):
+            with self.subTest(field=f"{name}.{field}"):
+                self.assertTrue(schemas[name]["properties"][field].get("description"), "no description")
+
     def test_schema_is_valid_without_warnings(self) -> None:
         """The spectacular command validates the schema and finds neither errors nor warnings."""
         output = StringIO()

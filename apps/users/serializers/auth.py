@@ -45,16 +45,23 @@ class UserSerializer(serializers.ModelSerializer):
     """A profile in an API response, roles as names. A separate class edits the profile: ProfileUpdateSerializer."""
 
     groups = serializers.SerializerMethodField()
+    # A landlord learns that their listings are not in the catalog yet; the date of the check is for the admin.
+    landlord_verified = serializers.SerializerMethodField(help_text=_(
+        "Whether an administrator has verified the landlord: until then the listings are not in the catalog."))
 
     class Meta:
         model = User
-        fields = ("id", "email", "first_name", "last_name", "groups")
+        fields = ("id", "email", "first_name", "last_name", "groups", "landlord_verified")
         read_only_fields = fields
 
     def get_groups(self, user: User) -> list[str]:
         """The roles of the user in the order of ROLE_GROUPS; other groups, staff ones included, are not shown."""
         names = {group.name for group in user.groups.all()}
         return [name for name in ROLE_GROUPS if name in names]
+
+    def get_landlord_verified(self, user: User) -> bool:
+        """Tell whether an administrator has verified the landlord."""
+        return user.landlord_verified_at is not None
 
 
 class ProfileUpdateSerializer(serializers.ModelSerializer):

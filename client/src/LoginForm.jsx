@@ -1,37 +1,31 @@
-import { useState } from 'react'
+import { Link, useLocation } from 'react-router'
+import { Field } from './controls.jsx'
 import ErrorMessage from './ErrorMessage.jsx'
+import { useAction, useApp } from './hooks.js'
 
-// Login by email and password; the parent gets the pair of tokens from auth/login/.
-export default function LoginForm({ call, onLogin }) {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState(null)
-
-  async function submit(event) {
-    event.preventDefault()
-    setError(null)
-    try {
-      const tokens = await call('auth/login/', { method: 'POST', body: { email, password } })
-      onLogin({ ...tokens, email })
-    } catch (err) {
-      setError(err)
-    }
-  }
+// Login by email and password: auth/login/ gives the pair of tokens. The registration sends here with its answer.
+export default function LoginForm() {
+  const { t, call, login } = useApp()
+  const { state } = useLocation()
+  const form = useAction(async (body) => login(await call('auth/login/', { method: 'POST', body })))
 
   return (
-    <form className="login" onSubmit={submit}>
-      <input type="email" placeholder="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-      <input
-        type="password"
-        placeholder="пароль"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        required
-      />
-      <button type="submit" className="primary">
-        Войти
+    <form className="page panel narrow" onSubmit={form.submit}>
+      <h2>{t.auth.login}</h2>
+      {state?.registered && <p className="notice">{state.registered}</p>}
+      {state?.isLandlord && <p className="notice">{t.profile.verification}</p>}
+      <Field name="email" type="email" autoComplete="email" defaultValue={state?.email} required />
+      <Field name="password" type="password" autoComplete="current-password" required />
+      <ErrorMessage error={form.error} />
+      <button type="submit" className="primary" disabled={form.busy}>
+        {t.menu.login}
       </button>
-      <ErrorMessage error={error} />
+      <p className="muted">
+        {t.auth.noAccount}{' '}
+        <Link to="/register" state={{ from: state?.from }}>
+          {t.auth.createAccount}
+        </Link>
+      </p>
     </form>
   )
 }

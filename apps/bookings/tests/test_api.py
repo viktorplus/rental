@@ -17,6 +17,7 @@ from apps.common.tests.factories import (
     create_booking,
     create_landlord,
     create_listing,
+    create_review,
     create_tenant,
     create_user,
 )
@@ -319,3 +320,63 @@ class BookingDetailTests(BookingApiTestCase):
             with self.subTest(method=method):
                 response = getattr(self.client, method)(url, {}, format="json", **bearer(self.tenant))
                 self.assert_error(response, 405, "method_not_allowed")
+
+
+class BookingReviewTests(BookingApiTestCase):
+    """The review field of a booking: its tenant sees their own live review or null, nobody else gets the field."""
+
+    def test_tenant_sees_the_live_review_in_every_answer(self) -> None:
+        """Null before the review and after its deletion; the list and the card show the same four fields."""
+        stay = create_booking(self.listing, self.tenant, start_in=-5, nights=2, status=BookingStatus.COMPLETED)
+
+        def shown() -> list[Any]:
+            """Return the review field of the list and of the card."""
+            auth = bearer(self.tenant)
+            return [self.client.get("/api/v1/bookings/", **auth).json()["results"][0]["review"],
+                    self.client.get(f"/api/v1/bookings/{stay.pk}/", **auth).json()["review"]]
+
+        self.assertEqual(shown(), [None, None])
+        review = create_review(stay, rating=4, comment="Тихо")
+        expected = {"id": str(review.pk), "rating": 4, "comment": "Тихо", "edited_at": None}
+        self.assertEqual(shown(), [expected, expected])
+        review.delete()
+        self.assertEqual(shown(), [None, None])
+        second = create_review(stay, rating=2)
+        self.assertEqual([item["id"] for item in shown()], [str(second.pk)] * 2)
+
+    def test_new_and_cancelled_booking_come_with_the_field(self) -> None:
+        """The answers to the tenant's own actions have the same fields as the card."""
+        created = self.book(self.tenant).json()
+        cancelled = self.client.post(f"/api/v1/bookings/{created['id']}/cancel/", {}, format="json",
+                                     **bearer(self.tenant)).json()
+        self.assertEqual((created["review"], cancelled["review"]), (None, None))
+
+    def test_landlord_does_not_get_the_field(self) -> None:
+        """The owner of the listing has no such key: in the list, the card and the answer to an action."""
+        create_review(create_booking(self.listing, self.tenant, start_in=-5, nights=2, status=BookingStatus.COMPLETED))
+        waiting = create_booking(self.listing, self.tenant, start_in=10, nights=2)
+        auth = bearer(self.landlord)
+        answers = [*self.client.get("/api/v1/bookings/incoming/", **auth).json()["results"],
+                   self.client.get(f"/api/v1/bookings/{waiting.pk}/", **auth).json(),
+                   self.client.post(f"/api/v1/bookings/{waiting.pk}/confirm/", **auth).json()]
+        self.assertEqual([("review" in answer, answer["listing"]) for answer in answers],
+                         [(False, str(self.listing.pk))] * 4)
+
+    def test_person_with_both_roles_sees_only_their_own_reviews(self) -> None:
+        """A landlord who is a tenant too gets the field for the stays of their own, not for those of the guests."""
+        create_booking(self.listing, self.both, start_in=-5, nights=2, status=BookingStatus.COMPLETED)
+        create_booking(self.both_listing, self.tenant, start_in=-5, nights=2, status=BookingStatus.COMPLETED)
+        auth = bearer(self.both)
+        self.assertEqual(["review" in self.client.get(f"/api/v1/bookings/{part}", **auth).json()["results"][0]
+                          for part in ("", "incoming/")], [True, False])
+
+    def test_reviews_of_a_page_take_no_query_per_booking(self) -> None:
+        """Three bookings with reviews need as many queries as one."""
+        counts = []
+        for index in range(3):
+            create_review(create_booking(self.listing, self.tenant, start_in=-5 - 5 * index, nights=2,
+                                         status=BookingStatus.COMPLETED))
+            with CaptureQueriesContext(connection) as queries:
+                self.client.get("/api/v1/bookings/", **bearer(self.tenant))
+            counts.append(len(queries))
+        self.assertEqual(counts, counts[:1] * 3)

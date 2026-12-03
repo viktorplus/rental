@@ -233,6 +233,14 @@ msgid "Only the landlord of this booking can do this."
 msgstr "Это может сделать только арендодатель этой брони."
 
 #: apps/bookings/serializers/booking.py
+msgid ""
+"Only in the answers to the tenant of the booking: the live review of the "
+"stay, or null."
+msgstr ""
+"Только в ответах арендатору этой брони: действующий отзыв о проживании "
+"или null."
+
+#: apps/bookings/serializers/booking.py
 msgid "active: pending and confirmed; completed: completed."
 msgstr "active — ожидающие ответа и подтверждённые; completed — завершённые."
 
@@ -1332,6 +1340,14 @@ msgstr "Это может сделать только арендодатель."
 msgid "Passwords do not match"
 msgstr "Пароли не совпадают"
 
+#: apps/users/serializers/auth.py
+msgid ""
+"Whether an administrator has verified the landlord: until then the "
+"listings are not in the catalog."
+msgstr ""
+"Подтвердил ли администратор арендодателя: до этого объявлений нет в "
+"каталоге."
+
 #: apps/users/views/auth.py
 msgid "Registration accepted. Log in with your email and password."
 msgstr "Регистрация принята. Войдите по email и паролю."
@@ -1409,3 +1425,4 @@ msgid "A tenant becomes a landlord too; a repeated request gets the same answer.
 msgstr ""
 "Арендатор становится ещё и арендодателем; повторный запрос получает тот "
 "же ответ."
+
