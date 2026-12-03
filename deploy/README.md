@@ -5,8 +5,7 @@
 Двойной клик — и проект (папка над `deploy/`, `APP_DIR=..`) работает на сервере в AWS: Terraform создаёт сервер,
 последний коммит уходит по SSH, `.env` с паролями создаётся на самом сервере, `docker compose up -d --build`
 поднимает MySQL и приложение, пустая база наполняется `seed`, пять таймеров запускают команды проекта: раз в час
-`complete_bookings` и `translate_listings`, раз в сутки `geocode_addresses`, `rate_listings` и `flushexpiredtokens` (удаляет просроченные токены
-входа).
+`complete_bookings` и `translate_listings`, раз в сутки `geocode_addresses`, `rate_listings` и `flushexpiredtokens`.
 
 | Файл | Что делает |
 |---|---|
@@ -92,8 +91,8 @@
 
 - `SITE_DOMAIN=rental.example.com` — HTTPS через Caddy; сначала запись DNS типа A на IP сервера, затем `deploy.cmd`.
 - `TARGET=ssh` — готовый сервер с Docker: `SSH_TARGET`, `APP_HOME` и, если сайты на нём уже обслуживает общий Caddy,
-  `PROXY_NETWORK`. AWS CLI и Terraform не нужны; `start.cmd`, `stop.cmd`, `destroy.cmd` не работают. Подробно —
-  `README.md` проекта, раздел «Домен и HTTPS».
+  `PROXY_NETWORK`. AWS CLI и Terraform не нужны; `start.cmd`, `stop.cmd`, `destroy.cmd` не работают. Параметры —
+  `README.md` проекта, раздел «Свой сервер вместо AWS».
 
 ## Что создаётся в AWS
 
