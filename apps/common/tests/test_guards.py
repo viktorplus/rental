@@ -14,6 +14,10 @@ from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
+from babel.messages.catalog import Catalog
+from babel.messages.extract import extract_from_dir
+from babel.messages.mofile import read_mo
+from babel.messages.pofile import read_po
 from django.apps import apps
 from django.conf import settings
 from django.contrib import admin
@@ -331,6 +335,34 @@ def open_writes(view_class: type, actions: dict[str, str]) -> list[str]:
     return found
 
 
+# The values a text gets in: %(name)s and {name}. A translation must name the same ones.
+PLACEHOLDER = re.compile(r"%\(\w+\)s|\{\w*\}")
+
+
+def marked_texts() -> set[str]:
+    """Return every text of apps/ marked for translation with _(), as the pybabel extract command finds them."""
+    return {
+        message for _file, _line, message, _comments, _context in extract_from_dir(
+            APPS_DIR, directory_filter=lambda path: Path(path).name not in SKIPPED_DIRS)
+    }
+
+
+def read_catalogs(language: str) -> tuple[Catalog, Catalog]:
+    """Return the catalog people edit (django.po) and the compiled one Django reads (django.mo)."""
+    folder = Path(settings.BASE_DIR) / "locale" / language / "LC_MESSAGES"
+    with (folder / "django.po").open("rb") as source, (folder / "django.mo").open("rb") as compiled:
+        return read_po(source), read_mo(compiled)
+
+
+def texts_formatted_at_import(tree: ast.AST) -> list[int]:
+    """Return the line of every _("...") % ... outside a function: it runs on import, before any request."""
+    inside = {id(node) for function in ast.walk(tree) if isinstance(function, ast.FunctionDef)
+              for statement in function.body for node in ast.walk(statement)}
+    return [
+        node.lineno for node in ast.walk(tree)
+        if isinstance(node, ast.BinOp) and isinstance(node.left, ast.Call)
+        and getattr(node.left.func, "id", None) == "_" and id(node) not in inside
+    ]
 def schema_operations() -> list[tuple[str, str, set[int], type]]:
     """Return (METHOD, path, answer codes, view class) of every operation of the OpenAPI schema."""
     schema = SchemaGenerator().get_schema(request=None, public=True)
@@ -504,6 +536,34 @@ class GuardTests(SimpleTestCase):
             if not GUARD_MARK.search(text.splitlines()[number - 1])
         ]
         self.assertEqual(literal, [])
+
+    def test_every_text_has_its_translations(self) -> None:
+        """Every text marked with _() has a translation with the same placeholders into each language but English.
+
+        The compiled catalog holds exactly the texts of the edited one: a forgotten "pybabel compile" fails here.
+        """
+        texts = marked_texts()
+        for language, _name in settings.LANGUAGES:
+            if language == settings.LANGUAGE_CODE:
+                continue
+            with self.subTest(language=language):
+                source, compiled = read_catalogs(language)
+                translated = {message.id: message.string for message in source
+                              if message.id and message.string and not message.fuzzy}
+                self.assertEqual(sorted(texts - set(translated)), [], "texts without a translation")
+                self.assertEqual(sorted(set(translated) - texts), [], "translations of texts that are gone")
+                self.assertEqual([text for text in sorted(texts) if set(PLACEHOLDER.findall(text))
+                                  != set(PLACEHOLDER.findall(translated[text]))], [], "other placeholders")
+                self.assertEqual({message.id: message.string for message in compiled if message.id}, translated,
+                                 "django.mo is not compiled from django.po")
+
+    def test_translated_text_is_not_formatted_at_import(self) -> None:
+        """No _("...") % ... outside a function: the text would keep the language of the import for every request."""
+        written = [
+            f"{path.relative_to(APPS_DIR)}:{number}"
+            for path, text in code_files() for number in texts_formatted_at_import(ast.parse(text))
+        ]
+        self.assertEqual(written, [])
 
     def test_tests_do_not_open_network_connections(self) -> None:
         """A test that opens a network connection fails with an error instead: outside services get a fake in tests.

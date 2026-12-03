@@ -3,6 +3,7 @@
 from typing import Any
 
 from django.db.models import QuerySet
+from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import mixins, status, viewsets
@@ -129,11 +130,12 @@ class BookingViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retr
         return Response(BookingSerializer(booking).data)
 
     @extend_schema(summary=_("Cancel a booking"),
-                   description=_("A side cancels the booking. The tenant: a pending or confirmed booking until "
-                                 "%(days)s day(s) before check-in, the reason is optional. The landlord: a confirmed "
-                                 "booking before the check-in day, with a reason (400 cancellation_reason_required). "
-                                 "Too late 409 cancellation_deadline_passed, another status 409 "
-                                 "invalid_status_transition.") % {"days": CANCELLATION_DEADLINE_DAYS},
+                   description=format_lazy(_(
+                       "A side cancels the booking. The tenant: a pending or confirmed booking until {days} day(s) "
+                       "before check-in, the reason is optional. The landlord: a confirmed booking before the check-in "
+                       "day, with a reason (400 cancellation_reason_required). Too late 409 "
+                       "cancellation_deadline_passed, another status 409 invalid_status_transition."),
+                       days=CANCELLATION_DEADLINE_DAYS),
                    responses={200: BookingSerializer, **error_responses(400, 401, 403, 404, 409)})
     @action(detail=True, methods=["post"])
     def cancel(self, request: Request, pk: str | None = None) -> Response:

@@ -202,7 +202,7 @@ class Booking(BaseModel):
         old = Booking.objects.filter(pk=self.pk).values_list("status", flat=True).first()
         if old and old != self.status and not self.allows_transition(old, self.status):
             raise ValidationError({"status": _("Cannot change status from %(old)s to %(new)s")
-                                   % {"old": old, "new": self.status}})
+                                   % {"old": BookingStatus(old).label, "new": self.get_status_display()}})
         if (self.status == BookingStatus.COMPLETED and self.end_date
                 and not stay_is_over(self.end_date, timezone.localdate())):
             raise ValidationError({"status": _("A booking is completed only once its check-out day has come")})

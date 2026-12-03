@@ -1,5 +1,6 @@
 """Review serializers: the input of a new review and of an edit, a review and a rating in an API response."""
 
+from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
@@ -52,6 +53,7 @@ class RatingSerializer(serializers.Serializer):
 
     median = serializers.FloatField(allow_null=True, read_only=True)
     distribution = serializers.DictField(child=serializers.IntegerField(), read_only=True,
-                                         help_text=_("The number of reviews per rating, from %(min)s to %(max)s.")
-                                         % {"min": MIN_RATING, "max": MAX_RATING})
+                                         help_text=format_lazy(
+                                             _("The number of reviews per rating, from {min} to {max}."),
+                                             min=MIN_RATING, max=MAX_RATING))
     count = serializers.IntegerField(read_only=True)

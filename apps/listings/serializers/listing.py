@@ -79,7 +79,7 @@ class ListingSerializer(serializers.ModelSerializer):
     # An annotation of the repository as well: the visits of the listing by logged-in users who are not its owner.
     views_count = serializers.IntegerField(read_only=True, default=0)
     # Everyone who sees the catalog sees the first photo of each listing; the other photos are in the card.
-    cover = serializers.SerializerMethodField(help_text=_("The address of the first photo; null without photos."))
+    cover = serializers.SerializerMethodField(help_text=_("Address of the first photo; null when there are no photos."))
 
     class Meta:
         model = Listing

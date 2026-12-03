@@ -18,6 +18,8 @@ from apps.listings.models import Listing
 RANGES = (("price_min", "price_max"), ("rooms_min", "rooms_max"))
 # The parameter of each booking date: an error of a booking date goes under its name.
 DATE_PARAMETERS = {"start_date": "available_from", "end_date": "available_to"}
+# Without it a date would be read by the language of the request: 02/01/2027 in English, 02.01.2027 in German.
+DATE_FORMATS = ["%Y-%m-%d"]
 
 
 class ListingFilterForm(forms.Form):
@@ -71,9 +73,10 @@ class ListingFilter(FilterSet):
     housing_type = ChoiceFilter(choices=HousingType.choices, label=_("Kind of housing"))
     location = CharFilter(method="filter_location", label=_("Part of the city, district or land name"))
     # Both dates make one filter: it runs once, under the name of the first one.
-    available_from = DateFilter(method="filter_free_dates", label=_("Free from this check-in date (with available_to)"))
-    available_to = DateFilter(method="filter_free_dates", label=_("Free until this check-out date (with "
-                                                                  "available_from)"))
+    available_from = DateFilter(method="filter_free_dates", input_formats=DATE_FORMATS,
+                                label=_("Free from this check-in date (with available_to)"))
+    available_to = DateFilter(method="filter_free_dates", input_formats=DATE_FORMATS,
+                              label=_("Free until this check-out date (with available_from)"))
 
     class Meta:
         model = Listing

@@ -49,6 +49,8 @@ MIDDLEWARE = [
     # gunicorn does not serve them, and no nginx stands in front of it. Its place is right after SecurityMiddleware.
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    # the language of the answer: the Accept-Language header of the request, one of LANGUAGES
+    'django.middleware.locale.LocaleMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -122,7 +124,8 @@ SIMPLE_JWT = {
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Rental API",
-    "DESCRIPTION": "Housing rental backend: listings, search, bookings and reviews.",
+    "DESCRIPTION": "Housing rental backend: listings, search, bookings and reviews. Texts and errors come in the "
+                   "language of the Accept-Language header: ru, en or de, English by default.",
     "VERSION": "1.0.0",
     # The common start of all addresses: Swagger groups them by the next part (health, listings, ...).
     "SCHEMA_PATH_PREFIX": "/api/v1",
@@ -178,7 +181,16 @@ AUTH_PASSWORD_VALIDATORS = [
 AUTH_USER_MODEL = "users.User"
 
 
-LANGUAGE_CODE = 'en-us'
+# The languages of the answers. The texts in the code are English; their translations lie in locale/.
+LANGUAGES = [("ru", "Russian"), ("en", "English"), ("de", "German")]
+# For a request without a language or with another one.
+LANGUAGE_CODE = "en"
+LOCALE_PATHS = [BASE_DIR / "locale"]
+# Gemini translates the listings and rates them by their reviews (translate_listings, rate_listings). Without a key
+# visitors see the original text and no AI rating.
+GEMINI_API_KEY = env.str("GEMINI_API_KEY", default="")
+# Empty: the default model, DEFAULT_GEMINI_MODEL.
+GEMINI_MODEL = env.str("GEMINI_MODEL", default="")
 
 TIME_ZONE = "Europe/Berlin"
 
@@ -293,8 +305,3 @@ LOGGING = {
 # Coordinates of addresses from Nominatim (OpenStreetMap): its usage policy asks every application for an own
 # User-Agent, for example "rental-diploma/1.0". Empty: addresses are saved without coordinates, nothing is sent.
 NOMINATIM_USER_AGENT = env.str("NOMINATIM_USER_AGENT", default="")
-
-# AI rating of listings by their reviews (the rate_listings command): without the key the command rates nothing.
-GEMINI_API_KEY = env.str("GEMINI_API_KEY", default="")
-# Empty: the model of DEFAULT_GEMINI_MODEL (apps/reviews/constants).
-GEMINI_MODEL = env.str("GEMINI_MODEL", default="")

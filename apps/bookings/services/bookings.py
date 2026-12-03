@@ -9,6 +9,7 @@ from uuid import UUID
 from django.db import transaction
 from django.db.models import QuerySet
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.utils.translation import gettext_lazy as _
 
 from apps.bookings.choices import STATE_STATUSES, BookingStatus
@@ -136,8 +137,9 @@ class BookingService:
             if booking is None:
                 raise BookingNotFoundError()
             if not Booking.allows_transition(booking.status, status):
-                raise InvalidStatusTransitionError(_("A %(old)s booking cannot become %(new)s.")
-                                                   % {"old": booking.status, "new": status})
+                raise InvalidStatusTransitionError(_("Cannot change status from %(old)s to %(new)s")
+                                                   % {"old": booking.get_status_display(),
+                                                      "new": BookingStatus(status).label})
             if status == BookingStatus.CONFIRMED and booking.start_date < today:
                 raise BookingExpiredError()
             if status == BookingStatus.CANCELLED:
@@ -159,7 +161,7 @@ class BookingService:
             deadline = booking.start_date - timedelta(days=CANCELLATION_DEADLINE_DAYS)
             if today > deadline:
                 raise CancellationDeadlineError(_("A tenant can cancel until %(deadline)s, %(days)s day(s) before "
-                                                  "check-in.") % {"deadline": deadline,
+                                                  "check-in.") % {"deadline": date_format(deadline),
                                                                    "days": CANCELLATION_DEADLINE_DAYS})
             return
         # The landlord cancels only a confirmed booking: a request he rejects.

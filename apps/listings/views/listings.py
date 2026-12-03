@@ -44,13 +44,11 @@ from apps.users.permissions import IsLandlord
                                      "value is 400 with the parameter under fields. The search of a logged-in user "
                                      "on the first page is recorded for the popular searches."),
                        parameters=[OpenApiParameter("search", str, description=_(
-                           "Words to look for in the title and the description, any letter case."))],
+                           "Words to look for in the title and the description, in any language and letter case."))],
                        responses={200: ListingSerializer(many=True), **error_responses(400, 401, 404)}),
     retrieve=extend_schema(summary=_("Show a listing"),
                            description=_("One listing with its rating by the full address and the owner: median, "
-                                         "number of reviews per rating, count; ai_rating - the score and the "
-                                         "summary of the reviews by a language model, null until it is computed. "
-                                         "A public one for everyone, and the "
+                                         "number of reviews per rating, count. A public one for everyone, and the "
                                          "owner's own live one even if hidden; a deleted, another's hidden or "
                                          "unknown one is 404. A visit of a logged-in user who is not the owner is "
                                          "recorded."),

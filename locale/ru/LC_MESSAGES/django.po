@@ -1,0 +1,1326 @@
+# Russian texts of the project.
+msgid ""
+msgstr ""
+"Project-Id-Version: Rental \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-03 15:34+0100\n"
+"PO-Revision-Date: 2026-12-03 14:44+0100\n"
+"Last-Translator: \n"
+"Language: ru\n"
+"Language-Team: \n"
+"Plural-Forms: nplurals=3; plural=n % 10 == 1 && n % 100 != 11 ? 0 : n % "
+"10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 1 : 2;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: apps/activity/models/listing_visit.py apps/bookings/models/booking.py
+#: apps/listings/models/photo.py apps/listings/models/translation.py
+msgid "listing"
+msgstr "объявление"
+
+#: apps/activity/models/listing_visit.py apps/activity/models/search_record.py
+msgid "user"
+msgstr "пользователь"
+
+#: apps/activity/models/listing_visit.py
+msgid "Listing visit"
+msgstr "Просмотр объявления"
+
+#: apps/activity/models/listing_visit.py
+msgid "Listing visits"
+msgstr "Просмотры объявлений"
+
+#: apps/activity/models/search_record.py
+msgid "keyword"
+msgstr "поисковый запрос"
+
+#: apps/activity/models/search_record.py
+msgid "Search record"
+msgstr "Запись поиска"
+
+#: apps/activity/models/search_record.py
+msgid "Search records"
+msgstr "Записи поиска"
+
+#: apps/activity/views/popular.py
+msgid "Popular searches"
+msgstr "Популярные запросы"
+
+#: apps/activity/views/popular.py
+#, python-brace-format
+msgid ""
+"The {limit} search words of all time that most logged-in users searched, "
+"count is the number of people, a tie by the alphabet; open to everyone."
+msgstr ""
+"{limit} поисковых запросов за всё время, которые вводило больше всего "
+"вошедших пользователей; count — число людей, при равенстве — по алфавиту;"
+" открыто всем."
+
+#: apps/activity/views/popular.py
+msgid "Popular listings"
+msgstr "Популярные объявления"
+
+#: apps/activity/views/popular.py
+#, python-brace-format
+msgid ""
+"The {limit} public listings with the most visits of logged-in users, then"
+" the newest; open to everyone."
+msgstr ""
+"{limit} публичных объявлений, которые просматривало больше всего вошедших"
+" пользователей, при равенстве — новые сверху; открыто всем."
+
+#: apps/bookings/admin.py
+msgid "total price, EUR"
+msgstr "сумма, EUR"
+
+#: apps/bookings/choices/booking_state.py
+msgid "Active"
+msgstr "Активные"
+
+#: apps/bookings/choices/booking_state.py
+#: apps/bookings/choices/booking_status.py
+msgid "Completed"
+msgstr "Завершена"
+
+#: apps/bookings/choices/booking_status.py
+msgid "Pending"
+msgstr "Ожидает ответа"
+
+#: apps/bookings/choices/booking_status.py
+msgid "Confirmed"
+msgstr "Подтверждена"
+
+#: apps/bookings/choices/booking_status.py
+msgid "Rejected"
+msgstr "Отклонена"
+
+#: apps/bookings/choices/booking_status.py
+msgid "Cancelled"
+msgstr "Отменена"
+
+#: apps/bookings/choices/booking_status.py
+msgid "Expired"
+msgstr "Истекла"
+
+#: apps/bookings/errors/__init__.py
+msgid "Booking not found."
+msgstr "Бронь не найдена."
+
+#: apps/bookings/errors/__init__.py
+msgid "You cannot book your own listing."
+msgstr "Нельзя забронировать своё объявление."
+
+#: apps/bookings/errors/__init__.py
+msgid "You already have the maximum number of pending bookings."
+msgstr "У вас уже максимум броней, ожидающих ответа."
+
+#: apps/bookings/errors/__init__.py
+msgid "The listing is already booked for these dates."
+msgstr "На эти даты жильё уже забронировано."
+
+#: apps/bookings/errors/__init__.py
+msgid "This action does not fit the booking status."
+msgstr "Это действие не подходит к статусу брони."
+
+#: apps/bookings/errors/__init__.py
+msgid "The check-in day of this request has passed."
+msgstr "День заезда по этой заявке уже прошёл."
+
+#: apps/bookings/errors/__init__.py
+msgid "It is too late to cancel this booking."
+msgstr "Отменять эту бронь уже поздно."
+
+#: apps/bookings/errors/__init__.py
+msgid "A landlord must give a reason to cancel a booking."
+msgstr "Чтобы отменить бронь, арендодатель должен указать причину."
+
+#: apps/bookings/errors/__init__.py
+msgid "This booking belongs to another tenant."
+msgstr "Это бронь другого арендатора."
+
+#: apps/bookings/models/booking.py
+msgid "Check-out must be after check-in"
+msgstr "Выезд должен быть позже заезда"
+
+#: apps/bookings/models/booking.py
+#, python-format
+msgid "Booking cannot be longer than %(nights)s nights"
+msgstr "Бронь не может быть длиннее %(nights)s ночей"
+
+#: apps/bookings/models/booking.py
+msgid "Start date cannot be in the past"
+msgstr "День заезда не может быть в прошлом"
+
+#: apps/bookings/models/booking.py
+#, python-format
+msgid "Start date cannot be more than %(days)s days ahead"
+msgstr "День заезда не может быть дальше чем через %(days)s дней"
+
+#: apps/bookings/models/booking.py
+msgid "tenant"
+msgstr "арендатор"
+
+#: apps/bookings/models/booking.py
+msgid "check-in"
+msgstr "заезд"
+
+#: apps/bookings/models/booking.py
+msgid "check-out"
+msgstr "выезд"
+
+#: apps/bookings/models/booking.py
+msgid "guests"
+msgstr "гости"
+
+#: apps/bookings/models/booking.py
+msgid "status"
+msgstr "статус"
+
+#: apps/bookings/models/booking.py apps/listings/models/listing.py
+msgid "price per night, EUR"
+msgstr "цена за ночь, EUR"
+
+#: apps/bookings/models/booking.py
+msgid "cancelled at"
+msgstr "отменена"
+
+#: apps/bookings/models/booking.py
+msgid "cancellation reason"
+msgstr "причина отмены"
+
+#: apps/bookings/models/booking.py
+msgid "Booking"
+msgstr "Бронь"
+
+#: apps/bookings/models/booking.py
+msgid "Bookings"
+msgstr "Брони"
+
+#: apps/bookings/models/booking.py
+msgid "You cannot book your own listing"
+msgstr "Нельзя забронировать своё объявление"
+
+#: apps/bookings/models/booking.py
+msgid "Only a tenant can book a listing"
+msgstr "Забронировать жильё может только арендатор"
+
+#: apps/bookings/models/booking.py
+msgid "A new booking must be pending"
+msgstr "Новая бронь должна быть в статусе «Ожидает ответа»"
+
+#: apps/bookings/models/booking.py
+#, python-format
+msgid "This listing accepts at most %(max_guests)s guests"
+msgstr "Максимум гостей в этом объявлении: %(max_guests)s"
+
+#: apps/bookings/models/booking.py apps/bookings/services/bookings.py
+#, python-format
+msgid "Cannot change status from %(old)s to %(new)s"
+msgstr "Статус «%(old)s» нельзя сменить на «%(new)s»"
+
+#: apps/bookings/models/booking.py
+msgid "A booking is completed only once its check-out day has come"
+msgstr "Бронь завершается только после наступления дня выезда"
+
+#: apps/bookings/permissions/parties.py
+msgid "Only the tenant and the landlord of this booking can do this."
+msgstr "Это могут сделать только арендатор и арендодатель этой брони."
+
+#: apps/bookings/permissions/parties.py
+msgid "Only the landlord of this booking can do this."
+msgstr "Это может сделать только арендодатель этой брони."
+
+#: apps/bookings/serializers/booking.py
+msgid "active: pending and confirmed; completed: completed."
+msgstr "active — ожидающие ответа и подтверждённые; completed — завершённые."
+
+#: apps/bookings/serializers/booking.py
+msgid "Why the booking is cancelled; required when the landlord cancels."
+msgstr "Почему отменяется бронь; обязательна, когда отменяет арендодатель."
+
+#: apps/bookings/services/bookings.py
+#, python-format
+msgid "A tenant can cancel until %(deadline)s, %(days)s day(s) before check-in."
+msgstr "Арендатор может отменить бронь до %(deadline)s: за %(days)s дн. до заезда."
+
+#: apps/bookings/services/bookings.py
+msgid "A landlord rejects a pending request instead of cancelling it."
+msgstr "Заявку, которая ждёт ответа, арендодатель отклоняет, а не отменяет."
+
+#: apps/bookings/services/bookings.py
+msgid "A landlord can cancel only before the check-in day."
+msgstr "Арендодатель может отменить бронь только до дня заезда."
+
+#: apps/bookings/services/notifications.py
+#, python-format
+msgid "New booking request: %(listing_title)s"
+msgstr "Новая заявка на бронь: %(listing_title)s"
+
+#: apps/bookings/services/notifications.py
+#, python-format
+msgid "Booking confirmed: %(listing_title)s"
+msgstr "Бронь подтверждена: %(listing_title)s"
+
+#: apps/bookings/services/notifications.py
+#, python-format
+msgid "Booking rejected: %(listing_title)s"
+msgstr "Бронь отклонена: %(listing_title)s"
+
+#: apps/bookings/services/notifications.py
+#, python-format
+msgid "Booking cancelled: %(listing_title)s"
+msgstr "Бронь отменена: %(listing_title)s"
+
+#: apps/bookings/services/notifications.py
+#, python-format
+msgid ""
+"Listing: %(listing_title)s\n"
+"Dates: %(start_date)s - %(end_date)s\n"
+"Guests: %(guests)s\n"
+"Tenant: %(tenant_name)s\n"
+"Status: %(status)s\n"
+"Cancellation reason: %(cancellation_reason)s\n"
+msgstr ""
+"Объявление: %(listing_title)s\n"
+"Даты: %(start_date)s - %(end_date)s\n"
+"Гостей: %(guests)s\n"
+"Арендатор: %(tenant_name)s\n"
+"Статус: %(status)s\n"
+"Причина отмены: %(cancellation_reason)s\n"
+
+#: apps/bookings/views/bookings.py
+msgid "My bookings"
+msgstr "Мои брони"
+
+#: apps/bookings/views/bookings.py
+msgid ""
+"My bookings as a tenant in pages, the latest check-in first; "
+"?state=active (pending and confirmed) or completed."
+msgstr ""
+"Мои брони как арендатора по страницам, поздний заезд сверху; "
+"?state=active (ожидающие ответа и подтверждённые) или completed."
+
+#: apps/bookings/views/bookings.py
+msgid "Book a listing"
+msgstr "Забронировать жильё"
+
+#: apps/bookings/views/bookings.py
+msgid ""
+"A new pending booking of a public listing; the night price is the listing"
+" price now. An unknown or not public listing 404 listing_not_found, "
+"before any check against it. Own listing 403 own_listing, too many "
+"pending requests 409 pending_limit_reached, taken dates 409 "
+"dates_unavailable."
+msgstr ""
+"Новая заявка на бронь публичного объявления; цена ночи — текущая цена "
+"объявления. Неизвестное или непубличное объявление — 404 "
+"listing_not_found, раньше всех остальных проверок. Своё объявление — 403 "
+"own_listing, слишком много ожидающих заявок — 409 pending_limit_reached, "
+"даты заняты — 409 dates_unavailable."
+
+#: apps/bookings/views/bookings.py
+msgid "Show a booking"
+msgstr "Показать бронь"
+
+#: apps/bookings/views/bookings.py
+msgid ""
+"One booking for its tenant or the landlord of its listing: night price, "
+"nights, sum, cancellation. Anyone else 403 not_your_booking."
+msgstr ""
+"Одна бронь для её арендатора или арендодателя: цена ночи, число ночей, "
+"сумма, отмена. Остальным — 403 not_your_booking."
+
+#: apps/bookings/views/bookings.py
+msgid "Bookings of my listings"
+msgstr "Брони моих объявлений"
+
+#: apps/bookings/views/bookings.py
+msgid ""
+"Bookings of my listings in pages, the latest check-in first; ?state= as "
+"in bookings/."
+msgstr ""
+"Брони моих объявлений по страницам, поздний заезд сверху; ?state= — как в"
+" bookings/."
+
+#: apps/bookings/views/bookings.py
+msgid "Confirm a booking"
+msgstr "Подтвердить бронь"
+
+#: apps/bookings/views/bookings.py
+msgid ""
+"The landlord of the listing confirms a pending request. Another status "
+"409 invalid_status_transition, a request whose check-in day has passed "
+"409 booking_expired."
+msgstr ""
+"Арендодатель подтверждает заявку, которая ждёт ответа. Другой статус — "
+"409 invalid_status_transition, день заезда прошёл — 409 booking_expired."
+
+#: apps/bookings/views/bookings.py
+msgid "Reject a booking"
+msgstr "Отклонить бронь"
+
+#: apps/bookings/views/bookings.py
+msgid ""
+"The landlord of the listing rejects a pending request. Another status 409"
+" invalid_status_transition."
+msgstr ""
+"Арендодатель отклоняет заявку, которая ждёт ответа. Другой статус — 409 "
+"invalid_status_transition."
+
+#: apps/bookings/views/bookings.py
+msgid "Cancel a booking"
+msgstr "Отменить бронь"
+
+#: apps/bookings/views/bookings.py
+#, python-brace-format
+msgid ""
+"A side cancels the booking. The tenant: a pending or confirmed booking "
+"until {days} day(s) before check-in, the reason is optional. The "
+"landlord: a confirmed booking before the check-in day, with a reason (400"
+" cancellation_reason_required). Too late 409 "
+"cancellation_deadline_passed, another status 409 "
+"invalid_status_transition."
+msgstr ""
+"Сторона брони отменяет её. Арендатор — ожидающую или подтверждённую "
+"бронь, не позже чем за {days} дн. до заезда, причина по желанию. "
+"Арендодатель — подтверждённую бронь до дня заезда, с причиной (400 "
+"cancellation_reason_required). Слишком поздно — 409 "
+"cancellation_deadline_passed, другой статус — 409 "
+"invalid_status_transition."
+
+#: apps/common/admin.py
+msgid "deleted"
+msgstr "удалено"
+
+#: apps/common/admin.py
+msgid "Restore selected (undo deletion)"
+msgstr "Восстановить выбранные (отменить удаление)"
+
+#: apps/common/admin.py
+#, python-format
+msgid "Restored: %(count)s"
+msgstr "Восстановлено: %(count)s"
+
+#: apps/common/choices/language.py
+msgid "Russian"
+msgstr "русский"
+
+#: apps/common/choices/language.py
+msgid "English"
+msgstr "английский"
+
+#: apps/common/choices/language.py
+msgid "German"
+msgstr "немецкий"
+
+#: apps/common/errors/__init__.py
+msgid "Request cannot be processed."
+msgstr "Запрос нельзя выполнить."
+
+#: apps/common/errors/__init__.py
+msgid "Not found."
+msgstr "Не найдено."
+
+#: apps/common/errors/__init__.py
+msgid "Request conflicts with the current state."
+msgstr "Запрос противоречит текущему состоянию."
+
+#: apps/common/errors/__init__.py
+msgid "You do not have permission to perform this action."
+msgstr "У вас нет прав на это действие."
+
+#: apps/common/errors/handlers.py
+msgid "Invalid input."
+msgstr "Проверьте введённые данные."
+
+#: apps/common/errors/handlers.py
+msgid "Database is unavailable."
+msgstr "База данных недоступна."
+
+#: apps/common/errors/handlers.py
+msgid "Internal server error."
+msgstr "Внутренняя ошибка сервера."
+
+#: apps/common/errors/handlers.py
+#, python-format
+msgid "Not found. Add a trailing slash: %(path)s"
+msgstr "Не найдено. Добавьте слэш в конце адреса: %(path)s"
+
+#: apps/common/filters/__init__.py
+msgid ""
+"Field to sort by: price, created_at, reviews_count or views_count; a "
+"minus sign sorts downwards, for example -price. An unknown field is 400."
+msgstr ""
+"Поле сортировки: price, created_at, reviews_count или views_count; с "
+"минусом — по убыванию, например -price. Неизвестное поле — 400."
+
+#: apps/common/filters/__init__.py
+#, python-format
+msgid "Unknown ordering field: %(field)s."
+msgstr "Неизвестное поле сортировки: %(field)s."
+
+#: apps/common/models/ordered.py
+msgid "sort order"
+msgstr "порядок сортировки"
+
+#: apps/common/models/soft_delete.py
+msgid "deleted at"
+msgstr "удалено"
+
+#: apps/common/models/timestamped.py
+msgid "created at"
+msgstr "создано"
+
+#: apps/common/models/timestamped.py
+msgid "updated at"
+msgstr "изменено"
+
+#: apps/common/schema/__init__.py
+msgid ""
+"Invalid input or a broken rule of the request; for wrong fields, fields "
+"names each of them."
+msgstr ""
+"Неверные данные или нарушенное правило запроса; ошибки полей перечислены "
+"в fields."
+
+#: apps/common/schema/__init__.py
+msgid ""
+"No token where login is needed, or the sent token is wrong or expired: a "
+"broken token is 401 on an open address too."
+msgstr ""
+"Нет токена там, где нужен вход, либо присланный токен неверен или истёк: "
+"испорченный токен получает 401 и на открытом адресе."
+
+#: apps/common/schema/__init__.py
+msgid "The role or the right to this object is missing."
+msgstr "Нет роли или права на этот объект."
+
+#: apps/common/schema/__init__.py
+msgid "There is no such object, or this user may not see it."
+msgstr "Такого объекта нет, или этому пользователю его не видно."
+
+#: apps/common/schema/__init__.py
+msgid "The request conflicts with the state of the data; code tells which rule."
+msgstr ""
+"Запрос противоречит состоянию данных; какое правило нарушено, говорит "
+"code."
+
+#: apps/common/schema/__init__.py
+msgid "Too many attempts in a minute."
+msgstr "Слишком много попыток за минуту."
+
+#: apps/common/schema/__init__.py
+msgid "The database is unavailable."
+msgstr "База данных недоступна."
+
+#: apps/common/schema/__init__.py
+msgid "A text for a person; it may be translated or rewritten."
+msgstr "Текст для человека; его могут перевести или переписать."
+
+#: apps/common/schema/__init__.py
+msgid "A stable code for programs, for example not_authenticated."
+msgstr "Постоянный код для программ, например not_authenticated."
+
+#: apps/common/schema/__init__.py
+msgid "Only for wrong fields: the field name and its error texts."
+msgstr "Только при ошибках полей: имя поля и тексты его ошибок."
+
+#: apps/common/views/health.py
+msgid "Check the server"
+msgstr "Проверить сервер"
+
+#: apps/common/views/health.py
+msgid "Reports that the server is running and the database responds."
+msgstr "Сообщает, что сервер работает и база данных отвечает."
+
+#: apps/listings/admin.py
+msgid "Not restored: a live listing at this address already exists"
+msgstr "Не восстановлено: по этому адресу уже есть действующее объявление"
+
+#: apps/listings/choices/housing_type.py
+msgid "Apartment"
+msgstr "Квартира"
+
+#: apps/listings/choices/housing_type.py
+msgid "House"
+msgstr "Дом"
+
+#: apps/listings/choices/housing_type.py
+msgid "Studio"
+msgstr "Студия"
+
+#: apps/listings/choices/housing_type.py
+msgid "Room"
+msgstr "Комната"
+
+#: apps/listings/errors/__init__.py
+msgid "Listing not found."
+msgstr "Объявление не найдено."
+
+#: apps/listings/errors/__init__.py
+msgid "A live listing at this address already exists."
+msgstr "По этому адресу уже есть действующее объявление."
+
+#: apps/listings/errors/__init__.py
+msgid "The listing has upcoming bookings and cannot be deleted."
+msgstr "У объявления есть предстоящие брони, его нельзя удалить."
+
+#: apps/listings/errors/__init__.py
+msgid "Photo not found."
+msgstr "Фото не найдено."
+
+#: apps/listings/filters/listings.py
+#, python-format
+msgid "Must not be greater than %(high)s."
+msgstr "Не должно быть больше, чем %(high)s."
+
+#: apps/listings/filters/listings.py
+msgid "Set together with available_from."
+msgstr "Укажите вместе с available_from."
+
+#: apps/listings/filters/listings.py
+msgid "Set together with available_to."
+msgstr "Укажите вместе с available_to."
+
+#: apps/listings/filters/listings.py
+msgid "Night price from"
+msgstr "Цена за ночь от"
+
+#: apps/listings/filters/listings.py
+msgid "Night price up to"
+msgstr "Цена за ночь до"
+
+#: apps/listings/filters/listings.py
+msgid "Number of rooms from"
+msgstr "Комнат от"
+
+#: apps/listings/filters/listings.py
+msgid "Number of rooms up to"
+msgstr "Комнат до"
+
+#: apps/listings/filters/listings.py
+msgid "Number of guests the listing must take"
+msgstr "Сколько гостей должно поместиться"
+
+#: apps/listings/filters/listings.py
+msgid "Kind of housing"
+msgstr "Тип жилья"
+
+#: apps/listings/filters/listings.py
+msgid "Part of the city, district or land name"
+msgstr "Часть названия города, района или земли"
+
+#: apps/listings/filters/listings.py
+msgid "Free from this check-in date (with available_to)"
+msgstr "Свободно с этого дня заезда (вместе с available_to)"
+
+#: apps/listings/filters/listings.py
+msgid "Free until this check-out date (with available_from)"
+msgstr "Свободно до этого дня выезда (вместе с available_from)"
+
+#: apps/listings/models/address.py
+msgid "street"
+msgstr "улица"
+
+#: apps/listings/models/address.py
+msgid "house number"
+msgstr "номер дома"
+
+#: apps/listings/models/address.py
+msgid "apartment"
+msgstr "квартира"
+
+#: apps/listings/models/address.py
+msgid "postal code"
+msgstr "почтовый индекс"
+
+#: apps/listings/models/address.py
+#, python-brace-format
+msgid "Postal code must be {length} digits"
+msgstr "Число цифр в почтовом индексе: {length}"
+
+#: apps/listings/models/address.py apps/listings/models/district.py
+msgid "city"
+msgstr "город"
+
+#: apps/listings/models/address.py
+msgid "district"
+msgstr "район"
+
+#: apps/listings/models/address.py
+msgid "latitude"
+msgstr "широта"
+
+#: apps/listings/models/address.py
+msgid "longitude"
+msgstr "долгота"
+
+#: apps/listings/models/address.py
+msgid "Address"
+msgstr "Адрес"
+
+#: apps/listings/models/address.py
+msgid "Addresses"
+msgstr "Адреса"
+
+#: apps/listings/models/address.py
+msgid "Address already exists"
+msgstr "Такой адрес уже есть"
+
+#: apps/listings/models/address.py
+msgid "District belongs to another city"
+msgstr "Район относится к другому городу"
+
+#: apps/listings/models/city.py apps/listings/models/district.py
+#: apps/listings/models/land.py
+msgid "name"
+msgstr "название"
+
+#: apps/listings/models/city.py
+msgid "land"
+msgstr "земля"
+
+#: apps/listings/models/city.py
+msgid "City"
+msgstr "Город"
+
+#: apps/listings/models/city.py
+msgid "Cities"
+msgstr "Города"
+
+#: apps/listings/models/district.py
+msgid "District"
+msgstr "Район"
+
+#: apps/listings/models/district.py
+msgid "Districts"
+msgstr "Районы"
+
+#: apps/listings/models/land.py
+msgid "Land"
+msgstr "Земля"
+
+#: apps/listings/models/land.py
+msgid "Lands"
+msgstr "Земли"
+
+#: apps/listings/models/listing.py apps/reviews/models/listing_rating.py
+msgid "owner"
+msgstr "владелец"
+
+#: apps/listings/models/listing.py apps/reviews/models/listing_rating.py
+msgid "address"
+msgstr "адрес"
+
+#: apps/listings/models/listing.py apps/listings/models/translation.py
+msgid "title"
+msgstr "заголовок"
+
+#: apps/listings/models/listing.py apps/listings/models/translation.py
+msgid "description"
+msgstr "описание"
+
+#: apps/listings/models/listing.py
+msgid "rooms"
+msgstr "комнаты"
+
+#: apps/listings/models/listing.py
+msgid "max guests"
+msgstr "максимум гостей"
+
+#: apps/listings/models/listing.py
+msgid "housing type"
+msgstr "тип жилья"
+
+#: apps/listings/models/listing.py
+msgid "active"
+msgstr "активно"
+
+#: apps/listings/models/listing.py
+msgid "Listing"
+msgstr "Объявление"
+
+#: apps/listings/models/listing.py
+msgid "Listings"
+msgstr "Объявления"
+
+#: apps/listings/models/listing.py
+msgid "A live listing at this address already exists"
+msgstr "По этому адресу уже есть действующее объявление"
+
+#: apps/listings/models/listing.py
+msgid "Only a landlord can own a listing"
+msgstr "Владельцем объявления может быть только арендодатель"
+
+#: apps/listings/models/photo.py
+#, python-format
+msgid "The photo is larger than %(size)s MB."
+msgstr "Фото больше %(size)s МБ."
+
+#: apps/listings/models/photo.py
+#, python-format
+msgid ""
+"Send a picture of at most %(megapixels)s megapixels in one of the "
+"formats: %(formats)s."
+msgstr ""
+"Отправьте картинку не больше %(megapixels)s мегапикселей в одном из "
+"форматов: %(formats)s."
+
+#: apps/listings/models/photo.py
+msgid "image"
+msgstr "изображение"
+
+#: apps/listings/models/photo.py
+msgid "position"
+msgstr "позиция"
+
+#: apps/listings/models/photo.py
+msgid "Listing photo"
+msgstr "Фото объявления"
+
+#: apps/listings/models/photo.py
+msgid "Listing photos"
+msgstr "Фото объявлений"
+
+#: apps/listings/models/photo.py
+#, python-format
+msgid "A listing has at most %(count)s photos."
+msgstr "Максимум фото у объявления: %(count)s."
+
+#: apps/listings/permissions/owners.py
+msgid "Only the owner of the listing can do this."
+msgstr "Это может сделать только владелец объявления."
+
+#: apps/listings/serializers/listing.py
+msgid ""
+"Degrees north from Nominatim (OpenStreetMap); null until the address is "
+"found."
+msgstr ""
+"Градусы северной широты из Nominatim (OpenStreetMap); null, пока адрес не"
+" найден."
+
+#: apps/listings/serializers/listing.py
+msgid ""
+"Degrees east from Nominatim (OpenStreetMap); null until the address is "
+"found."
+msgstr ""
+"Градусы восточной долготы из Nominatim (OpenStreetMap); null, пока адрес "
+"не найден."
+
+#: apps/listings/serializers/listing.py
+msgid "Address of the first photo; null when there are no photos."
+msgstr "Адрес первого фото; null, если фото нет."
+
+#: apps/listings/serializers/location.py
+msgid "The id of a land: only its cities."
+msgstr "Id земли: только её города."
+
+#: apps/listings/services/listings.py
+msgid "This address is already registered with another district."
+msgstr "Этот адрес уже записан с другим районом."
+
+#: apps/listings/views/listings.py
+msgid "Search listings"
+msgstr "Найти объявления"
+
+#: apps/listings/views/listings.py
+msgid ""
+"Public listings in pages: active ones of verified landlords, newest "
+"first. Filters, free dates (available_from with available_to), search in "
+"title and description, ordering by price, date, reviews_count or "
+"views_count; a wrong value is 400 with the parameter under fields. The "
+"search of a logged-in user on the first page is recorded for the popular "
+"searches."
+msgstr ""
+"Публичные объявления по страницам: активные объявления проверенных "
+"арендодателей, новые сверху. Фильтры, свободные даты (available_from "
+"вместе с available_to), поиск по заголовку и описанию, сортировка по "
+"цене, дате, reviews_count или views_count; неверное значение — 400, "
+"параметр назван в fields. Поиск вошедшего пользователя на первой странице"
+" записывается для популярных запросов."
+
+#: apps/listings/views/listings.py
+msgid ""
+"Words to look for in the title and the description, in any language and "
+"letter case."
+msgstr "Слова из заголовка и описания, на любом языке, без учёта регистра."
+
+#: apps/listings/views/listings.py
+msgid "Show a listing"
+msgstr "Показать объявление"
+
+#: apps/listings/views/listings.py
+msgid ""
+"One listing with its rating by the full address and the owner: median, "
+"number of reviews per rating, count. A public one for everyone, and the "
+"owner's own live one even if hidden; a deleted, another's hidden or "
+"unknown one is 404. A visit of a logged-in user who is not the owner is "
+"recorded."
+msgstr ""
+"Одно объявление с рейтингом по полному адресу и владельцу: медиана, число"
+" отзывов на каждую оценку, их количество. Публичное видят все, владелец —"
+" своё действующее, даже скрытое; удалённое, чужое скрытое и неизвестное —"
+" 404. Просмотр вошедшего пользователя, который не владелец, записывается."
+
+#: apps/listings/views/listings.py
+msgid "Create a listing"
+msgstr "Создать объявление"
+
+#: apps/listings/views/listings.py
+msgid ""
+"A new listing of the landlord: the address is found or created; a live "
+"listing at the address already is 409 address_taken."
+msgstr ""
+"Новое объявление арендодателя: адрес находится или создаётся; по адресу "
+"уже есть действующее объявление — 409 address_taken."
+
+#: apps/listings/views/listings.py
+msgid "Change a listing"
+msgstr "Изменить объявление"
+
+#: apps/listings/views/listings.py
+msgid ""
+"The owner changes the listing, is_active hides or shows it; the address "
+"does not change. Another landlord's listing is 403."
+msgstr ""
+"Владелец меняет объявление, is_active скрывает или показывает его; адрес "
+"не меняется. Чужое объявление — 403."
+
+#: apps/listings/views/listings.py
+msgid "Delete a listing"
+msgstr "Удалить объявление"
+
+#: apps/listings/views/listings.py
+msgid ""
+"The owner deletes the listing softly; only the admin can restore it. With"
+" bookings ahead (a waiting request, a confirmed stay that has not ended) "
+"409 listing_has_bookings."
+msgstr ""
+"Владелец мягко удаляет объявление; восстановить его может только "
+"администратор. Если впереди есть брони (заявка ждёт ответа или "
+"подтверждённое проживание не закончилось) — 409 listing_has_bookings."
+
+#: apps/listings/views/listings.py
+msgid "My listings"
+msgstr "Мои объявления"
+
+#: apps/listings/views/listings.py
+msgid ""
+"All live listings of the landlord in pages, hidden ones and those the "
+"admin has not verified yet too; newest first."
+msgstr ""
+"Все действующие объявления арендодателя по страницам, в том числе скрытые"
+" и ещё не проверенные администратором; новые сверху."
+
+#: apps/listings/views/listings.py
+msgid "Add a photo"
+msgstr "Добавить фото"
+
+#: apps/listings/views/listings.py
+msgid ""
+"The owner sends a picture as multipart/form-data in the image field; it "
+"goes after the last photo of the listing. Not a picture, a format that is"
+" not taken, a file over the size limit or a listing that has the most "
+"photos already is 400, the text under fields.image names the rule. "
+"Another landlord's listing is 403 before the file is checked."
+msgstr ""
+"Владелец отправляет картинку как multipart/form-data в поле image; она "
+"встаёт после последнего фото. Не картинка, неподходящий формат, слишком "
+"большой файл или уже максимум фото у объявления — 400, правило названо в "
+"fields.image. Чужое объявление — 403 раньше проверки файла."
+
+#: apps/listings/views/listings.py
+msgid "Delete a photo"
+msgstr "Удалить фото"
+
+#: apps/listings/views/listings.py
+msgid ""
+"The owner deletes a photo of the listing together with its file. A photo "
+"the listing does not have is 404 photo_not_found."
+msgstr ""
+"Владелец удаляет фото объявления вместе с файлом. Фото, которого у "
+"объявления нет, — 404 photo_not_found."
+
+#: apps/listings/views/listings.py
+msgid "Reviews of a listing"
+msgstr "Отзывы об объявлении"
+
+#: apps/listings/views/listings.py
+msgid ""
+"Reviews of the listing in pages, newest first, open to everyone: those of"
+" earlier listings of the same full address and owner too, marked "
+"previous_listing: true. A listing the user may not see is 404."
+msgstr ""
+"Отзывы об объявлении по страницам, новые сверху, открыты всем; отзывы к "
+"прежним объявлениям того же адреса и владельца тоже здесь, с пометкой "
+"previous_listing: true. Объявление, которое пользователю не видно, — 404."
+
+#: apps/listings/views/locations.py
+msgid "List lands"
+msgstr "Список земель"
+
+#: apps/listings/views/locations.py
+msgid "All lands, one list without pages."
+msgstr "Все земли одним списком, без страниц."
+
+#: apps/listings/views/locations.py
+msgid "List cities"
+msgstr "Список городов"
+
+#: apps/listings/views/locations.py
+msgid ""
+"Cities with their land and districts, one list without pages; ?land= "
+"leaves one land."
+msgstr ""
+"Города со своей землёй и районами одним списком, без страниц; ?land= "
+"оставляет одну землю."
+
+#: apps/reviews/admin.py
+msgid "Not restored: this booking already has a live review"
+msgstr "Не восстановлено: у этой брони уже есть действующий отзыв"
+
+#: apps/reviews/errors/__init__.py
+msgid "Review not found."
+msgstr "Отзыв не найден."
+
+#: apps/reviews/errors/__init__.py
+msgid "Only a stay that is over can be reviewed."
+msgstr "Отзыв можно оставить только о завершённом проживании."
+
+#: apps/reviews/errors/__init__.py
+msgid "The review window after check-out is closed."
+msgstr "Срок для отзыва после выезда истёк."
+
+#: apps/reviews/errors/__init__.py
+msgid "This booking already has a review."
+msgstr "У этой брони уже есть отзыв."
+
+#: apps/reviews/errors/__init__.py
+msgid "This review can no longer be edited."
+msgstr "Этот отзыв больше нельзя изменить."
+
+#: apps/reviews/errors/__init__.py
+msgid "This review can no longer be deleted."
+msgstr "Этот отзыв больше нельзя удалить."
+
+#: apps/reviews/models/listing_rating.py
+msgid "AI score"
+msgstr "оценка ИИ"
+
+#: apps/reviews/models/listing_rating.py
+msgid "model"
+msgstr "модель"
+
+#: apps/reviews/models/listing_rating.py
+msgid "reviews counted"
+msgstr "учтено отзывов"
+
+#: apps/reviews/models/listing_rating.py
+msgid "computed at"
+msgstr "рассчитано"
+
+#: apps/reviews/models/listing_rating.py
+msgid "AI rating"
+msgstr "ИИ-рейтинг"
+
+#: apps/reviews/models/listing_rating.py
+msgid "AI ratings"
+msgstr "ИИ-рейтинги"
+
+#: apps/reviews/models/listing_rating.py
+msgid "AI summary"
+msgstr "вывод ИИ"
+
+#: apps/reviews/models/review.py
+msgid "booking"
+msgstr "бронь"
+
+#: apps/reviews/models/review.py
+msgid "rating"
+msgstr "оценка"
+
+#: apps/reviews/models/review.py
+msgid "comment"
+msgstr "комментарий"
+
+#: apps/reviews/models/review.py
+msgid "edited at"
+msgstr "отредактирован"
+
+#: apps/reviews/models/review.py
+msgid "Review"
+msgstr "Отзыв"
+
+#: apps/reviews/models/review.py
+msgid "Reviews"
+msgstr "Отзывы"
+
+#: apps/reviews/models/review.py
+msgid "This booking already has a review"
+msgstr "У этой брони уже есть отзыв"
+
+#: apps/reviews/models/review.py
+msgid "Only a stay that is over can be reviewed"
+msgstr "Отзыв можно оставить только о завершённом проживании"
+
+#: apps/reviews/models/review.py
+#, python-format
+msgid "Review window of %(days)s days after check-out is closed"
+msgstr "Отзыв можно оставить в течение %(days)s дней после выезда, этот срок истёк"
+
+#: apps/reviews/permissions/reviews.py apps/users/permissions/roles.py
+msgid "Only a tenant can do this."
+msgstr "Это может сделать только арендатор."
+
+#: apps/reviews/permissions/reviews.py
+msgid "Only the author of this review can do this."
+msgstr "Это может сделать только автор отзыва."
+
+#: apps/reviews/serializers/review.py
+#, python-brace-format
+msgid "The number of reviews per rating, from {min} to {max}."
+msgstr "Число отзывов на каждую оценку, от {min} до {max}."
+
+#: apps/reviews/views/reviews.py
+msgid "Write a review"
+msgstr "Написать отзыв"
+
+#: apps/reviews/views/reviews.py
+#, python-brace-format
+msgid ""
+"The tenant reviews his own stay that is over, within {days} days after "
+"check-out. Unknown booking 404 booking_not_found, another tenant's "
+"booking 403 not_your_booking whatever its status, stay not over 409 "
+"review_not_allowed, window closed 409 review_window_closed, a live review"
+" already 409 review_exists."
+msgstr ""
+"Арендатор оставляет отзыв о своём завершённом проживании в течение {days}"
+" дней после выезда. Неизвестная бронь — 404 booking_not_found, чужая "
+"бронь при любом её статусе — 403 not_your_booking, проживание не "
+"закончилось — 409 review_not_allowed, срок истёк — 409 "
+"review_window_closed, отзыв уже есть — 409 review_exists."
+
+#: apps/reviews/views/reviews.py
+msgid "Change a review"
+msgstr "Изменить отзыв"
+
+#: apps/reviews/views/reviews.py
+#, python-brace-format
+msgid ""
+"The author changes the rating and the comment once, within {days} days "
+"after check-out. Edited already, or a review of the booking deleted "
+"before: 409 review_edit_not_allowed; window closed 409 "
+"review_window_closed; anyone else 403 not_your_review."
+msgstr ""
+"Автор один раз меняет оценку и комментарий в течение {days} дней после "
+"выезда. Отзыв уже меняли или отзыв к этой брони раньше удаляли — 409 "
+"review_edit_not_allowed; срок истёк — 409 review_window_closed; не автор "
+"— 403 not_your_review."
+
+#: apps/reviews/views/reviews.py
+msgid "Delete a review"
+msgstr "Удалить отзыв"
+
+#: apps/reviews/views/reviews.py
+#, python-brace-format
+msgid ""
+"The author deletes the review softly, once per booking, within {days} "
+"days after check-out; a new review of the booking can then be neither "
+"edited nor deleted. Deleted once already 409 review_delete_not_allowed."
+msgstr ""
+"Автор мягко удаляет отзыв, один раз на бронь, в течение {days} дней после"
+" выезда; новый отзыв к этой брони уже нельзя ни изменить, ни удалить. "
+"Удаляли раньше — 409 review_delete_not_allowed."
+
+#: apps/users/admin.py
+msgid "landlord verification"
+msgstr "проверка арендодателя"
+
+#: apps/users/admin.py
+msgid "awaiting verification"
+msgstr "ждут проверки"
+
+#: apps/users/admin.py
+msgid "Personal info"
+msgstr "Личные данные"
+
+#: apps/users/admin.py
+msgid "Permissions"
+msgstr "Права доступа"
+
+#: apps/users/admin.py
+msgid "Landlord verification"
+msgstr "Проверка арендодателя"
+
+#: apps/users/admin.py
+msgid "Important dates"
+msgstr "Важные даты"
+
+#: apps/users/admin.py
+msgid "Verify landlord"
+msgstr "Подтвердить арендодателя"
+
+#: apps/users/admin.py
+#, python-format
+msgid "Landlords verified: %(count)s"
+msgstr "Подтверждено арендодателей: %(count)s"
+
+#: apps/users/constants/__init__.py
+msgid "No active account found with the given credentials"
+msgstr "Неверный email или пароль."
+
+#: apps/users/constants/__init__.py
+msgid "No active account found for the given token."
+msgstr "Учётная запись не найдена или отключена. Войдите снова."
+
+#: apps/users/constants/__init__.py
+msgid "Authorization header must contain two space-delimited values"
+msgstr "Заголовок Authorization должен состоять из двух значений через пробел"
+
+#: apps/users/constants/__init__.py
+msgid "Given token not valid for any token type"
+msgstr "Вход устарел. Войдите снова."
+
+#: apps/users/constants/__init__.py
+msgid "Token contained no recognizable user identification"
+msgstr "В токене нет данных о пользователе"
+
+#: apps/users/constants/__init__.py
+msgid "User not found"
+msgstr "Пользователь не найден"
+
+#: apps/users/constants/__init__.py
+msgid "User is inactive"
+msgstr "Учётная запись отключена"
+
+#: apps/users/constants/__init__.py
+msgid "Token is expired"
+msgstr "Срок действия токена истёк"
+
+#: apps/users/constants/__init__.py
+msgid "Token is invalid"
+msgstr "Токен недействителен"
+
+#: apps/users/constants/__init__.py
+msgid "Token is blacklisted"
+msgstr "Токен отозван"
+
+#: apps/users/constants/__init__.py
+msgid "Token has wrong type"
+msgstr "Неверный тип токена"
+
+#: apps/users/models/user.py
+msgid "email address"
+msgstr "адрес электронной почты"
+
+#: apps/users/models/user.py
+msgid "first name"
+msgstr "имя"
+
+#: apps/users/models/user.py
+msgid "last name"
+msgstr "фамилия"
+
+#: apps/users/models/user.py
+msgid "landlord verified at"
+msgstr "арендодатель проверен"
+
+#: apps/users/models/user.py
+msgid "User"
+msgstr "Пользователь"
+
+#: apps/users/models/user.py
+msgid "Users"
+msgstr "Пользователи"
+
+#: apps/users/models/user.py
+msgid "Can verify landlords"
+msgstr "Может подтверждать арендодателей"
+
+#: apps/users/permissions/roles.py
+msgid "Only a landlord can do this."
+msgstr "Это может сделать только арендодатель."
+
+#: apps/users/serializers/auth.py
+msgid "Passwords do not match"
+msgstr "Пароли не совпадают"
+
+#: apps/users/views/auth.py
+msgid "Registration accepted. Log in with your email and password."
+msgstr "Регистрация принята. Войдите по email и паролю."
+
+#: apps/users/views/auth.py
+msgid "Register"
+msgstr "Зарегистрироваться"
+
+#: apps/users/views/auth.py
+msgid ""
+"Registration: the password twice. A free and a taken email get the same "
+"202 without a profile; tokens come from login. An attempt over the "
+"registration limit in a minute gets 429, for any email."
+msgstr ""
+"Регистрация: пароль вводится дважды. Свободный и занятый email получают "
+"одинаковый ответ 202 без профиля; токены даёт вход. Попытка сверх лимита "
+"регистраций в минуту получает 429 при любом email."
+
+#: apps/users/views/auth.py
+msgid "Log in"
+msgstr "Войти"
+
+#: apps/users/views/auth.py
+msgid ""
+"Login by email and password: a pair of tokens in the body. A wrong "
+"password and an unknown email get the same 401 no_active_account; an "
+"attempt over the login limit in a minute gets 429."
+msgstr ""
+"Вход по email и паролю: пара токенов в теле ответа. Неверный пароль и "
+"неизвестный email получают одинаковый ответ 401 no_active_account; "
+"попытка сверх лимита входов в минуту — 429."
+
+#: apps/users/views/auth.py
+msgid "Refresh the tokens"
+msgstr "Обновить токены"
+
+#: apps/users/views/auth.py
+msgid ""
+"A new token pair for the refresh token from the body; the old refresh "
+"token goes to the blacklist."
+msgstr ""
+"Новая пара токенов по токену refresh из тела запроса; старый refresh "
+"попадает в чёрный список."
+
+#: apps/users/views/auth.py
+msgid "Log out"
+msgstr "Выйти"
+
+#: apps/users/views/auth.py
+msgid "Logout: the refresh token from the body goes to the blacklist."
+msgstr "Выход: токен refresh из тела запроса попадает в чёрный список."
+
+#: apps/users/views/profile.py
+msgid "My profile"
+msgstr "Мой профиль"
+
+#: apps/users/views/profile.py
+msgid "The profile of the logged-in user."
+msgstr "Профиль вошедшего пользователя."
+
+#: apps/users/views/profile.py
+msgid "Change my name"
+msgstr "Изменить имя"
+
+#: apps/users/views/profile.py
+msgid "Change the first and last name; other keys are ignored."
+msgstr "Изменить имя и фамилию; остальные ключи не учитываются."
+
+#: apps/users/views/profile.py
+msgid "Become a landlord"
+msgstr "Стать арендодателем"
+
+#: apps/users/views/profile.py
+msgid "A tenant becomes a landlord too; a repeated request gets the same answer."
+msgstr ""
+"Арендатор становится ещё и арендодателем; повторный запрос получает тот "
+"же ответ."

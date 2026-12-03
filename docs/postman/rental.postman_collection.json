@@ -14,6 +14,17 @@
       }
     ]
   },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.request.headers.upsert({key: \"Accept-Language\", value: pm.collectionVariables.get(\"language\")});"
+        ]
+      }
+    }
+  ],
   "item": [
     {
       "name": "1 Вход",
@@ -1235,6 +1246,11 @@
       "key": "password",
       "value": "",
       "description": "The password of the demo users: SEED_USER_PASSWORD from your .env. Fill it in yourself."
+    },
+    {
+      "key": "language",
+      "value": "en",
+      "description": "The language of texts and errors: ru, en or de. Every request sends it as Accept-Language."
     },
     {
       "key": "tenant_access",
