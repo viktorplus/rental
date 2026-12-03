@@ -122,8 +122,8 @@ wait_ssh() {
   die "the server does not answer over SSH or has no Docker: ssh.cmd, then sudo tail /var/log/user-data.log"
 }
 
-# .env on the server (created once; the address, the domain and the proxy every time), then compose up and wait for health.
-# Sets NEW_ENV=1 when .env was created now.
+# .env on the server (created once; the address, the domain and the proxy every time), then compose up and wait until
+# web is healthy; when it does not become so, prints the end of its log and stops.
 env_and_up() {
   # Let's Encrypt gives a certificate only to the server the domain points to
   if [ -n "$SITE_DOMAIN" ] && [ -z "$PROXY_NETWORK" ]; then
@@ -132,19 +132,19 @@ env_and_up() {
   fi
 
   say ".env on the server (passwords are generated there and never come here)"
-  local out st=""
-  out="$(ssh_srv "bash -s '$APP_HOME' '$IP' '$SITE_DOMAIN' '$PROXY_NETWORK'" < "$HERE/scripts/server_env.sh")"
-  echo "$out"
-  NEW_ENV=0
-  case "$out" in *NEW_ENV*) NEW_ENV=1 ;; esac
+  local st=""
+  ssh_srv "bash -s '$APP_HOME' '$IP' '$SITE_DOMAIN' '$PROXY_NETWORK'" < "$HERE/scripts/server_env.sh"
 
   say "docker compose up -d --build (the first time takes a few minutes)"
   srv_run 4 "cd '$APP_HOME' && docker compose up -d --build --remove-orphans"
   for _ in $(seq 1 40); do
     st="$(ssh_srv "cd '$APP_HOME' && docker compose ps --format '{{.Service}}={{.Health}}'" | tr '\n' ' ')"
-    case "$st" in *starting*|*unhealthy*|"") printf '.'; sleep 10 ;; *) break ;; esac
+    case "$st" in *web=healthy*) echo; echo "containers: $st"; return ;; esac
+    printf '.'; sleep 10
   done
-  echo; echo "containers: $st"
+  echo
+  ssh_srv "cd '$APP_HOME' && docker compose logs --tail 40 web" >&2 || true
+  die "web is not healthy (containers: $st); the end of its log is above"
 }
 
 # The shared Caddy belongs to all sites of the server: its Caddyfile is changed by hand, this only prints what to do.

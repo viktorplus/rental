@@ -1,7 +1,6 @@
 #!/bin/bash
 # Runs ON the server (SSH_USER of config.env): creates APP_HOME/.env once, with secrets generated here; on every run sets
-# the address, the domain (may be empty) and the network of the shared Caddy (may be empty).
-# Prints NEW_ENV when .env was created now (deploy.sh then fills the database). Values are never printed.
+# the address, the domain (may be empty) and the network of the shared Caddy (may be empty). Values are never printed.
 set -euo pipefail
 APP="$1" IP="$2" DOMAIN="$3" NETWORK="$4"
 cd "$APP"
@@ -20,7 +19,7 @@ if [ ! -f .env ]; then
   setv WEB_PORT 80
   # web listens on every address of the server, not only on its own 127.0.0.1
   setv WEB_BIND 0.0.0.0
-  echo "NEW_ENV: .env created"
+  echo ".env created"
 else
   echo ".env exists - passwords and the database stay"
 fi

@@ -62,6 +62,20 @@ clone)
     || { echo "GitHub does not let the server in: is the deploy key added to $REPO?" >&2; exit 1; }
   [ -n "$heads" ] || { echo "$REPO has no deploy branch yet: push to main and wait for green checks" >&2; exit 1; }
 
+  # On a shared server the name may be taken by another project: its auto-update stays as it is. The unit is written
+  # before the program, so a program without the unit is not from here either.
+  program="/usr/local/bin/$NAME-autoupdate" unit="/etc/systemd/system/$NAME-autoupdate.service"
+  if [ -e "$program" ] || [ -e "$unit" ]; then
+    grep -qsxF "ExecStart=$program $APP" "$unit" \
+      || { echo "$program on the server belongs to another folder, it is not changed" >&2; exit 1; }
+  fi
+  # $APP.new of an earlier run that broke off has the key of this project in its settings; another folder stays
+  if [ -e "$APP.new" ]; then
+    [ "$(git config --file "$APP.new/.git/config" core.sshCommand)" = "$GIT_SSH" ] \
+      || { echo "$APP.new was not made by this script and is kept: rename it and run autoupdate.cmd again" >&2; exit 1; }
+    rm -rf "$APP.new"
+  fi
+
   # The timer of an earlier run must not start a second build while $APP is swapped: it is stopped here (with a run
   # that has already started) and started again when the script ends, on an error as well
   if systemctl is-active -q "$NAME-autoupdate.timer"; then
@@ -70,9 +84,7 @@ clone)
     sudo systemctl stop "$NAME-autoupdate.timer" "$NAME-autoupdate.service"
   fi
   drop_old
-  rm -rf "$APP.new"
-  git clone -q --branch deploy --single-branch "$REPO" "$APP.new"
-  git -C "$APP.new" config core.sshCommand "$GIT_SSH"
+  git clone -q -c core.sshCommand="$GIT_SSH" --branch deploy --single-branch "$REPO" "$APP.new"
   cp -p "$APP/.env" "$APP.new/.env"
   # copies of the database (backup_mysql.sh) are not in git: they move to the clone with .env
   if [ -d "$APP/backups" ]; then cp -rp "$APP/backups" "$APP.new/backups"; fi
@@ -82,7 +94,18 @@ clone)
   git -C "$APP" rev-parse HEAD > "$BUILT"
   drop_old
 
-  sudo tee "/usr/local/bin/$NAME-autoupdate" >/dev/null <<'EOF'
+  sudo tee "$unit" >/dev/null <<EOF
+[Unit]
+Description=Update $APP from the deploy branch
+After=docker.service
+
+[Service]
+Type=oneshot
+User=$(id -un)
+ExecStart=$program $APP
+EOF
+
+  sudo tee "$program" >/dev/null <<'EOF'
 #!/bin/bash
 # Started by the autoupdate timer every minute with APP_HOME: a new commit in the deploy branch -> code -> containers.
 set -euo pipefail
@@ -99,23 +122,13 @@ target="$(git rev-parse origin/deploy)"
 git reset -q --hard "$target"
 echo "updating to $(git log -1 --format='%h %s')"
 docker compose up -d --build
-# only the old images of this project, not of others on the server
-docker image prune -f --filter "label=com.docker.compose.project=$NAME" >/dev/null
+# only the old images of this project, not of others on the server; Compose writes its name in lower case, without dots
+project="$(tr '[:upper:]' '[:lower:]' <<< "$NAME" | tr -cd 'a-z0-9_-' | sed 's/^[_-]*//')"
+docker image prune -f --filter "label=com.docker.compose.project=$project" >/dev/null
 echo "$target" > "$BUILT"
 echo "updated"
 EOF
-  sudo chmod 755 "/usr/local/bin/$NAME-autoupdate"
-
-  sudo tee "/etc/systemd/system/$NAME-autoupdate.service" >/dev/null <<EOF
-[Unit]
-Description=Update $APP from the deploy branch
-After=docker.service
-
-[Service]
-Type=oneshot
-User=$(id -un)
-ExecStart=/usr/local/bin/$NAME-autoupdate $APP
-EOF
+  sudo chmod 755 "$program"
 
   sudo tee "/etc/systemd/system/$NAME-autoupdate.timer" >/dev/null <<'EOF'
 [Unit]

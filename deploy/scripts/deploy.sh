@@ -110,10 +110,15 @@ fi
 
 env_and_up
 
-if [ "$NEW_ENV" = 1 ] && [ -n "$SEED_COMMAND" ]; then
-  say "Filling the database: $SEED_COMMAND"
-  # a failed seed stops the script: the next deploy.cmd keeps .env and would not fill the database again
-  srv_run 8 "cd '$APP_HOME' && docker compose exec -T web $SEED_COMMAND"
+if [ -n "$SEED_COMMAND" ]; then
+  # the database is asked, not .env: a deploy that broke off leaves .env and an empty database
+  count="from apps.users.models import User; print(User.objects.count())"
+  users="$(ssh_srv "cd '$APP_HOME' && docker compose exec -T web python manage.py shell -v 0 -c '$count'")" \
+    || die "the database does not answer"
+  if [ "$users" = 0 ]; then
+    say "Filling the empty database: $SEED_COMMAND"
+    srv_run 8 "cd '$APP_HOME' && docker compose exec -T web $SEED_COMMAND"
+  fi
 fi
 
 say "Schedule: the timers of the project (systemd)"

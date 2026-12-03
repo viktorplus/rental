@@ -503,7 +503,7 @@ v2 (`aws configure`) и Terraform; памятка по файлам — `deploy/
 2. Закоммитьте проект: на сервер уходит последний коммит (`git archive HEAD`) без папки `deploy/`.
 3. `deploy/deploy.cmd`, ответ `y`. Скрипт создаёт ключ, группу безопасности (22 — только ваш адрес, 80 — всем), сервер
    и адрес, заливает код, пишет на сервере `.env` (`DEBUG=False`, `WEB_PORT`, `WEB_BIND=0.0.0.0`, случайные пароли),
-   запускает `docker compose up -d --build`, один раз `seed` и ставит таймеры: `complete_bookings` и
+   запускает `docker compose up -d --build`, на пустой базе — `seed` и ставит таймеры: `complete_bookings` и
    `translate_listings` раз в час, `geocode_addresses` и `rate_listings` раз в сутки. `NOMINATIM_USER_AGENT` и
    `GEMINI_API_KEY` на сервере пустые — впишите их в `~/app/.env` (`ssh.cmd`) и выполните `docker compose up -d web`.
    В конце скрипт печатает адрес Swagger и `base_url` для Postman.
