@@ -1,4 +1,4 @@
 @echo off
 setlocal
-set MYSQL=True
+set MYSQL=False
 python manage.py %*

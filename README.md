@@ -16,8 +16,9 @@ python -m venv .venv
 source .venv/bin/activate         # macOS / Linux
 
 pip install -r requirements-dev.txt
-cp .env.example .env              # впишите SECRET_KEY и SEED_USER_PASSWORD
+cp .env.example .env              # впишите SECRET_KEY, DB_PASSWORD, DB_ROOT_PASSWORD и SEED_USER_PASSWORD
 
+docker compose up -d --wait db    # MySQL в контейнере, порт DB_PORT
 python manage.py migrate
 python manage.py seed             # демо-данные
 python manage.py createsuperuser
@@ -26,16 +27,18 @@ python manage.py runserver
 
 Админка — http://127.0.0.1:8000/admin/, Swagger — http://127.0.0.1:8000/api/v1/docs/.
 
-## MySQL
+## MySQL и SQLite
 
-В `.env` всегда `MYSQL=False` (SQLite). Команды на MySQL запускает помощник `manage_mysql`; перед первым запуском
-впишите в `.env` пароли `DB_PASSWORD` и `DB_ROOT_PASSWORD`.
+Основная база — MySQL: в `.env` стоит `MYSQL=True`, с ней работают все команды `manage.py`. Запасная — SQLite (файл
+`db.sqlite3`), Docker ей не нужен: помощник `manage_sqlite` запускает любую команду `manage.py` на SQLite, `.env` не
+меняется.
 
 ```bash
-docker compose up -d --wait db
-.\manage_mysql.cmd migrate        # PowerShell, cmd
-./manage_mysql.sh migrate         # Git Bash, macOS, Linux
+.\manage_sqlite.cmd migrate       # PowerShell, cmd
+./manage_sqlite.sh migrate        # Git Bash, macOS, Linux
 ```
+
+Миграции применяются к каждой базе отдельно.
 
 ## Демо-данные
 
@@ -336,9 +339,9 @@ Django задаёт `VITE_API_TARGET` (по умолчанию `http://127.0.0.1
 ## Тесты и проверка кода
 
 ```bash
-python manage.py test                     # SQLite
-.\manage_mysql.cmd test --noinput         # MySQL: PowerShell, cmd
-./manage_mysql.sh test --noinput          # MySQL: Git Bash, macOS, Linux
+python manage.py test --noinput           # MySQL, контейнер db запущен
+.\manage_sqlite.cmd test                  # SQLite: PowerShell, cmd
+./manage_sqlite.sh test                   # SQLite: Git Bash, macOS, Linux
 ruff check .
 ```
 
@@ -361,9 +364,9 @@ docker compose logs web                   # миграции, запросы, з
 docker compose stop web                   # остановить приложение, db работает дальше
 ```
 
-API — `http://127.0.0.1:<WEB_PORT>/api/v1/`. Порт на компьютере задаёт `WEB_PORT` в `.env`, адрес, на котором
-слушает `web`, — `WEB_BIND` (`127.0.0.1` — только этот компьютер, на сервере `0.0.0.0`). `web` работает с той же
-базой MySQL, что и `manage_mysql`.
+Сайт — `http://127.0.0.1:<WEB_PORT>/`, API — `http://127.0.0.1:<WEB_PORT>/api/v1/`. Порт на компьютере задаёт
+`WEB_PORT` в `.env`, адрес, на котором слушает `web`, — `WEB_BIND` (`127.0.0.1` — только этот компьютер, на сервере
+`0.0.0.0`). `web` работает с той же базой MySQL, что и `manage.py`.
 
 - В контейнере всегда `MYSQL=True` и `DEBUG=False` (`environment` в `docker-compose.yml` сильнее `.env`); статику
   админки отдаёт WhiteNoise, её собирает `collectstatic` при сборке образа. `.env` в образ не попадает
@@ -385,7 +388,7 @@ docker compose exec -e DEBUG=True web python manage.py seed --clear   # толь
 базе.
 
 Пароли базы MySQL записывает в том `mysql_data` при первом запуске `db`. Если потом поменять `DB_PASSWORD` в `.env`,
-`web` не подключится (`Access denied` в `docker compose logs web`); проверка — `./manage_mysql.sh check --database
+`web` не подключится (`Access denied` в `docker compose logs web`); проверка — `python manage.py check --database
 default`. Верните прежний пароль или смените его в самой базе (`ALTER USER` через `docker compose exec db mysql`).
 
 ### Копия базы MySQL
@@ -453,7 +456,7 @@ backups/mysql.sql && docker compose start web`. Новый `deploy.cmd` оста
 
 ## Перед сдачей
 
-Команды — из корня проекта, одинаковые в Git Bash и PowerShell (кроме помощника MySQL).
+Команды — из корня проекта, одинаковые в Git Bash и PowerShell (кроме помощника SQLite).
 
 1. Кириллицы в коде вне тестов нет (в тестах она — данные и названия разделов README и папок Postman):
 
@@ -475,7 +478,7 @@ backups/mysql.sql && docker compose start web`. Новый `deploy.cmd` оста
    Нашлось — смените этот ключ или пароль.
 4. Проект поднимается из чистой папки: `git clone <адрес на GitHub> ../rental-check`, затем всё по разделам выше —
    окружение, `.env` из `.env.example`, `docker compose up -d --wait db`, `migrate` и `seed --clear` на обеих базах,
-   `python manage.py test` и `./manage_mysql.sh test --noinput` (`.\manage_mysql.cmd` в PowerShell). Порт `db` тот
+   `python manage.py test --noinput` и `./manage_sqlite.sh test` (`.\manage_sqlite.cmd` в PowerShell). Порт `db` тот
    же, поэтому сначала `docker compose stop db` в основной папке; том базы у клона свой.
 5. Архив — только если его просят: `git archive --format=zip --output=../rental.zip HEAD`. В нём только файлы из
    git, без `.env`, `.venv`, `db.sqlite3` и логов; папки `deploy/` нет (`export-ignore` в `.gitattributes`).
