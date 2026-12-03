@@ -573,8 +573,8 @@ class GuardTests(SimpleTestCase):
         with self.assertRaisesMessage(RuntimeError, "Tests do not open network connections"):
             socket.create_connection(NETWORK_PROBE, timeout=NETWORK_PROBE_TIMEOUT)
 
-    def test_tests_resolve_no_names_and_have_no_geocoder(self) -> None:
-        """A name lookup (DNS) fails like a connection, and the geocoder is off whatever .env says.
+    def test_tests_resolve_no_names_and_have_no_outside_services(self) -> None:
+        """A name lookup (DNS) fails like a connection, the geocoder and Gemini are off whatever .env says.
 
         A callback after the commit swallows the error of a blocked connection (on_commit with robust=True), but the
         DNS query would already have left the computer: the empty NOMINATIM_USER_AGENT sends nothing at all, and only
@@ -582,4 +582,4 @@ class GuardTests(SimpleTestCase):
         """
         with self.assertRaisesMessage(RuntimeError, "Tests do not open network connections"):
             socket.getaddrinfo(DNS_PROBE, NETWORK_PROBE[1])
-        self.assertEqual(settings.NOMINATIM_USER_AGENT, "")
+        self.assertEqual((settings.NOMINATIM_USER_AGENT, settings.GEMINI_API_KEY), ("", ""))

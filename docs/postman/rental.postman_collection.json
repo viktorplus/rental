@@ -253,7 +253,7 @@
             "description": "A new listing of the landlord: 201. An address that exists is found, a new one is created. A live listing at the address already: 409 address_taken. The test script saves the new id into listing_pk.",
             "body": {
               "mode": "raw",
-              "raw": "{\"title\": \"Altbau-am-Park\", \"description\": \"Hell\", \"price\": \"85.00\", \"rooms\": 2, \"max_guests\": 3, \"housing_type\": \"apartment\", \"is_active\": true, \"address\": {\"city\": \"{{city_pk}}\", \"street\": \"Invalidenstrasse\", \"house_number\": \"12\", \"apartment\": \"4\", \"postal_code\": \"10115\"}}",
+              "raw": "{\"title\": \"Квартира у парка\", \"description\": \"Светлая квартира, окна выходят в тихий двор.\", \"price\": \"85.00\", \"rooms\": 2, \"max_guests\": 3, \"housing_type\": \"apartment\", \"is_active\": true, \"address\": {\"city\": \"{{city_pk}}\", \"street\": \"Invalidenstrasse\", \"house_number\": \"12\", \"apartment\": \"4\", \"postal_code\": \"10115\"}}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -846,7 +846,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/listings/?location=berlin&price_min=50&price_max=150&rooms_min=1&rooms_max=3&housing_type=apartment&search=altbau&ordering=price",
+              "raw": "{{base_url}}/listings/?location=berlin&price_min=50&price_max=150&rooms_min=1&rooms_max=3&guests=2&housing_type=apartment&search=квартира&ordering=price",
               "host": [
                 "{{base_url}}"
               ],
@@ -881,14 +881,19 @@
                   "description": "Rooms up to."
                 },
                 {
+                  "key": "guests",
+                  "value": "2",
+                  "description": "The listing takes this number of guests or more."
+                },
+                {
                   "key": "housing_type",
                   "value": "apartment",
                   "description": "apartment, house, studio or room."
                 },
                 {
                   "key": "search",
-                  "value": "altbau",
-                  "description": "Words in the title or description."
+                  "value": "квартира",
+                  "description": "Words in the title or description, in any language of the listing."
                 },
                 {
                   "key": "ordering",
@@ -1159,6 +1164,80 @@
           "response": []
         },
         {
+          "name": "listing translations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/{{listing_pk}}/translations/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "{{listing_pk}}",
+                "translations",
+                ""
+              ]
+            },
+            "description": "The owner reads the translations of the listing: language, title, description, is_machine. Another landlord's listing: 403."
+          },
+          "response": []
+        },
+        {
+          "name": "listing translation write",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\": \"Flat by the park\", \"description\": \"A bright flat, the windows face a quiet yard.\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/listings/{{listing_pk}}/translations/{{translation_language}}/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "{{listing_pk}}",
+                "translations",
+                "{{translation_language}}",
+                ""
+              ]
+            },
+            "description": "The owner writes the text in translation_language: 201 for the first one, 200 over a text that is there. translate_listings does not change it any more. ru or an unknown language: 400 under fields.language."
+          },
+          "response": []
+        },
+        {
+          "name": "listing translation delete",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/{{listing_pk}}/translations/{{translation_language}}/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "{{listing_pk}}",
+                "translations",
+                "{{translation_language}}",
+                ""
+              ]
+            },
+            "description": "The owner deletes the text in translation_language: 204. No text there: 404 translation_not_found."
+          },
+          "response": []
+        },
+        {
           "name": "popular searches",
           "request": {
             "method": "GET",
@@ -1301,6 +1380,11 @@
       "key": "photo_pk",
       "value": "",
       "description": "The id of a photo: listing photo upload saves it."
+    },
+    {
+      "key": "translation_language",
+      "value": "en",
+      "description": "The language of the translation requests: en or de."
     },
     {
       "key": "booking_pk",

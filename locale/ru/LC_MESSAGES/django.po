@@ -571,6 +571,10 @@ msgstr "У объявления есть предстоящие брони, ег
 msgid "Photo not found."
 msgstr "Фото не найдено."
 
+#: apps/listings/errors/__init__.py
+msgid "The listing has no translation into this language."
+msgstr "У объявления нет перевода на этот язык."
+
 #: apps/listings/filters/listings.py
 #, python-format
 msgid "Must not be greater than %(high)s."
@@ -789,6 +793,26 @@ msgstr "Фото объявлений"
 msgid "A listing has at most %(count)s photos."
 msgstr "Максимум фото у объявления: %(count)s."
 
+#: apps/listings/models/translation.py apps/reviews/models/listing_rating.py
+msgid "language"
+msgstr "язык"
+
+#: apps/listings/models/translation.py
+msgid "machine translation"
+msgstr "машинный перевод"
+
+#: apps/listings/models/translation.py
+msgid "hash of the original"
+msgstr "хэш оригинала"
+
+#: apps/listings/models/translation.py
+msgid "Listing translation"
+msgstr "Перевод объявления"
+
+#: apps/listings/models/translation.py
+msgid "Listing translations"
+msgstr "Переводы объявлений"
+
 #: apps/listings/permissions/owners.py
 msgid "Only the owner of the listing can do this."
 msgstr "Это может сделать только владелец объявления."
@@ -812,6 +836,12 @@ msgstr ""
 #: apps/listings/serializers/listing.py
 msgid "Address of the first photo; null when there are no photos."
 msgstr "Адрес первого фото; null, если фото нет."
+
+#: apps/listings/serializers/listing.py
+msgid ""
+"True when the title and the description are a translation written by a "
+"language model."
+msgstr "True, если заголовок и описание перевела языковая модель."
 
 #: apps/listings/serializers/location.py
 msgid "The id of a land: only its cities."
@@ -942,6 +972,49 @@ msgid ""
 msgstr ""
 "Владелец удаляет фото объявления вместе с файлом. Фото, которого у "
 "объявления нет, — 404 photo_not_found."
+
+#: apps/listings/views/listings.py
+msgid "Translations of a listing"
+msgstr "Переводы объявления"
+
+#: apps/listings/views/listings.py
+msgid ""
+"The owner reads the translations of the listing, one list without pages; "
+"is_machine marks a text written by a language model. The original text is"
+" in the listing."
+msgstr ""
+"Владелец видит переводы объявления, одним списком без страниц; is_machine"
+" отмечает текст, написанный языковой моделью. Оригинал лежит в самом "
+"объявлении."
+
+#: apps/listings/views/listings.py
+msgid "Write a translation"
+msgstr "Записать перевод"
+
+#: apps/listings/views/listings.py
+msgid ""
+"The owner writes the text of the listing in this language: 201 for the "
+"first one, 200 over a text that is there. The language model does not "
+"change it any more. The original or an unknown language is 400 under "
+"fields.language."
+msgstr ""
+"Владелец пишет текст объявления на этом языке: 201 — первый текст, 200 — "
+"поверх прежнего. Языковая модель его больше не меняет. Язык оригинала и "
+"неизвестный язык — 400, ошибка в fields.language."
+
+#: apps/listings/views/listings.py
+msgid "Delete a translation"
+msgstr "Удалить перевод"
+
+#: apps/listings/views/listings.py
+msgid ""
+"The owner deletes the translation: the listing shows its original text in"
+" this language until the language model translates it again. A language "
+"without a translation is 404 translation_not_found."
+msgstr ""
+"Владелец удаляет перевод: на этом языке снова виден оригинал, пока "
+"языковая модель не переведёт его заново. Перевода на этот язык нет — 404 "
+"translation_not_found."
 
 #: apps/listings/views/listings.py
 msgid "Reviews of a listing"

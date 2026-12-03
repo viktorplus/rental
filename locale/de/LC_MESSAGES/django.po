@@ -574,6 +574,10 @@ msgstr "Das Inserat hat bevorstehende Buchungen und kann nicht gelöscht werden.
 msgid "Photo not found."
 msgstr "Foto nicht gefunden."
 
+#: apps/listings/errors/__init__.py
+msgid "The listing has no translation into this language."
+msgstr "Das Inserat ist nicht in diese Sprache übersetzt."
+
 #: apps/listings/filters/listings.py
 #, python-format
 msgid "Must not be greater than %(high)s."
@@ -792,6 +796,26 @@ msgstr "Fotos der Inserate"
 msgid "A listing has at most %(count)s photos."
 msgstr "Ein Inserat kann höchstens %(count)s Fotos haben."
 
+#: apps/listings/models/translation.py apps/reviews/models/listing_rating.py
+msgid "language"
+msgstr "Sprache"
+
+#: apps/listings/models/translation.py
+msgid "machine translation"
+msgstr "maschinelle Übersetzung"
+
+#: apps/listings/models/translation.py
+msgid "hash of the original"
+msgstr "Hash des Originals"
+
+#: apps/listings/models/translation.py
+msgid "Listing translation"
+msgstr "Übersetzung des Inserats"
+
+#: apps/listings/models/translation.py
+msgid "Listing translations"
+msgstr "Übersetzungen der Inserate"
+
 #: apps/listings/permissions/owners.py
 msgid "Only the owner of the listing can do this."
 msgstr "Das kann nur der Eigentümer des Inserats tun."
@@ -815,6 +839,12 @@ msgstr ""
 #: apps/listings/serializers/listing.py
 msgid "Address of the first photo; null when there are no photos."
 msgstr "Adresse des ersten Fotos; null, wenn es keine Fotos gibt."
+
+#: apps/listings/serializers/listing.py
+msgid ""
+"True when the title and the description are a translation written by a "
+"language model."
+msgstr "True, wenn ein Sprachmodell Titel und Beschreibung übersetzt hat."
 
 #: apps/listings/serializers/location.py
 msgid "The id of a land: only its cities."
@@ -950,6 +980,50 @@ msgid ""
 msgstr ""
 "Der Eigentümer löscht ein Foto des Inserats samt Datei. Ein Foto, das "
 "nicht zum Inserat gehört: 404 photo_not_found."
+
+#: apps/listings/views/listings.py
+msgid "Translations of a listing"
+msgstr "Übersetzungen eines Inserats"
+
+#: apps/listings/views/listings.py
+msgid ""
+"The owner reads the translations of the listing, one list without pages; "
+"is_machine marks a text written by a language model. The original text is"
+" in the listing."
+msgstr ""
+"Der Eigentümer liest die Übersetzungen des Inserats, in einer Liste ohne "
+"Seiten; is_machine markiert einen vom Sprachmodell geschriebenen Text. "
+"Der Originaltext steht im Inserat selbst."
+
+#: apps/listings/views/listings.py
+msgid "Write a translation"
+msgstr "Übersetzung schreiben"
+
+#: apps/listings/views/listings.py
+msgid ""
+"The owner writes the text of the listing in this language: 201 for the "
+"first one, 200 over a text that is there. The language model does not "
+"change it any more. The original or an unknown language is 400 under "
+"fields.language."
+msgstr ""
+"Der Eigentümer schreibt den Text des Inserats in dieser Sprache: 201 für "
+"den ersten, 200 über einen vorhandenen. Das Sprachmodell ändert ihn "
+"danach nicht mehr. Die Originalsprache oder eine unbekannte Sprache "
+"ergibt 400 unter fields.language."
+
+#: apps/listings/views/listings.py
+msgid "Delete a translation"
+msgstr "Übersetzung löschen"
+
+#: apps/listings/views/listings.py
+msgid ""
+"The owner deletes the translation: the listing shows its original text in"
+" this language until the language model translates it again. A language "
+"without a translation is 404 translation_not_found."
+msgstr ""
+"Der Eigentümer löscht die Übersetzung: In dieser Sprache erscheint wieder"
+" der Originaltext, bis das Sprachmodell ihn neu übersetzt. Keine "
+"Übersetzung in diese Sprache: 404 translation_not_found."
 
 #: apps/listings/views/listings.py
 msgid "Reviews of a listing"

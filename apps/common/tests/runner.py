@@ -28,22 +28,22 @@ def refuse_lookup(host: Any, *args: Any, **kwargs: Any) -> None:
 class NoNetworkTestRunner(DiscoverRunner):
     """Django's runner; while the tests run, every socket connection and name lookup raises NetworkBlockedError.
 
-    The geocoder is off (NOMINATIM_USER_AGENT empty) whatever .env says: a test turns it on with override_settings
-    and a fake geocoder. The MySQL client (mysqlclient) connects and looks the host up in C, past the Python socket,
-    so tests on MySQL still reach the database.
+    The geocoder and Gemini are off (NOMINATIM_USER_AGENT and GEMINI_API_KEY empty) whatever .env says: a test turns
+    one on with override_settings and a fake. The MySQL client (mysqlclient) connects and looks the host up in C, past
+    the Python socket, so tests on MySQL still reach the database.
     """
 
     def setup_test_environment(self, **kwargs: Any) -> None:
-        """Replace the connect methods and getaddrinfo of the socket, empty the user agent of the geocoder."""
+        """Replace the connect methods and getaddrinfo of the socket, switch the outside services off."""
         super().setup_test_environment(**kwargs)
         self.saved_socket = socket.socket.connect, socket.socket.connect_ex, socket.getaddrinfo
         socket.socket.connect = socket.socket.connect_ex = refuse_connection
         socket.getaddrinfo = refuse_lookup
-        self.no_geocoder = override_settings(NOMINATIM_USER_AGENT="")
-        self.no_geocoder.enable()
+        self.no_services = override_settings(NOMINATIM_USER_AGENT="", GEMINI_API_KEY="")
+        self.no_services.enable()
 
     def teardown_test_environment(self, **kwargs: Any) -> None:
         """Give the socket its methods and the settings their values back."""
-        self.no_geocoder.disable()
+        self.no_services.disable()
         socket.socket.connect, socket.socket.connect_ex, socket.getaddrinfo = self.saved_socket
         super().teardown_test_environment(**kwargs)

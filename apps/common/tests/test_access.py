@@ -71,6 +71,11 @@ def unknown_photo(world: World) -> dict[str, str]:
     return {"pk": world.listing_id, "photo_pk": str(uuid.uuid4())}
 
 
+def german_text(world: World) -> dict[str, str]:
+    """The route parameters of a translation the public listing does not have: the owner gets as far as 404."""
+    return {"pk": world.listing_id, "language": "de"}
+
+
 def booking(world: World) -> dict[str, str]:
     """The route parameter of the waiting booking of the tenant."""
     return {"pk": world.booking_id}
@@ -112,6 +117,9 @@ TABLE = [
     # A photo comes as multipart/form-data: the JSON body of the table is 415 once the owner is let in.
     Row("listing-photo-list", "POST", (401, 403, 415, 403), listing, data={}),
     Row("listing-photo-detail", "DELETE", (401, 403, 404, 403), unknown_photo),
+    Row("listing-translation-list", "GET", (401, 403, 200, 403), listing),
+    Row("listing-translation-detail", "PUT", (401, 403, 400, 403), german_text, data={}),
+    Row("listing-translation-detail", "DELETE", (401, 403, 404, 403), german_text),
     Row("booking-list", "GET", (401, 200, 200, 200)),
     Row("booking-list", "POST", (401, 400, 403, 400), data={}),
     Row("booking-incoming", "GET", (401, 403, 200, 200)),

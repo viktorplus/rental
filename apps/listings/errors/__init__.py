@@ -31,3 +31,10 @@ class PhotoNotFoundError(NotFoundError):
 
     code = "photo_not_found"
     detail = _("Photo not found.")
+
+
+class TranslationNotFoundError(NotFoundError):
+    """The listing has no translation into this language."""
+
+    code = "translation_not_found"
+    detail = _("The listing has no translation into this language.")

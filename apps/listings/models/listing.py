@@ -1,5 +1,7 @@
 """Housing listing."""
 
+import hashlib
+from typing import TYPE_CHECKING, Union
 from uuid import UUID
 
 from django.conf import settings
@@ -9,6 +11,7 @@ from django.db import models
 from django.db.models import Case, F, Q, Value, When
 from django.db.models.functions import Length
 from django.db.models.lookups import LessThanOrEqual
+from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 from simple_history.models import HistoricalRecords
 
@@ -22,7 +25,11 @@ from apps.listings.constants import (
     MIN_GUESTS,
     MIN_PRICE,
     MIN_ROOMS,
+    TITLE_MAX_LENGTH,
 )
+
+if TYPE_CHECKING:
+    from apps.listings.models.translation import ListingTranslation
 
 
 class Listing(BaseModel, SoftDeleteModel, OrderedModel):
@@ -32,7 +39,7 @@ class Listing(BaseModel, SoftDeleteModel, OrderedModel):
                               verbose_name=_("owner"))
     address = models.ForeignKey("listings.Address", on_delete=models.PROTECT, related_name="listings",
                                 verbose_name=_("address"))
-    title = models.CharField(_("title"), max_length=200)
+    title = models.CharField(_("title"), max_length=TITLE_MAX_LENGTH)
     # max_length of a TextField only reaches forms and serializers: the model checks the length with
     # the validator, the database with the CHECK below.
     description = models.TextField(_("description"), max_length=DESCRIPTION_MAX_LENGTH,
@@ -89,6 +96,17 @@ class Listing(BaseModel, SoftDeleteModel, OrderedModel):
         all call it.
         """
         return user_id is not None and user_id == self.owner_id
+
+    @property
+    def localized(self) -> Union["Listing", "ListingTranslation"]:
+        """What holds the title and the description in the language of the request: a translation or the listing."""
+        # all() and not get(): the repositories have loaded the translations of the whole page.
+        language = get_language()
+        return next((item for item in self.translations.all() if item.language == language), self)
+
+    def text_hash(self) -> str:
+        """Return the hash of the original text: a machine translation with another hash is out of date."""
+        return hashlib.sha256(f"{self.title}\n{self.description}".encode()).hexdigest()
 
     def clean(self) -> None:
         """Check the owner of a new listing and a new owner of a saved one: they must have the landlord permission."""

@@ -33,6 +33,10 @@ class ListingRepository:
         """Return the public listings with the numbers of reviews and visits of each, for the catalog list."""
         return self._with_counts(self.public_listings())
 
+    def translatable(self) -> QuerySet[Listing]:
+        """Return the public listings with their translations: a text nobody else sees is not sent to the model."""
+        return self.public_listings().prefetch_related("translations")
+
     def most_viewed(self, limit: int) -> QuerySet[Listing]:
         """Return not more than limit public listings visited by the most people, then the newest."""
         # pk last: listings with the same number of visitors and creation time keep one order
@@ -78,7 +82,10 @@ class ListingRepository:
         )
 
     def _with_counts(self, listings: QuerySet[Listing]) -> QuerySet[Listing]:
-        """Add reviews_count (live reviews of the pair "full address + owner"), views_count (visitors) and photos."""
+        """Add reviews_count (live reviews of the pair "full address + owner") and views_count (visitors).
+
+        The photos and the translations come in one query each for the whole page.
+        """
         # A subquery per row, not a JOIN with Count: the reviews of earlier listings of the pair count too, and the
         # rows of the list are not multiplied. GROUP BY the owner inside gives one row: the count, or none (then 0).
         reviews = (
@@ -88,7 +95,7 @@ class ListingRepository:
         # The visits by a JOIN and GROUP BY listing, counted as people (count_people), as the popular searches are:
         # one person opening the card again does not push it up.
         return listings.annotate(reviews_count=Coalesce(Subquery(reviews), 0),
-                                 views_count=count_people("visits__user")).prefetch_related("photos")
+                                 views_count=count_people("visits__user")).prefetch_related("photos", "translations")
 
     def find_address(self, data: dict[str, Any]) -> Address | None:
         """Return the address with these parts, compared the way the unique_address constraint compares them."""

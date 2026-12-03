@@ -1,6 +1,7 @@
 """Tests of the seed command: repeated runs, --clear guard on a server, the password and the data rules."""
 
 import os
+import re
 import secrets
 import tempfile
 from datetime import timedelta
@@ -17,9 +18,10 @@ from apps.activity.models import ListingVisit, SearchRecord
 from apps.bookings.choices import BookingStatus
 from apps.bookings.constants import MAX_PENDING_BOOKINGS
 from apps.bookings.models import Booking
+from apps.common.demo.texts import DESCRIPTIONS, KEYWORDS, TITLES
 from apps.listings.choices import HousingType
 from apps.listings.constants import MAX_GUESTS
-from apps.listings.models import Address, City, District, Land, Listing
+from apps.listings.models import Address, City, District, Land, Listing, ListingTranslation
 from apps.reviews.constants import REVIEW_WINDOW_DAYS
 from apps.reviews.models import Review
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
@@ -66,6 +68,18 @@ class SeedCommandTests(TestCase):
         others = User.objects.exclude(groups__name=LANDLORD_GROUP)
         self.assertEqual((others.count(), others.filter(landlord_verified_at__isnull=False).count()), (12, 0))
 
+    def test_demo_texts_are_russian_and_found_by_the_demo_searches(self) -> None:
+        """Listings and reviews are in the original language, without translations; every demo search finds a text."""
+        seed("--clear")
+        russian = re.compile("[а-яё]{3}")
+        texts = [*Listing.objects.values_list("title", flat=True),
+                 *Listing.objects.values_list("description", flat=True),
+                 *Review.objects.exclude(comment="").values_list("comment", flat=True)]
+        self.assertEqual([text for text in texts if not russian.search(text)], [])
+        self.assertFalse(ListingTranslation.objects.exists())
+        written = " ".join([*TITLES.values(), *(text for group in DESCRIPTIONS.values() for text in group)]).lower()
+        self.assertEqual([word for word in KEYWORDS if word not in written], [])
+
     def test_demo_users_have_first_and_last_name(self) -> None:
         """Every demo user has a first and a last name."""
         seed("--clear")
@@ -76,6 +90,12 @@ class SeedCommandTests(TestCase):
         """Every address has exactly one listing."""
         seed("--clear")
         self.assertEqual(Listing.objects.values("address").distinct().count(), Listing.objects.count())
+
+    def test_demo_addresses_have_coordinates(self) -> None:
+        """Every demo address comes with its coordinates: the geocoder is off in tests and is not asked."""
+        seed("--clear")
+        self.assertTrue(Address.objects.exists())
+        self.assertFalse(Address.objects.filter(Q(latitude=None) | Q(longitude=None)).exists())
 
     def test_seed_fills_guests_and_flats(self) -> None:
         """A booking has no more guests than the listing accepts; every listing but a house has an apartment."""

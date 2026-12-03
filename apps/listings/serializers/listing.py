@@ -72,6 +72,9 @@ class ListingSerializer(serializers.ModelSerializer):
     """A listing in an API response; is_mine tells the caller whether the listing is theirs."""
 
     address = AddressSerializer(read_only=True)
+    # In the language of the request: a translation, or the original text where there is none.
+    title = serializers.CharField(source="localized.title", read_only=True)
+    description = serializers.CharField(source="localized.description", read_only=True)
     is_mine = serializers.SerializerMethodField()
     # An annotation of the repository: the live reviews of the pair "full address + owner". A listing that was just
     # created has no annotation, and the default 0 is taken.
@@ -106,9 +109,15 @@ class ListingDetailSerializer(ListingSerializer):
     rating = RatingSerializer(read_only=True)
     # Everyone who opens the card sees the photos of the housing, in the order of position.
     photos = ListingPhotoSerializer(many=True, read_only=True)
+    # Whoever opens the card learns that the text was translated by a machine. The default is for the original text: a
+    # listing has no is_machine.
+    is_machine_translated = serializers.BooleanField(
+        source="localized.is_machine", default=False, read_only=True,
+        help_text=_("True when the title and the description are a translation written by a language model."))
+
     # Whoever opens the card sees the AI score next to the stars; null until rate_listings rates the pair.
     ai_rating = ListingRatingSerializer(read_only=True, allow_null=True)
 
     class Meta(ListingSerializer.Meta):
-        fields = (*ListingSerializer.Meta.fields, "rating", "photos", "ai_rating")
+        fields = (*ListingSerializer.Meta.fields, "is_machine_translated", "rating", "photos", "ai_rating")
         read_only_fields = fields

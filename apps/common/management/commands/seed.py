@@ -1,4 +1,4 @@
-"""The seed command: fills the database with demo data (Faker, real German addresses, photos)."""
+"""The seed command: fills the database with demo data (Russian texts, real German addresses, photos)."""
 
 import os
 import random
@@ -24,6 +24,7 @@ from apps.bookings.models import Booking, books_own_listing, stay_is_over
 from apps.bookings.repositories.bookings import stale_pending
 from apps.common import demo
 from apps.common.demo.addresses import ADDRESSES
+from apps.common.demo.texts import CANCELLATION_REASONS, DESCRIPTIONS, KEYWORDS, REVIEWS, TITLES
 from apps.listings.choices import HousingType
 from apps.listings.constants import MAX_GUESTS
 from apps.listings.models import Address, City, District, Land, Listing, ListingPhoto
@@ -44,19 +45,8 @@ GERMANY = {
     "Baden-Württemberg": {"Stuttgart": [], "Heidelberg": [], "Freiburg im Breisgau": []},
     "Sachsen": {"Dresden": ["Neustadt", "Altstadt"], "Leipzig": []},
 }
-TYPE_TITLES = {
-    HousingType.APARTMENT: "Wohnung",
-    HousingType.HOUSE: "Haus",
-    HousingType.STUDIO: "Studio",
-    HousingType.ROOM: "WG-Zimmer",
-}
 ROOMS = {HousingType.APARTMENT: (1, 5), HousingType.HOUSE: (3, 8), HousingType.STUDIO: (1, 1),
          HousingType.ROOM: (1, 1)}
-KEYWORDS = ["berlin", "münchen altbau", "balkon", "wg zimmer", "hamburg", "studio", "köln zentrum",
-            "haus mit garten", "frankfurt", "leipzig", "dresden altstadt", "ruhig"]
-# Reasons given at a cancellation; the reason does not tell who cancelled: the booking history does.
-CANCELLATION_REASONS = ["Water damage in the bathroom", "The flat is being renovated",
-                        "Booked twice by mistake", "The heating has broken down"]
 LANDLORDS = 6
 TENANTS = 12
 BOTH_ROLES = 2
@@ -75,7 +65,7 @@ PHOTO_KINDS = {
 class Command(BaseCommand):
     """Create lands, cities, users, listings, bookings, reviews and history."""
 
-    help = "Fill the database with demo data (Faker de_DE)"
+    help = "Fill the database with demo data"
 
     def add_arguments(self, parser: CommandParser) -> None:
         """The only flag --clear: erase the data first."""
@@ -181,8 +171,8 @@ class Command(BaseCommand):
             listings.append(Listing.objects.create(
                 owner=random.choice(landlords),
                 address=address,
-                title=f"{TYPE_TITLES[housing_type]} in {district or city}, {rooms} Zi.",
-                description=fake.paragraph(nb_sentences=4),
+                title=TITLES[housing_type].format(rooms=rooms, place=district or city),
+                description=random.choice(DESCRIPTIONS[housing_type]),
                 price=Decimal(random.randrange(3500, 25000, 50)) / 100,
                 rooms=rooms,
                 max_guests=min(rooms * 2, MAX_GUESTS),
@@ -271,11 +261,11 @@ class Command(BaseCommand):
         stays = [b for b in bookings
                  if b.status == BookingStatus.COMPLETED and not review_window_closed(b.end_date, today)]
         left, reviewed = sorted((b for b in stays if b.tenant == tenant), key=lambda b: b.end_date, reverse=True)[:2]
-        reviews = [
-            Review(booking=b, rating=random.choices([5, 4, 3, 2, 1], weights=[45, 30, 13, 7, 5])[0],
-                   comment=random.choice([fake.sentence(), fake.paragraph(nb_sentences=2), ""]))
-            for b in stays if b is reviewed or (b is not left and random.random() < 0.7)
-        ]
+        reviews = []
+        for booking in stays:
+            if booking is reviewed or (booking is not left and random.random() < 0.7):
+                rating = random.choices([5, 4, 3, 2, 1], weights=[45, 30, 13, 7, 5])[0]
+                reviews.append(Review(booking=booking, rating=rating, comment=random.choice([*REVIEWS[rating], ""])))
         Review.objects.bulk_create(reviews)
         self.stdout.write(self.style.SUCCESS(f"Reviews: {len(reviews)} created"))
 

@@ -95,11 +95,13 @@ class BookingRepository:
     @staticmethod
     def _with_listing() -> QuerySet[Booking]:
         """Return the bookings together with their listing."""
-        # BookingSerializer reads listing.title (listing_title) and the tenant's name (tenant_name), IsBookingParty
-        # reads listing.owner_id: the listing and the tenant come in the same query (JOIN), not in a query per booking.
+        # BookingSerializer reads the title of the listing in the language of the request (listing_title) and the
+        # tenant's name (tenant_name), IsBookingParty reads listing.owner_id: the listing and the tenant come in the
+        # same query (JOIN), the translations and the live reviews (review) in one more each, not per booking.
         # Booking.objects, not Listing.objects: a booking of a softly deleted listing keeps its listing.
         # pk last: bookings with the same check-in and creation time keep one order, the pages do not overlap.
-        return Booking.objects.select_related("listing", "tenant").order_by("-start_date", "-created_at", "pk")
+        return (Booking.objects.select_related("listing", "tenant").prefetch_related("listing__translations", "reviews")
+                .order_by("-start_date", "-created_at", "pk"))
 
     @staticmethod
     def _with_statuses(bookings: QuerySet[Booking], statuses: Iterable[str] | None) -> QuerySet[Booking]:

@@ -16,7 +16,7 @@ from apps.common.errors.handlers import api_not_found
 COLLECTION = settings.BASE_DIR / "docs" / "postman" / "rental.postman_collection.json"
 README = settings.BASE_DIR / "README.md"
 DOCS_ADDRESSES = {"schema/", "docs/", "schema/redoc/"}
-OPERATIONS = ("get", "post", "patch", "delete")
+OPERATIONS = ("get", "post", "put", "patch", "delete")
 
 
 def schema_operations(client: Any) -> dict[tuple[str, str], dict[str, Any]]:

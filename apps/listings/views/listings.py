@@ -28,9 +28,11 @@ from apps.listings.serializers import (
     ListingPhotoSerializer,
     ListingPhotoUploadSerializer,
     ListingSerializer,
+    ListingTranslationSerializer,
+    ListingTranslationWriteSerializer,
     ListingUpdateSerializer,
 )
-from apps.listings.services import ListingPhotoService, ListingService
+from apps.listings.services import ListingPhotoService, ListingService, ListingTranslationService
 from apps.reviews.serializers import ReviewSerializer
 from apps.reviews.services import AiRatingService, ReviewService
 from apps.users.permissions import IsLandlord
@@ -74,6 +76,7 @@ class ListingViewSet(viewsets.ModelViewSet):
 
     listings/{pk}/reviews/: the reviews of the listing and of earlier listings at its address by the same owner.
     listings/{pk}/photos/ and listings/{pk}/photos/{photo_pk}/: the owner adds and deletes photos.
+    listings/{pk}/translations/ and listings/{pk}/translations/{language}/: the owner reads and writes translations.
     """
 
     # No PUT: replacing a whole listing with its address would be a new listing. PUT gets 405 method_not_allowed.
@@ -82,14 +85,16 @@ class ListingViewSet(viewsets.ModelViewSet):
     lookup_value_converter = "uuid"
     service = ListingService()
     photo_service = ListingPhotoService()
+    translation_service = ListingTranslationService()
     review_service = ReviewService()
     ai_rating_service = AiRatingService()
     activity_service = ActivityService()
-    # The catalog list only: filters, ?search= in title and description, ?ordering= by price, date and the counts.
+    # The catalog list only: filters, ?search= in the title and description of any language, ?ordering= by price, date
+    # and the counts.
     # filter_queryset() is called by list(); my and get_object() do not call it.
     filter_backends = [DjangoFilterBackend, SearchFilter, StrictOrderingFilter]
     filterset_class = ListingFilter
-    search_fields = ["title", "description"]
+    search_fields = ["title", "description", "translations__title", "translations__description"]
     ordering_fields = ["price", "created_at", "reviews_count", "views_count"]
     ordering = ["-created_at"]
 
@@ -99,8 +104,8 @@ class ListingViewSet(viewsets.ModelViewSet):
             return [AllowAny()]
         if self.action in ("create", "my"):
             return [IsLandlord()]
-        # partial_update, destroy, photos and photo: the role first (401 without login, 403 without the role), then
-        # the object.
+        # partial_update, destroy, the photos and the translations: the role first (401 without login, 403 without the
+        # role), then the object.
         return [IsLandlord(), IsListingOwner()]
 
     def get_serializer_class(self) -> type[BaseSerializer]:
@@ -201,6 +206,47 @@ class ListingViewSet(viewsets.ModelViewSet):
     def photo(self, request: Request, pk: str | None = None, photo_pk: UUID | None = None) -> Response:
         """DELETE listings/{pk}/photos/{photo_pk}/: 204 without a body."""
         self.photo_service.delete_photo(self.get_object(), photo_pk)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(summary=_("Translations of a listing"),
+                   description=_("The owner reads the translations of the listing, one list without pages; is_machine "
+                                 "marks a text written by a language model. The original text is in the listing."),
+                   responses={200: ListingTranslationSerializer(many=True), **error_responses(401, 403, 404)},
+                   filters=False)
+    @action(detail=True, url_path="translations", url_name="translation-list", pagination_class=None)
+    def translations(self, request: Request, pk: str | None = None) -> Response:
+        """GET listings/{pk}/translations/: the translations of the owner's listing."""
+        translations = self.translation_service.list_translations(self.get_object())
+        return Response(ListingTranslationSerializer(translations, many=True).data)
+
+    @extend_schema(summary=_("Write a translation"),
+                   description=_("The owner writes the text of the listing in this language: 201 for the first one, "
+                                 "200 over a text that is there. The language model does not change it any more. The "
+                                 "original or an unknown language is 400 under fields.language."),
+                   request=ListingTranslationWriteSerializer,
+                   responses={200: ListingTranslationSerializer, 201: ListingTranslationSerializer,
+                              **error_responses(400, 401, 403, 404)})
+    # PUT only here: the addresses of the listing itself do not take it.
+    @action(detail=True, methods=["put"], url_path="translations/<str:language>", url_name="translation-detail",
+            http_method_names=["put", "delete", "options"])
+    def translation(self, request: Request, pk: str | None = None, language: str = "") -> Response:
+        """PUT listings/{pk}/translations/{language}/: the listing and its owner first (404, 403), then the text."""
+        listing = self.get_object()
+        serializer = ListingTranslationWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        translation, created = self.translation_service.set_translation(listing, language, **serializer.validated_data)
+        return Response(ListingTranslationSerializer(translation).data,
+                        status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+    @extend_schema(summary=_("Delete a translation"),
+                   description=_("The owner deletes the translation: the listing shows its original text in this "
+                                 "language until the language model translates it again. A language without a "
+                                 "translation is 404 translation_not_found."),
+                   responses={204: None, **error_responses(401, 403, 404)})
+    @translation.mapping.delete
+    def delete_translation(self, request: Request, pk: str | None = None, language: str = "") -> Response:
+        """DELETE listings/{pk}/translations/{language}/: 204 without a body."""
+        self.translation_service.delete_translation(self.get_object(), language)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @extend_schema(summary=_("Reviews of a listing"),

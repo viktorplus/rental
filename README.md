@@ -5,8 +5,9 @@ Backend приложения для аренды жилья на Django REST Fra
 ## Стек
 
 Python 3.14, Django 6.1, Django REST Framework, drf-spectacular (Swagger), вход по JWT (djangorestframework-simplejwt),
-фильтры каталога (django-filter), MySQL 8.4 в Docker, SQLite для разработки, django-environ (`.env`), Faker (демо-данные),
-ruff; приложение в Docker — gunicorn, статика админки — WhiteNoise.
+фильтры каталога (django-filter), MySQL 8.4 в Docker, SQLite — запасная база, django-environ (`.env`), Faker (имена
+демо-пользователей), Gemini (переводы объявлений и оценка отзывов), Babel (переводы строк API), ruff; сайт — React и
+Vite; приложение в Docker — gunicorn, статику и сайт отдаёт WhiteNoise.
 
 ## Запуск
 
@@ -44,7 +45,8 @@ python manage.py runserver
 
 `python manage.py seed` создаёт земли, города, пользователей, объявления, брони, отзывы и историю. Пароль всех
 демо-пользователей — `SEED_USER_PASSWORD` из `.env`. Арендодатели — `landlord1@example.com` ... `landlord6@example.com`,
-арендаторы — `tenant1@example.com` ... `tenant12@example.com`.
+арендаторы — `tenant1@example.com` ... `tenant12@example.com`. Объявления и отзывы — на русском
+(`apps/common/demo/texts.py`). `seed --clear` сначала стирает данные и работает только при `DEBUG=True`.
 
 ## API
 
@@ -62,7 +64,9 @@ python manage.py runserver
 | `listings/{pk}/reviews/` | GET (отзывы, страницы) |
 | `listings/{pk}/photos/` | POST (файл в поле `image`) |
 | `listings/{pk}/photos/{photo_pk}/` | DELETE |
-| `bookings/` | GET (свои брони, `?state=`), POST |
+| `listings/{pk}/translations/` | GET |
+| `listings/{pk}/translations/{language}/` | PUT, DELETE |
+| `bookings/` | GET (свои брони с отзывом `review`, `?state=`), POST |
 | `bookings/incoming/` | GET (брони своих объявлений, `?state=`) |
 | `bookings/{pk}/` | GET |
 | `bookings/{pk}/confirm/`, `bookings/{pk}/reject/`, `bookings/{pk}/cancel/` | POST |
@@ -93,7 +97,7 @@ python manage.py runserver
 | `guests` | объявления, которые принимают столько гостей; от `MIN_GUESTS` до `MAX_GUESTS` |
 | `housing_type` | тип жилья: `apartment`, `house`, `studio`, `room` |
 | `location` | часть названия города, района или земли, без учёта регистра |
-| `search` | слова в заголовке или описании, без учёта регистра |
+| `search` | слова в заголовке или описании на любом языке, без учёта регистра |
 | `available_from`, `available_to` | даты заезда и выезда (`2027-01-10`), только вместе: остаются объявления, свободные на эти ночи |
 | `ordering` | `price`, `created_at`, `reviews_count`, `views_count` (с минусом — по убыванию); без параметра — новые сверху |
 
@@ -194,6 +198,36 @@ python manage.py complete_bookings
 
 Пока `SMTP_HOST` в `.env` пуст, письма печатаются в консоль. С `SMTP_HOST`, `SMTP_USER` и `SMTP_PASSWORD` они уходят
 через этот почтовый сервер (STARTTLS) — настройка `MAILERS` в `config/settings.py`.
+
+### Переводы объявлений
+
+Арендодатель пишет объявление на русском (`ORIGINAL_LANGUAGE`), а посетитель видит заголовок и описание на языке своего
+запроса. Переводы на английский и немецкий лежат в таблице `listing_translations` (модель `ListingTranslation`). Нет
+перевода на язык запроса — виден текст автора. Название объявления в брони переводится так же.
+
+Переводит сервер, отдельной командой, поэтому запросы к API не ждут модель, а ключ не попадает в браузер:
+
+```bash
+python manage.py translate_listings
+```
+
+- Команда берёт публичные объявления: пустые языки заполняет, а свой прежний перевод обновляет, если текст автора
+  изменился. Перевод, написанный владельцем, она не трогает. На объявление уходит один запрос с заголовком и описанием.
+- Ключ — `GEMINI_API_KEY` в `.env`. Без него команда пишет об этом и выходит с кодом 0. Модель — `GEMINI_MODEL`, пусто —
+  `DEFAULT_GEMINI_MODEL` (`apps/common/constants/`).
+- Не тот ответ модели — объявление пропущено, WARNING в логе. Суточный лимит исчерпан — команда пишет, сколько осталось,
+  и выходит с кодом 0; следующий запуск продолжит.
+- Карточка `listings/{pk}/` отмечает текст модели: `is_machine_translated: true`.
+
+Владелец видит и правит переводы:
+
+- `GET listings/{pk}/translations/` — список `language`, `title`, `description`, `is_machine`;
+- `PUT listings/{pk}/translations/{language}/` с `title` и `description` — свой текст: 201 для нового, 200 поверх
+  прежнего. `ru` или неизвестный язык — 400, ошибка в `fields.language`;
+- `DELETE listings/{pk}/translations/{language}/` — 204; нет такого перевода — 404 `translation_not_found`. Следующий
+  запуск команды переведёт заново.
+
+Права и коды ответов — те же, что у фото. Подключение к Gemini — `apps/common/services/gemini.py`.
 
 ### Отзывы
 
@@ -300,6 +334,8 @@ pybabel compile -d locale -D django                           # после то�
 | `listings/{pk}/reviews/` | GET | `AllowAny` |
 | `listings/{pk}/photos/` | POST | `IsLandlord` + `IsListingOwner` (право на объект: владелец объявления) |
 | `listings/{pk}/photos/{photo_pk}/` | DELETE | `IsLandlord` + `IsListingOwner` (право на объект: владелец объявления) |
+| `listings/{pk}/translations/` | GET | `IsLandlord` + `IsListingOwner` (право на объект: владелец объявления) |
+| `listings/{pk}/translations/{language}/` | PUT, DELETE | `IsLandlord` + `IsListingOwner` (право на объект: владелец объявления) |
 | `bookings/` | GET | `IsAuthenticated` |
 | `bookings/` | POST | `IsTenant` |
 | `bookings/incoming/` | GET | `IsLandlord` |
@@ -481,10 +517,10 @@ backups/mysql.sql && docker compose start web`. Новый `deploy.cmd` оста
 
 Команды — из корня проекта, одинаковые в Git Bash и PowerShell (кроме помощника SQLite).
 
-1. Кириллицы в коде вне тестов нет (в тестах она — данные и названия разделов README и папок Postman):
+1. Кириллицы в коде вне тестов и демо-данных нет (там она — данные, названия разделов README и папок Postman):
 
    ```bash
-   git grep -n -P "[\x{0400}-\x{04FF}]" -- "*.py" ":(exclude)*/tests/*"
+   git grep -n -P "[\x{0400}-\x{04FF}]" -- "*.py" ":(exclude)*/tests/*" ":(exclude)apps/common/demo/*"
    ```
 
 2. `ruff check .` — `All checks passed!`; правила в `pyproject.toml`: PEP 8 (`E`, `W`), докстринги `D`, аннотации

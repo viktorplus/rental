@@ -41,8 +41,8 @@ class BookingSerializer(serializers.ModelSerializer):
     """A booking in an API response: the night price, nights, the sum, the cancellation and the tenant's name."""
 
     # An explicitly declared field is not touched by read_only_fields: read_only=True is set here.
-    # listing_title reads the listing of every booking: the view needs select_related("listing").
-    listing_title = serializers.CharField(source="listing.title", read_only=True)
+    # listing_title reads the listing of every booking and its translations: the repository loads both.
+    listing_title = serializers.CharField(source="listing.localized.title", read_only=True)
     # nights and total_price are model properties, not columns: their types are declared here.
     nights = serializers.IntegerField(read_only=True)
     total_price = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
