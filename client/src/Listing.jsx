@@ -5,6 +5,8 @@ import Icon from './Icon.jsx'
 
 // How many photos the gallery shows: one large and four small; the rest open with "все фото".
 const GALLERY_SIZE = 5
+// Half the width of the map in degrees of longitude.
+const MAP_SPAN = 0.006
 
 const typeName = (value) => HOUSING_TYPES.find(([type]) => type === value)?.[1] ?? value
 
@@ -86,6 +88,7 @@ export default function Listing({ id, call, loggedIn, onBack }) {
                 </li>
               </ul>
               <p className="description">{listing.description}</p>
+              {address.latitude && <AddressMap latitude={address.latitude} longitude={address.longitude} />}
 
               {reviews && (
                 <div className="reviews">
@@ -121,6 +124,25 @@ export default function Listing({ id, call, loggedIn, onBack }) {
         </article>
       )}
     </section>
+  )
+}
+
+// The address on the OpenStreetMap map, which needs no key; the coordinates below open the full map.
+function AddressMap({ latitude, longitude }) {
+  const [lat, lon] = [Number(latitude), Number(longitude)]
+  const box = [lon - MAP_SPAN, lat - MAP_SPAN / 2, lon + MAP_SPAN, lat + MAP_SPAN / 2].join(',')
+  return (
+    <div className="map">
+      <h3>Где находится жильё</h3>
+      <iframe
+        title="Карта"
+        loading="lazy"
+        src={`https://www.openstreetmap.org/export/embed.html?bbox=${box}&layer=mapnik&marker=${lat},${lon}`}
+      />
+      <a href={`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=17/${lat}/${lon}`} target="_blank" rel="noreferrer">
+        {lat}, {lon}
+      </a>
+    </div>
   )
 }
 

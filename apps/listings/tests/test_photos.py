@@ -288,7 +288,7 @@ class PhotoCardTests(PhotoTestCase):
 
 
 class SeedPhotoTests(PhotoTestCase):
-    """seed gives every demo listing coloured squares; seed --clear takes the old files away."""
+    """seed gives every demo listing photos; seed --clear takes the old files away."""
 
     def seed(self, *args: str) -> None:
         """Run seed with DEBUG on and a random password, quietly."""
@@ -296,15 +296,15 @@ class SeedPhotoTests(PhotoTestCase):
                                                             {"SEED_USER_PASSWORD": secrets.token_urlsafe(16)}):
             call_command("seed", *args, stdout=StringIO())
 
-    def test_every_listing_gets_squares_and_clear_removes_the_files(self) -> None:
-        """One to three PNG squares per demo listing; after --clear and the commit only the new files are left."""
+    def test_every_listing_gets_photos_and_clear_removes_the_files(self) -> None:
+        """Every demo listing has JPEG photos; after --clear and the commit only the new files are left."""
         with self.captureOnCommitCallbacks(execute=True):
             self.seed("--clear")
         first = {Path(self.media) / photo.image.name for photo in ListingPhoto.objects.all()}
         self.assertFalse(Listing.objects.filter(photos__isnull=True).exists())
         self.assertTrue(all(path.is_file() for path in first))
-        with Image.open(next(iter(first))) as square:
-            self.assertEqual((square.format, square.width), ("PNG", square.height))
+        with Image.open(next(iter(first))) as photo:
+            self.assertEqual(photo.format, "JPEG")
 
         with self.captureOnCommitCallbacks(execute=True):
             self.seed("--clear")

@@ -1,11 +1,11 @@
-"""The seed command: fills the database with demo data (Faker, German addresses)."""
+"""The seed command: fills the database with demo data (Faker, real German addresses, photos)."""
 
-import io
 import os
 import random
 from collections import Counter
 from datetime import date, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from django.conf import settings
@@ -16,13 +16,14 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 from django.utils import timezone
 from faker import Faker
-from PIL import Image
 
 from apps.activity.models import ListingVisit, SearchRecord
 from apps.bookings.choices import BookingStatus
 from apps.bookings.constants import MAX_PENDING_BOOKINGS
 from apps.bookings.models import Booking, books_own_listing, stay_is_over
 from apps.bookings.repositories.bookings import stale_pending
+from apps.common import demo
+from apps.common.demo.addresses import ADDRESSES
 from apps.listings.choices import HousingType
 from apps.listings.constants import MAX_GUESTS
 from apps.listings.models import Address, City, District, Land, Listing, ListingPhoto
@@ -61,9 +62,14 @@ TENANTS = 12
 BOTH_ROLES = 2
 LISTINGS = 40
 SEARCHES = 80
-# Photos of a demo listing: one square of one colour up to this many; the side of a square in pixels.
-PHOTOS_PER_LISTING = 3
-SQUARE_SIZE = 400
+PHOTOS_DIR = Path(demo.__file__).parent / "photos"
+# Photos of a demo listing in their order: for each kind one of the files PHOTOS_DIR/<kind>-*.jpg.
+PHOTO_KINDS = {
+    HousingType.APARTMENT: ("apartment", "bedroom", "kitchen", "bathroom"),
+    HousingType.HOUSE: ("house", "bedroom", "kitchen", "bathroom"),
+    HousingType.STUDIO: ("studio", "bathroom"),
+    HousingType.ROOM: ("room", "kitchen", "bathroom"),
+}
 
 
 class Command(BaseCommand):
@@ -156,16 +162,18 @@ class Command(BaseCommand):
     def create_listings(self, cities: list[City], landlords: list[User]) -> list[Listing]:
         """Create LISTINGS listings; at most one live listing per address."""
         listings = []
+        city_by_name = {city.name: city for city in cities}
         for _index in range(LISTINGS):
-            housing_type = random.choice(HousingType.values)
             while True:
-                city = random.choice(cities)
-                district = city.districts.order_by("?").first()
+                # The type is picked anew on every try: once every building has a house listing, a flat still fits.
+                housing_type = random.choice(HousingType.values)
+                city_name, district_name, street, number, postal_code, latitude, longitude = random.choice(ADDRESSES)
+                city = city_by_name[city_name]
+                district = city.districts.filter(name=district_name).first()
                 address, _ = Address.objects.get_or_create(
-                    city=city, postal_code=fake.postcode(), street=fake.street_name(),
-                    house_number=fake.building_number(),
+                    city=city, postal_code=postal_code, street=street, house_number=number,
                     apartment="" if housing_type == HousingType.HOUSE else str(random.randint(1, 40)),
-                    defaults={"district": district},
+                    defaults={"district": district, "latitude": latitude, "longitude": longitude},
                 )
                 if not Listing.objects.filter(address=address).exists():
                     break
@@ -185,15 +193,13 @@ class Command(BaseCommand):
         return listings
 
     def create_photos(self, listings: list[Listing]) -> None:
-        """Give every listing one to PHOTOS_PER_LISTING coloured squares as PNG files in the media folder."""
+        """Give every listing the photos of its housing type (PHOTO_KINDS) as files in the media folder."""
         count = 0
         for listing in listings:
-            for position in range(random.randint(1, PHOTOS_PER_LISTING)):
-                buffer = io.BytesIO()
-                colour = tuple(random.randint(0, 255) for _ in range(3))
-                Image.new("RGB", (SQUARE_SIZE, SQUARE_SIZE), colour).save(buffer, "PNG")
+            for position, kind in enumerate(PHOTO_KINDS[listing.housing_type]):
+                photo = random.choice(list(PHOTOS_DIR.glob(f"{kind}-*.jpg")))
                 ListingPhoto.objects.create(listing=listing, position=position,
-                                            image=ContentFile(buffer.getvalue(), name="square.png"))
+                                            image=ContentFile(photo.read_bytes(), name=photo.name))
                 count += 1
         self.stdout.write(self.style.SUCCESS(f"Listing photos: {count} created"))
 

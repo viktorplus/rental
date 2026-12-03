@@ -30,7 +30,7 @@ User = get_user_model()
 def seed(*args: str, debug: bool = True) -> None:
     """Run seed with a random password in the environment; debug turns DEBUG on or off.
 
-    The photo squares go to a temporary media folder that is removed afterwards.
+    The photos go to a temporary media folder that is removed afterwards.
     """
     with (tempfile.TemporaryDirectory() as media, override_settings(DEBUG=debug, MEDIA_ROOT=media),
           mock.patch.dict(os.environ, {"SEED_USER_PASSWORD": secrets.token_urlsafe(16)})):

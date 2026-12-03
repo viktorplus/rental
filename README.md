@@ -111,7 +111,8 @@ docker compose up -d --wait db
 `PATCH listings/{pk}/`. Карточка `listings/{pk}/` отдаёт `photos` по `position`, в каталоге фото нет.
 
 Файлы лежат в `media/` (в git не попадает), `url` — полный адрес с путём `/media/…`, имя файла случайное, расширение — по формату
-картинки. `seed` кладёт каждому объявлению от одного до `PHOTOS_PER_LISTING` картинок, `seed --clear` стирает старые.
+картинки. `seed` кладёт каждому объявлению фото по типу жилья из `apps/common/demo/photos/`, `seed --clear` стирает
+старые.
 
 ### Координаты адреса
 
@@ -132,7 +133,8 @@ python manage.py geocode_addresses --limit 10 # не больше 10 за зап
 ```
 
 Команда шлёт не больше одного запроса в `GEOCODE_INTERVAL_SECONDS` секунд (правило Nominatim), не найденный адрес
-пропускает и печатает `Geocoded: N. Not found: M.`. `seed` создаёт адреса без координат — их заполняет эта команда.
+пропускает и печатает `Geocoded: N. Not found: M.`. `seed` берёт настоящие адреса с готовыми координатами из
+`apps/common/demo/addresses.py`. Клиент показывает адрес с координатами на карте OpenStreetMap.
 
 Включается переменной `NOMINATIM_USER_AGENT` в `.env` (имя приложения — Nominatim требует свой User-Agent); пусто —
 запросы не уходят. Константы — `apps/listings/constants/__init__.py`. Данные адресов: © OpenStreetMap contributors,
