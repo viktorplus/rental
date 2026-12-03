@@ -8,6 +8,7 @@ import tempfile
 import threading
 import time
 import uuid
+import zlib
 from io import StringIO
 from pathlib import Path
 from typing import Any
@@ -19,7 +20,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.db import connection
 from django.test import TestCase, TransactionTestCase, override_settings
-from PIL import Image
+from PIL import Image, PngImagePlugin
 from rest_framework.test import APIClient
 
 from apps.common.tests.factories import bearer, create_landlord, create_listing
@@ -67,6 +68,15 @@ def broken_pictures() -> dict[str, bytes]:
     pictures["over MAX_PHOTO_PIXELS"] = plain_picture(MAX_PHOTO_PIXELS + 1000)
     pictures["over the limit of Pillow"] = plain_picture(3 * Image.MAX_IMAGE_PIXELS)
     return pictures
+
+
+def png_with_chunk(kind: bytes, data: bytes) -> bytes:
+    """Return a whole PNG with one more chunk after its pixels: Pillow reads such a chunk only when it decodes."""
+    buffer = io.BytesIO()
+    PngImagePlugin.putchunk(buffer, kind, data)
+    picture = image_file().read()
+    # The last 12 bytes of a PNG are its end chunk.
+    return picture[:-12] + buffer.getvalue() + picture[-12:]
 
 
 class UnreadBody(io.RawIOBase):
@@ -173,6 +183,28 @@ class PhotoUploadTests(PhotoTestCase):
         text = self.image_error(self.upload(self.owner, self.listing.pk, image_file("room.gif", "GIF")))
         for kind in PHOTO_FORMATS:
             self.assertIn(kind, text)
+
+    def test_picture_of_another_format_is_not_decoded(self) -> None:
+        """An EPS is refused by its header: decoding one would start Ghostscript."""
+        with mock.patch("PIL.EpsImagePlugin.Ghostscript") as ghostscript:
+            self.image_error(self.upload(self.owner, self.listing.pk, image_file("room.png", "EPS")))
+        ghostscript.assert_not_called()
+
+    def test_jpeg_with_several_frames_is_stored_as_jpg(self) -> None:
+        """A phone may add a second frame to a JPEG: Pillow names such a file MPO, it is taken as a JPEG."""
+        buffer = io.BytesIO()
+        Image.new("RGB", (8, 8), "teal").save(buffer, "MPO", save_all=True, append_images=[Image.new("RGB", (4, 4))])
+        response = self.upload(self.owner, self.listing.pk, SimpleUploadedFile("room.jpg", buffer.getvalue()))
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertTrue(response.json()["url"].endswith(".jpg"), response.json()["url"])
+
+    def test_png_with_a_wrong_chunk_after_the_pixels_is_400(self) -> None:
+        """A compressed text of more than PngImagePlugin.MAX_TEXT_CHUNK bytes and an empty colour profile."""
+        text = b"comment\0\0" + zlib.compress(b"a" * (PngImagePlugin.MAX_TEXT_CHUNK + 1))
+        for kind, data in ((b"zTXt", text), (b"iCCP", b"")):
+            with self.subTest(chunk=kind):
+                picture = SimpleUploadedFile("room.png", png_with_chunk(kind, data))
+                self.image_error(self.upload(self.owner, self.listing.pk, picture))
 
     def test_file_larger_than_the_limit_is_400(self) -> None:
         """One byte over MAX_PHOTO_SIZE is refused; the text gives the limit in megabytes."""

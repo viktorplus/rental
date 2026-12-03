@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.core.files import File
 from django.db import models
 from django.utils.translation import gettext_lazy as _
-from PIL import Image, UnidentifiedImageError
+from PIL import Image
 
 from apps.common.models import BaseModel
 from apps.listings.constants import (
@@ -29,28 +29,30 @@ def photo_path(photo: "ListingPhoto", filename: str) -> str:
 
 
 def picture_format(file: File) -> str | None:
-    """Return the Pillow format of the picture in the file, or None when Pillow does not read it as a whole picture.
+    """Return the format of the picture in the file, or None when it is not a whole picture of PHOTO_FORMATS.
 
-    Image.open() reads only the header. A picture of more than MAX_PHOTO_PIXELS pixels is refused before it is
-    decoded: a small file must not unpack into hundreds of megabytes. verify() checks the structure of the file (the
-    chunks and checksums of a PNG); it is not a decoder and lets a cut JPEG through, so load() on a second opening
-    decodes every pixel and refuses a picture of any format that ends too early.
+    Image.open() reads only the header. A file of another format is refused by it: decoding an EPS would start
+    Ghostscript. A picture of more than MAX_PHOTO_PIXELS pixels is refused before it is decoded too: a small file must
+    not unpack into hundreds of megabytes. verify() checks the structure of the file (the chunks and checksums of
+    a PNG); it is not a decoder and lets a cut JPEG through, so load() on a second opening decodes every pixel and
+    refuses a picture of any format that ends too early.
     """
     file.seek(0)
     try:
-        with Image.open(file) as picture:
+        with Image.open(file, formats=PHOTO_FORMATS) as picture:
             if picture.width * picture.height > MAX_PHOTO_PIXELS:
                 return None
             picture.verify()
-            kind = picture.format
+            # A JPEG with more than one frame (phones add them) is MPO for Pillow; every program reads it as a JPEG.
+            kind = "JPEG" if picture.format == "MPO" else picture.format
         # verify() leaves the opened picture unusable: load() needs a new one.
         file.seek(0)
-        with Image.open(file) as picture:
+        with Image.open(file, formats=PHOTO_FORMATS) as picture:
             picture.load()
         return kind
-    # verify() reports a broken PNG chunk as SyntaxError, a cut file as OSError, load() a cut file as OSError;
-    # open() refuses a picture of more than twice Image.MAX_IMAGE_PIXELS with DecompressionBombError.
-    except (UnidentifiedImageError, OSError, SyntaxError, Image.DecompressionBombError):
+    # Pillow has no common error for a broken file: a cut one is an OSError, a wrong PNG chunk a SyntaxError, ValueError
+    # or IndexError, a picture of more than twice Image.MAX_IMAGE_PIXELS a DecompressionBombError.
+    except Exception:
         return None
     finally:
         # The file is read again when it is saved: back to its start.
