@@ -30,7 +30,8 @@ services:
       # scripts in /docker-entrypoint-initdb.d run once: when the database is created in an empty volume
       - ./docker/mysql/grant-test-db.sh:/docker-entrypoint-initdb.d/grant-test-db.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      # the password in MYSQL_PWD, not in the arguments: every user of the server sees the arguments of a process
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -u root --silent"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -51,6 +52,8 @@ services:
       # (DB_HOST and DB_PORT in .env point from your computer to the published port)
       DB_HOST: db
       DB_PORT: "3306"
+      # .env holds the root password of MySQL for the db service: the app does not get it
+      DB_ROOT_PASSWORD: ""
     ports:
       # left: the address and port on your computer (WEB_BIND 127.0.0.1 - only this computer can open it;
       # 0.0.0.0 and 80 on the server), right: the gunicorn port in the container
