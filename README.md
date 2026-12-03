@@ -553,6 +553,22 @@ git switch develop                                     # работать дал
 Дальше вместо `deploy.cmd` — push в `main`: через минуту-две после зелёных проверок сервер работает на новом коде.
 Журнал — `journalctl -u app-autoupdate` через `ssh.cmd`. После `destroy.cmd` удалите Deploy key в репозитории.
 
+**Копия базы перед обновлением.** Новые миграции `web` применяет сам при запуске. Поэтому до push в `main` сделайте
+копию на сервере (`ssh.cmd`): `cd ~/app && ./backup_mysql.sh`.
+
+**Вернуть версию без переводов объявлений.** Прежний код не знает новых таблиц, поэтому сначала откатывается база — на
+сервере, пока там новый код (`ssh.cmd`, папка `~/app`):
+
+1. `sudo systemctl stop app-autoupdate.timer`
+2. `docker compose exec web python manage.py migrate reviews 0003`
+3. `docker compose exec web python manage.py migrate listings 0005`
+4. `docker compose stop web`: новый код при следующем запуске применил бы миграции снова.
+5. На своём компьютере верните прежний код коммитом в `main` (`git revert`) и сделайте push; после зелёных проверок — на
+   сервере `sudo systemctl start app-autoupdate.timer`.
+
+Переводы объявлений и выводы ИИ-рейтинга на русском и немецком при этом пропадают. Не получилось — база из копии:
+`./restore_mysql.sh backups/mysql.sql`.
+
 ## Домен и HTTPS
 
 По желанию: без домена сайт работает по адресу `http://<IP>/`.
