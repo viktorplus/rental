@@ -363,6 +363,8 @@ def texts_formatted_at_import(tree: ast.AST) -> list[int]:
         if isinstance(node, ast.BinOp) and isinstance(node.left, ast.Call)
         and getattr(node.left.func, "id", None) == "_" and id(node) not in inside
     ]
+
+
 def schema_operations() -> list[tuple[str, str, set[int], type]]:
     """Return (METHOD, path, answer codes, view class) of every operation of the OpenAPI schema."""
     schema = SchemaGenerator().get_schema(request=None, public=True)
