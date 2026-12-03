@@ -3,18 +3,22 @@
 import contextlib
 import importlib
 import os
+from concurrent.futures import ThreadPoolExecutor
 from smtplib import SMTPException
+from threading import Barrier
 from typing import Any
 from unittest import mock
 
 from django.core import mail
 from django.test import TestCase
+from django.utils import translation
 
 import config.settings
 from apps.bookings.choices import BookingStatus
 from apps.bookings.errors import InvalidStatusTransitionError
 from apps.bookings.models import Booking
 from apps.bookings.services import BookingService
+from apps.bookings.services.notifications import notify_booking_party
 from apps.common.tests.factories import (
     bearer,
     booking_data,
@@ -89,6 +93,39 @@ class BookingMailRecipientTests(BookingMailTestCase):
         self.assertEqual(outbox[0].to, ["landlord@example.com"])
         self.assertNotIn("Tom", outbox[0].body)
 
+    def test_mail_is_in_the_language_of_the_site(self) -> None:
+        """The landlord confirms on a German page: the tenant gets the mail in LANGUAGE_CODE, not in German."""
+        # The request leaves its language active in the thread: the next test starts with the old one.
+        self.addCleanup(translation.activate, translation.get_language())
+        for language, title in (("en", "Flat in Mitte"), ("de", "Wohnung in Mitte")):
+            self.listing.translations.create(language=language, title=title, description=title)
+        booking = create_booking(self.listing, self.tenant)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(f"/api/v1/bookings/{booking.pk}/confirm/", headers={"accept-language": "de"},
+                                        **bearer(self.landlord))
+        self.assertEqual((response.json()["listing_title"], response["Content-Language"]), ("Wohnung in Mitte", "de"))
+        self.assertEqual(mail.outbox[0].subject, "Booking confirmed: Flat in Mitte")
+        self.assertIn("Listing: Flat in Mitte\n", mail.outbox[0].body)
+
+    def test_simultaneous_mails_keep_the_language_of_each_request(self) -> None:
+        """Two requests in different languages mail at the same moment: each one goes on in its own language."""
+        booking = create_booking(self.listing, self.tenant)
+        data = dict.fromkeys(("listing_title", "start_date", "end_date", "guests", "tenant_name", "status",
+                              "cancellation_reason"), "")
+        # Both threads are inside notify_booking_party() before either leaves it.
+        both_inside = Barrier(2, timeout=10)
+
+        def notify(language: str) -> str:
+            translation.activate(language)
+            notify_booking_party(booking, self.tenant)
+            return translation.get_language()
+
+        # No database in the threads: they would not see the rows of the test transaction.
+        with (mock.patch("apps.bookings.services.notifications.BookingSerializer", return_value=mock.Mock(data=data)),
+              mock.patch("apps.bookings.services.notifications.send_mail", side_effect=lambda *_: both_inside.wait()),
+              self.assertNoLogs("apps", "ERROR"), ThreadPoolExecutor(2) as pool):
+            self.assertEqual(list(pool.map(notify, ("ru", "de"))), ["ru", "de"])
+
     def test_no_mail_before_the_commit_or_after_a_failed_rule(self) -> None:
         """The mail waits for the commit; a rejected status change sends nothing."""
         booking = create_booking(self.listing, self.tenant, status=BookingStatus.REJECTED)
@@ -133,6 +170,18 @@ class BookingMailFailureTests(BookingMailTestCase):
                 self.assertEqual(response.status_code, 201)
                 self.assertTrue(Booking.objects.filter(pk=response.json()["id"]).exists())
                 self.assertIn("mail", logs.output[0])
+
+    def test_failure_before_the_sending_does_not_break_the_booking(self) -> None:
+        """The data of the mail cannot be built: 201, the log apps has an ERROR record."""
+        data = booking_data(self.listing, self.tenant)
+        body = {"listing": str(self.listing.pk), "start_date": str(data["start_date"]),
+                "end_date": str(data["end_date"]), "guests": 1}
+        with (mock.patch("apps.bookings.services.notifications.BookingSerializer", side_effect=ValueError("no data")),
+              self.assertLogs("apps", "ERROR") as logs, self.captureOnCommitCallbacks(execute=True)):
+            response = self.client.post("/api/v1/bookings/", body, content_type="application/json",
+                                        **bearer(self.tenant))
+        self.assertEqual(response.status_code, 201)
+        self.assertIn("mail", logs.output[0])
 
 
 class MailSettingsTests(TestCase):

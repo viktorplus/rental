@@ -2,7 +2,9 @@
 
 import logging
 
+from django.conf import settings
 from django.core.mail import send_mail
+from django.utils import translation
 from django.utils.translation import gettext_lazy as _
 
 from apps.bookings.choices import BookingStatus
@@ -30,14 +32,17 @@ def notify_booking_party(booking: Booking, actor: User) -> None:
     The landlord learns about a request or a tenant's cancellation, the tenant about the landlord's answer or
     cancellation. Any failure of the mail is written to the log: the booking is already saved, its answer stays.
     """
-    landlord_acted = actor.pk != booking.tenant_id
-    recipient = booking.tenant if landlord_acted else booking.listing.owner
-    data = BookingSerializer(booking).data
-    # A hidden name and an empty reason are printed as "-".
-    values = {**data, "tenant_name": data["tenant_name"] or "-",
-              "cancellation_reason": data["cancellation_reason"] or "-"}
     try:
-        send_mail(SUBJECTS[booking.status] % values, BODY % values, None, [recipient.email])
+        # The mail goes to another person than the one whose request is answered now: it is in the language of the
+        # site, not of that request. Not a decorator: it would share one saved language between all threads.
+        with translation.override(settings.LANGUAGE_CODE):
+            landlord_acted = actor.pk != booking.tenant_id
+            recipient = booking.tenant if landlord_acted else booking.listing.owner
+            data = BookingSerializer(booking).data
+            # A hidden name and an empty reason are printed as "-".
+            values = {**data, "tenant_name": data["tenant_name"] or "-",
+                      "cancellation_reason": data["cancellation_reason"] or "-"}
+            send_mail(SUBJECTS[booking.status] % values, BODY % values, None, [recipient.email])
     except Exception:
         # Any failure ends here: a refused connection, a timeout, an SMTP error answer (all OSError) and a header the
         # mail refuses, such as a listing title with a line break in the subject (ValueError). The booking is
