@@ -328,10 +328,10 @@ pybabel compile -d locale -D django
 | создать администратора | `docker compose exec web python manage.py createsuperuser` |
 | остановить приложение | `docker compose stop web` |
 | режим отладки: правки кода видны сразу | `dev.cmd` |
-| сохранить копию базы | `./backup_mysql.sh` или `.\backup_mysql.cmd` |
-| вернуть базу из копии | `./restore_mysql.sh backups/mysql.sql` или `.\restore_mysql.cmd backups\mysql.sql` |
+| сохранить копию базы в `backups/mysql.sql` | `docker compose run --rm backup` |
+| вернуть базу из копии | `docker compose run --rm restore backups/mysql.sql` |
 
-- `restore_mysql` заменяет данные в базе; перед ним остановите `web`.
+- Возврат из копии заменяет данные в базе; перед ним остановите `web`.
 - `docker compose down -v` стирает базу и фото.
 - `Access denied` в журнале `web` — пароль в `.env` изменён после первого запуска `db`. Верните прежний.
 
@@ -349,7 +349,7 @@ pybabel compile -d locale -D django
 | `deploy` | код для сервера | GitHub, когда проверки `main` прошли |
 
 Сервер, на котором включено автообновление (`deploy/autoupdate.cmd`), сам берёт новый код из `deploy`.
-Перед слиянием в `main` сделайте на сервере копию базы: `./backup_mysql.sh`.
+Перед слиянием в `main` сделайте на сервере копию базы: `docker compose run --rm backup`.
 
 ### Домен и HTTPS
 

@@ -86,7 +86,7 @@ clone)
   drop_old
   git clone -q -c core.sshCommand="$GIT_SSH" --branch deploy --single-branch "$REPO" "$APP.new"
   cp -p "$APP/.env" "$APP.new/.env"
-  # copies of the database (backup_mysql.sh) are not in git: they move to the clone with .env
+  # copies of the database are not in git: they move to the clone with .env
   if [ -d "$APP/backups" ]; then cp -rp "$APP/backups" "$APP.new/backups"; fi
   # The folder name stays: Compose names the containers and volumes (the database) after it
   mv "$APP" "$APP.old" && mv "$APP.new" "$APP"

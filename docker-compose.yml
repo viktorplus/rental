@@ -76,6 +76,48 @@ services:
       retries: 5
       start_period: 30s
 
+  # Copy of the database: docker compose run --rm backup [file], backups/mysql.sql by default. Up does not start it.
+  # root in MYSQL_PWD, not in the arguments, as in the health check of db.
+  backup: &database-copy
+    image: mysql:8.4
+    profiles: [tools]
+    environment:
+      MYSQL_PWD: ${DB_ROOT_PASSWORD}
+      DB_NAME: ${DB_NAME}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - .:/project
+    working_dir: /project
+    entrypoint:
+      - sh
+      - -ec
+      # a .part file first: a failed run leaves no broken copy under the real name; the copy belongs to the owner of
+      # the project folder, not to root, and only he reads it
+      - |
+        umask 077
+        file="$${1:-backups/mysql.sql}"
+        mkdir -p "$$(dirname "$$file")"
+        mysqldump -h db -u root --single-transaction --routines "$$DB_NAME" > "$$file.part" || { rm -f "$$file.part"; exit 1; }
+        mv "$$file.part" "$$file"
+        chown --reference=. "$$(dirname "$$file")" "$$file"
+        echo "Saved: $$file"
+      - backup
+
+  # Back from a copy: docker compose run --rm restore backups/mysql.sql. The file is always named: a restore replaces
+  # the data. Stop web first (docker compose stop web) so that nobody writes in between.
+  restore:
+    <<: *database-copy
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        [ -f "$$1" ] || { echo "Name the copy to load: docker compose run --rm restore backups/mysql.sql" >&2; exit 1; }
+        mysql -h db -u root "$$DB_NAME" < "$$1"
+        echo "Restored: $$1"
+      - restore
+
 volumes:
   mysql_data:
   app_logs:

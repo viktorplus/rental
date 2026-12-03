@@ -99,7 +99,7 @@ if ssh_srv "test -d '$APP_HOME/.git'"; then
   say "Code: auto-update is on - git push to main, the server pulls the deploy branch itself"
 else
   say "Code: the last commit of the project -> $APP_HOME"
-  # APP_HOME is replaced by the commit except .env and backups/ (copies of the database, backup_mysql.sh):
+  # APP_HOME is replaced by the commit except .env and backups/ (copies of the database):
   # files deleted from the repo disappear from the server too.
   # The database and logs live in Docker volumes, not in APP_HOME. The deploy folder stays out of the archive
   # (export-ignore in .gitattributes of the project).

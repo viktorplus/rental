@@ -31,6 +31,6 @@ setv ALLOWED_HOSTS "$IP,localhost"
 # auto-update take the same files
 setv SITE_DOMAIN "$DOMAIN"
 setv PROXY_NETWORK "$NETWORK"
-if [ -n "$NETWORK" ]; then setv COMPOSE_FILE docker-compose.yml:docker-compose.proxy.yml
-elif [ -n "$DOMAIN" ]; then setv COMPOSE_FILE docker-compose.yml:docker-compose.caddy.yml
+if [ -n "$NETWORK" ]; then setv COMPOSE_FILE docker-compose.yml:docker/docker-compose.proxy.yml
+elif [ -n "$DOMAIN" ]; then setv COMPOSE_FILE docker-compose.yml:docker/docker-compose.caddy.yml
 else setv COMPOSE_FILE docker-compose.yml; fi
