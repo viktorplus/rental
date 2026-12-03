@@ -11,6 +11,8 @@ export function useLoad(call, path, options) {
   const [state, setState] = useState({})
   const [version, setVersion] = useState(0)
   const key = JSON.stringify(options ?? {})
+  // A logout takes the path of the profile away: the next login must not find the data of this one.
+  if (!path && state.path) setState({})
 
   useEffect(() => {
     if (!path) return

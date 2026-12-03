@@ -107,7 +107,8 @@ export default function App() {
         )}
         <Routes>
           <Route path="/" element={<Catalog />} />
-          <Route path="/listings/:id" element={<Listing />} />
+          {/* the key: a listing loaded for its owner is not shown after the logout */}
+          <Route path="/listings/:id" element={<Listing key={loggedIn} />} />
           <Route path="/login" element={loggedIn ? <Navigate to={location.state?.from ?? '/'} replace /> : <LoginForm />} />
           <Route path="/register" element={<RegisterForm />} />
           <Route element={<LoggedIn />}>
