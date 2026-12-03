@@ -25,7 +25,8 @@ from apps.reviews.services import ReviewService
         description=format_lazy(_(
             "The tenant reviews his own stay that is over, within {days} days after check-out. Unknown booking 404 "
             "booking_not_found, another tenant's booking 403 not_your_booking whatever its status, stay not over 409 "
-            "review_not_allowed, window closed 409 review_window_closed, a live review already 409 review_exists."),
+            "review_not_allowed, window closed 409 review_window_closed, a review deleted by a moderator 409 "
+            "review_removed, a live review already 409 review_exists."),
             days=REVIEW_WINDOW_DAYS),
         request=ReviewCreateSerializer,
         responses={201: ReviewSerializer, **error_responses(400, 401, 403, 404, 409)}),

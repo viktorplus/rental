@@ -25,6 +25,13 @@ class ReviewWindowClosedError(ConflictError):
     detail = _("The review window after check-out is closed.")
 
 
+class ReviewRemovedError(ConflictError):
+    """A moderator has deleted the review of this booking: it takes no new one."""
+
+    code = "review_removed"
+    detail = _("A moderator has deleted the review of this stay.")
+
+
 class ReviewExistsError(ConflictError):
     """The booking already has a live review."""
 

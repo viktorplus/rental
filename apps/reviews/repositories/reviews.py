@@ -55,6 +55,7 @@ class ReviewRepository:
         review.save(update_fields=list(fields))
         return review
 
-    def soft_delete(self, review: Review) -> None:
+    def soft_delete(self, review: Review, by_moderator: bool = False) -> None:
         """Mark the review deleted: the row stays with deleted_at, Review.objects no longer returns it."""
+        review.deleted_by_moderator = by_moderator
         review.delete()

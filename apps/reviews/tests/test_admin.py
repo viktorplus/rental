@@ -8,8 +8,9 @@ from django.urls import reverse
 from apps.bookings.choices import BookingStatus
 from apps.bookings.models import Booking
 from apps.common.tests.admin_helpers import autocomplete_query_count, changelist_query_count
-from apps.common.tests.factories import create_booking, create_listing, create_user
+from apps.common.tests.factories import bearer, create_booking, create_listing, create_user
 from apps.reviews.models import Review
+from apps.reviews.services import ReviewService
 from apps.users.constants import LANDLORD_GROUP, MODERATOR_GROUP, TENANT_GROUP
 
 
@@ -137,6 +138,43 @@ class ReviewSoftDeleteAdminTests(AdminTestCase):
         response = self.client.get(reverse("admin:reviews_review_change", args=[self.review.pk]))
         self.assertContains(response, "field-edited_at")
         self.assertNotContains(response, 'name="edited_at"')
+
+
+class ReviewModerationTests(AdminTestCase):
+    """After a moderator has deleted a review its booking takes no new one; after the tenant's own deletion it does."""
+
+    def setUp(self) -> None:
+        """Log in and create a review of a completed booking."""
+        super().setUp()
+        self.review = Review.objects.create(booking=self.completed_booking(), rating=1, comment="Spam")
+
+    def moderate(self, action: str) -> None:
+        """Run the action of the review list on the review."""
+        self.client.post(reverse("admin:reviews_review_changelist"),
+                         {"action": action, "_selected_action": [self.review.pk], "post": "yes"})
+
+    def write_again(self) -> tuple[int, str | None]:
+        """Send a new review of the booking as its tenant; return the status and the error code."""
+        response = self.client.post("/api/v1/reviews/", {"booking": str(self.review.booking_id), "rating": 1},
+                                    content_type="application/json", **bearer(self.tenant))
+        return response.status_code, response.json().get("code")
+
+    def test_no_new_review_after_a_deletion_in_the_admin(self) -> None:
+        """Deleted on its page or in the list: the next review of the booking is 409 review_removed."""
+        delete_page = reverse("admin:reviews_review_delete", args=[self.review.pk])
+        for delete in (lambda: self.client.post(delete_page, {"post": "yes"}),
+                       lambda: self.moderate("delete_selected")):
+            delete()
+            with self.assertLogs("apps.common.errors", "WARNING"):
+                self.assertEqual(self.write_again(), (409, "review_removed"))
+            self.moderate("restore")
+
+    def test_own_deletion_after_a_restore_is_the_tenants(self) -> None:
+        """The admin restores the review, the tenant deletes it: a new review is accepted."""
+        self.moderate("delete_selected")
+        self.moderate("restore")
+        ReviewService().delete_review(self.review)
+        self.assertEqual(self.write_again(), (201, None))
 
 
 class ReviewGuardedFieldsAdminTests(AdminTestCase):

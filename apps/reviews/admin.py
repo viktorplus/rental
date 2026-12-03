@@ -1,11 +1,14 @@
 """Admin of reviews."""
 
 from django.contrib import admin
+from django.db import transaction
+from django.db.models import QuerySet
 from django.http import HttpRequest
 from django.utils.translation import gettext_lazy as _
 
 from apps.common.admin import SoftDeleteAdmin
 from apps.reviews.models import ListingRating, ListingRatingSummary, Review
+from apps.reviews.repositories import ReviewRepository
 
 
 @admin.register(Review)
@@ -18,12 +21,22 @@ class ReviewAdmin(SoftDeleteAdmin):  # guard: moderation, staff delete any revie
     list_select_related = ("booking",)
     autocomplete_fields = ("booking",)
     # edited_at is set by the edit service: the admin only shows it.
-    readonly_fields = ("edited_at", "created_at", "updated_at", "deleted_at")
+    readonly_fields = ("edited_at", "created_at", "updated_at", "deleted_at", "deleted_by_moderator")
     restore_conflict_message = _("Not restored: this booking already has a live review")
 
     def get_readonly_fields(self, request: HttpRequest, obj: Review | None = None) -> tuple[str, ...]:
         """A new review gets its rating and comment in the form; a saved one only shows them (GUARDED_FIELDS)."""
         return tuple(self.readonly_fields) if obj is None else (*self.readonly_fields, *Review.GUARDED_FIELDS)
+
+    def delete_model(self, request: HttpRequest, obj: Review) -> None:
+        """Delete the review as a moderator: its booking takes no new one."""
+        ReviewRepository().soft_delete(obj, by_moderator=True)
+
+    def delete_queryset(self, request: HttpRequest, queryset: QuerySet[Review]) -> None:
+        """Delete the selected reviews as a moderator, all of them or none."""
+        with transaction.atomic():
+            for review in queryset:
+                self.delete_model(request, review)
 
 
 class ListingRatingSummaryInline(admin.TabularInline):

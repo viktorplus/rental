@@ -21,6 +21,7 @@ from apps.reviews.errors import (
     ReviewExistsError,
     ReviewNotAllowedError,
     ReviewNotFoundError,
+    ReviewRemovedError,
     ReviewWindowClosedError,
 )
 from apps.reviews.models import Review, review_window_closed
@@ -35,6 +36,7 @@ LIVE_REVIEW_CONSTRAINT = "unique_live_review_booking"
 CONFLICTS: dict[str, type[DomainError]] = {
     "review_not_allowed": ReviewNotAllowedError,
     "review_window_closed": ReviewWindowClosedError,
+    "review_removed": ReviewRemovedError,
 }
 
 

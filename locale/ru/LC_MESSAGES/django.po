@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Rental \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 23:33+0100\n"
+"POT-Creation-Date: 2026-12-03 23:49+0100\n"
 "PO-Revision-Date: 2026-12-03 14:44+0100\n"
 "Last-Translator: \n"
 "Language: ru\n"
@@ -1087,6 +1087,10 @@ msgid "The review window after check-out is closed."
 msgstr "Срок для отзыва после выезда истёк."
 
 #: apps/reviews/errors/__init__.py
+msgid "A moderator has deleted the review of this stay."
+msgstr "Отзыв об этом проживании удалил модератор."
+
+#: apps/reviews/errors/__init__.py
 msgid "This booking already has a review."
 msgstr "У этой брони уже есть отзыв."
 
@@ -1147,6 +1151,10 @@ msgid "edited at"
 msgstr "отредактирован"
 
 #: apps/reviews/models/review.py
+msgid "deleted by a moderator"
+msgstr "удалён модератором"
+
+#: apps/reviews/models/review.py
 msgid "Review"
 msgstr "Отзыв"
 
@@ -1166,6 +1174,10 @@ msgstr "Отзыв можно оставить только о завершён�
 #, python-format
 msgid "Review window of %(days)s days after check-out is closed"
 msgstr "Отзыв можно оставить в течение %(days)s дней после выезда, этот срок истёк"
+
+#: apps/reviews/models/review.py
+msgid "A moderator has deleted the review of this stay"
+msgstr "Отзыв об этом проживании удалил модератор"
 
 #: apps/reviews/permissions/reviews.py apps/users/permissions/roles.py
 msgid "Only a tenant can do this."
@@ -1190,14 +1202,16 @@ msgid ""
 "The tenant reviews his own stay that is over, within {days} days after "
 "check-out. Unknown booking 404 booking_not_found, another tenant's "
 "booking 403 not_your_booking whatever its status, stay not over 409 "
-"review_not_allowed, window closed 409 review_window_closed, a live review"
-" already 409 review_exists."
+"review_not_allowed, window closed 409 review_window_closed, a review "
+"deleted by a moderator 409 review_removed, a live review already 409 "
+"review_exists."
 msgstr ""
 "Арендатор оставляет отзыв о своём завершённом проживании в течение {days}"
 " дней после выезда. Неизвестная бронь — 404 booking_not_found, чужая "
 "бронь при любом её статусе — 403 not_your_booking, проживание не "
 "закончилось — 409 review_not_allowed, срок истёк — 409 "
-"review_window_closed, отзыв уже есть — 409 review_exists."
+"review_window_closed, отзыв удалил модератор — 409 review_removed, отзыв "
+"уже есть — 409 review_exists."
 
 #: apps/reviews/views/reviews.py
 msgid "Change a review"
@@ -1296,7 +1310,7 @@ msgstr "Учётная запись отключена"
 msgid "Token is expired"
 msgstr "Срок действия токена истёк"
 
-#: apps/users/constants/__init__.py
+#: apps/users/constants/__init__.py apps/users/views/auth.py
 msgid "Token is invalid"
 msgstr "Токен недействителен"
 

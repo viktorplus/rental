@@ -239,7 +239,8 @@ python manage.py translate_listings
 `booking` не UUID, оценка вне диапазона. Затем правила по порядку, отвечает первое нарушенное: брони нет — 404
 `booking_not_found`; бронь чужая (при любом её статусе) — 403 `not_your_booking`; проживание не закончилось (бронь не
 `confirmed` и не `completed` или день выезда не наступил) — 409 `review_not_allowed`; с выезда прошло больше
-`REVIEW_WINDOW_DAYS` дней — 409 `review_window_closed`; у брони уже есть живой отзыв — 409 `review_exists`.
+`REVIEW_WINDOW_DAYS` дней — 409 `review_window_closed`; отзыв об этой брони удалил модератор — 409 `review_removed`;
+у брони уже есть живой отзыв — 409 `review_exists`.
 
 `PATCH reviews/{pk}/` (`rating`, `comment`) и `DELETE reviews/{pk}/` — только автор (остальным 403 `not_your_review`)
 и только в окне `REVIEW_WINDOW_DAYS` дней после выезда (409 `review_window_closed`). Правка — одна: после неё
@@ -354,7 +355,8 @@ pybabel compile -d locale -D django                           # после то�
 
 `/api/v1/` без адреса — 404 `not_found` всем.
 
-В админке группа `moderator` видит отзывы и может их удалять (удаление мягкое); текст и оценку отзыва в админке менять нельзя.
+В админке группа `moderator` видит отзывы и может их удалять (удаление мягкое, новый отзыв об
+этой брони арендатор уже не напишет); текст и оценку отзыва в админке менять нельзя.
 
 ### Swagger и Postman
 

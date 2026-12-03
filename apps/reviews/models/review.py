@@ -47,6 +47,8 @@ class Review(BaseModel, SoftDeleteModel):
                                validators=[MaxLengthValidator(COMMENT_MAX_LENGTH)])
     # Set by the service when the tenant edits the review; empty means the review was never edited.
     edited_at = models.DateTimeField(_("edited at"), null=True, blank=True)
+    # Set by every deletion: True after one in the admin, then the booking takes no new review.
+    deleted_by_moderator = models.BooleanField(_("deleted by a moderator"), default=False)
 
     history = HistoricalRecords()
 
@@ -71,9 +73,9 @@ class Review(BaseModel, SoftDeleteModel):
         return f"{self.rating}/{MAX_RATING} (booking {self.booking_id})"
 
     def clean(self) -> None:
-        """Check a new review: the stay is over and the review window is still open.
+        """Check a new review: the stay is over, the review window is open, no moderator has deleted a review of it.
 
-        The codes of the two errors let the service answer 409 with the same code instead of 400.
+        The codes of the errors let the service answer 409 with the same code instead of 400.
         """
         super().clean()
         if not self._state.adding or self.booking_id is None:
@@ -86,6 +88,14 @@ class Review(BaseModel, SoftDeleteModel):
             raise ValidationError({"booking": ValidationError(
                 _("Review window of %(days)s days after check-out is closed") % {"days": REVIEW_WINDOW_DAYS},
                 code="review_window_closed")})
+        if Review.all_objects.filter(booking_id=self.booking_id, deleted_at__isnull=False,
+                                     deleted_by_moderator=True).exists():
+            raise ValidationError({"booking": ValidationError(_("A moderator has deleted the review of this stay"),
+                                                              code="review_removed")})
+
+    def deletion_fields(self) -> list[str]:
+        """A deletion saves who has deleted the review as well."""
+        return [*super().deletion_fields(), "deleted_by_moderator"]
 
     # The model answers only "is it allowed by the data"; the review window and the action itself belong to the
     # service. The counts come from facts already stored: edited_at and a softly deleted review of the same booking.
