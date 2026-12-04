@@ -12,7 +12,12 @@ from rest_framework import serializers
 from apps.bookings.choices import BookingState
 from apps.bookings.constants import TENANT_NAME_STATUSES
 from apps.bookings.models import Booking
+from apps.reviews.models import new_review_error
+from apps.reviews.permissions import CanReview
 from apps.reviews.serializers import BookingReviewSerializer
+
+# The fields only the tenant of the booking gets.
+TENANT_FIELDS = ("review", "can_review")
 
 
 class BookingCreateSerializer(serializers.ModelSerializer):
@@ -53,15 +58,17 @@ class BookingSerializer(serializers.ModelSerializer):
     # The landlord meets the guest at check-in, so the name is shown once the booking is confirmed; it reads the tenant
     # of the booking: the view needs select_related("tenant").
     tenant_name = serializers.SerializerMethodField()
-    # Only the tenant gets it: whether the stay still needs a review, and which one to edit.
+    # Only for the tenant (TENANT_FIELDS): the review to edit, and whether to offer a new one.
     review = serializers.SerializerMethodField(help_text=_(
         "Only in the answers to the tenant of the booking: the live review of the stay, or null."))
+    can_review = serializers.SerializerMethodField(help_text=_(
+        "Only in the answers to the tenant of the booking: whether POST reviews/ accepts a new review of it now."))
 
     class Meta:
         model = Booking
         fields = ("id", "listing", "listing_title", "tenant_name", "start_date", "end_date", "guests", "status",
                   "price_per_night", "nights", "total_price", "cancelled_at", "cancellation_reason",
-                  "review", "created_at", "updated_at")
+                  "review", "can_review", "created_at", "updated_at")
         read_only_fields = fields
 
     def get_tenant_name(self, booking: Booking) -> str | None:
@@ -72,16 +79,22 @@ class BookingSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(BookingReviewSerializer(allow_null=True))
     def get_review(self, booking: Booking) -> dict[str, Any] | None:
-        """The live review of the stay, or null; the repository has loaded the reviews of the whole page."""
-        review = next(iter(booking.reviews.all()), None)
+        """The live review of the stay, or null."""
+        review = next((review for review in booking.all_reviews if not review.is_deleted), None)
         return BookingReviewSerializer(review).data if review else None
 
+    def get_can_review(self, booking: Booking) -> bool:
+        """Tell whether reviews/ accepts a new review now: by the rule of a new review and the permission to write."""
+        request = self.context.get("request")
+        return (request is not None and new_review_error(booking, booking.all_reviews) is None
+                and CanReview().has_permission(request, None))
+
     def to_representation(self, booking: Booking) -> dict[str, Any]:
-        """Leave review out for everyone but the tenant of the booking."""
+        """Leave TENANT_FIELDS out for everyone but the tenant of the booking."""
         data = super().to_representation(booking)
         request = self.context.get("request")
         if request is None or request.user.pk != booking.tenant_id:
-            del data["review"]
+            return {name: value for name, value in data.items() if name not in TENANT_FIELDS}
         return data
 
 
@@ -91,9 +104,9 @@ class BookingSchema(OpenApiSerializerExtension):
     target_class = BookingSerializer
 
     def map_serializer(self, auto_schema: AutoSchema, direction: str) -> dict[str, Any]:
-        """Take review off the required fields: the landlord of the listing does not get it."""
+        """Take TENANT_FIELDS off the required fields: the landlord of the listing does not get them."""
         schema = auto_schema._map_serializer(self.target, direction, bypass_extensions=True)
-        return {**schema, "required": [name for name in schema["required"] if name != "review"]}
+        return {**schema, "required": [name for name in schema["required"] if name not in TENANT_FIELDS]}
 
 
 class BookingQuerySerializer(serializers.Serializer):

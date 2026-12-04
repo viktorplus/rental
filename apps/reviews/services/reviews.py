@@ -37,6 +37,7 @@ CONFLICTS: dict[str, type[DomainError]] = {
     "review_not_allowed": ReviewNotAllowedError,
     "review_window_closed": ReviewWindowClosedError,
     "review_removed": ReviewRemovedError,
+    "review_exists": ReviewExistsError,
 }
 
 
@@ -81,10 +82,7 @@ class ReviewService:
         self._check_rules(review)
         try:
             with transaction.atomic():
-                if self.repository.live_exists(booking):
-                    raise ReviewExistsError()
-                # One live review per booking is left to the check above and to the database: its unique index
-                # decides between two reviews that come at the same moment.
+                # Of two reviews that come at the same moment both pass the rules: the unique index lets one in.
                 self.repository.create(review)
         except IntegrityError as exc:
             if LIVE_REVIEW_CONSTRAINT in str(exc):
@@ -97,8 +95,7 @@ class ReviewService:
     def _check_rules(review: Review) -> None:
         """Run the model rules of a new review; a rule broken by the state of the booking is a 409 with its code."""
         try:
-            # Every constraint except those on the booking: one live review per booking is a 409 review_exists, decided
-            # by the check under the transaction below and by the unique index; the booking itself is already loaded.
+            # Every constraint except those on the booking: clean() has checked it, and it is already loaded.
             review.full_clean(exclude={"booking"})
         except ValidationError as exc:
             for error in exc.error_dict.get("booking", []):

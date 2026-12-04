@@ -1,5 +1,6 @@
 """Review of a booking."""
 
+from collections.abc import Iterable
 from datetime import date, timedelta
 
 from django.core.exceptions import ValidationError
@@ -12,7 +13,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from simple_history.models import HistoricalRecords
 
-from apps.bookings.models import stay_is_over
+from apps.bookings.models import Booking, stay_is_over
 from apps.common.models import BaseModel, SoftDeleteModel
 from apps.reviews.constants import (
     COMMENT_MAX_LENGTH,
@@ -29,6 +30,25 @@ def review_window_closed(end_date: date, today: date) -> bool:
     The window lasts REVIEW_WINDOW_DAYS days after check-out; a new review and every later action check it here.
     """
     return today > end_date + timedelta(days=REVIEW_WINDOW_DAYS)
+
+
+def new_review_error(booking: Booking, reviews: Iterable["Review"]) -> ValidationError | None:
+    """Return why the booking takes no new review today, or None if it does; the code says which rule it is.
+
+    The stay is over, the review window is open, no moderator has deleted a review of it and it has no live one. reviews
+    are all reviews of the booking, deleted ones too: Review.clean() reads them, a list of bookings has them loaded.
+    """
+    today = timezone.localdate()
+    if booking.status not in REVIEWABLE_STATUSES or not stay_is_over(booking.end_date, today):
+        return ValidationError(_("Only a stay that is over can be reviewed"), code="review_not_allowed")
+    if review_window_closed(booking.end_date, today):
+        return ValidationError(_("Review window of %(days)s days after check-out is closed"),
+                               code="review_window_closed", params={"days": REVIEW_WINDOW_DAYS})
+    if any(review.is_deleted and review.deleted_by_moderator for review in reviews):
+        return ValidationError(_("A moderator has deleted the review of this stay"), code="review_removed")
+    if any(not review.is_deleted for review in reviews):
+        return ValidationError(_("This booking already has a review"), code="review_exists")
+    return None
 
 
 class Review(BaseModel, SoftDeleteModel):
@@ -73,25 +93,13 @@ class Review(BaseModel, SoftDeleteModel):
         return f"{self.rating}/{MAX_RATING} (booking {self.booking_id})"
 
     def clean(self) -> None:
-        """Check a new review: the stay is over, the review window is open, no moderator has deleted a review of it.
-
-        The codes of the errors let the service answer 409 with the same code instead of 400.
-        """
+        """Check a new review by new_review_error(): its code lets the service answer 409 with it instead of 400."""
         super().clean()
         if not self._state.adding or self.booking_id is None:
             return
-        today = timezone.localdate()
-        if self.booking.status not in REVIEWABLE_STATUSES or not stay_is_over(self.booking.end_date, today):
-            raise ValidationError({"booking": ValidationError(_("Only a stay that is over can be reviewed"),
-                                                              code="review_not_allowed")})
-        if review_window_closed(self.booking.end_date, today):
-            raise ValidationError({"booking": ValidationError(
-                _("Review window of %(days)s days after check-out is closed") % {"days": REVIEW_WINDOW_DAYS},
-                code="review_window_closed")})
-        if Review.all_objects.filter(booking_id=self.booking_id, deleted_at__isnull=False,
-                                     deleted_by_moderator=True).exists():
-            raise ValidationError({"booking": ValidationError(_("A moderator has deleted the review of this stay"),
-                                                              code="review_removed")})
+        error = new_review_error(self.booking, Review.all_objects.filter(booking_id=self.booking_id))
+        if error:
+            raise ValidationError({"booking": error})
 
     def deletion_fields(self) -> list[str]:
         """A deletion saves who has deleted the review as well."""

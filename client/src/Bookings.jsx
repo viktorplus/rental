@@ -65,7 +65,6 @@ function Booking({ booking, incoming, onChange }) {
   const isOver = booking.end_date <= today()
   const canAnswer = incoming && booking.status === 'pending'
   const canCancel = !isOver && (booking.status === 'confirmed' || (!incoming && booking.status === 'pending'))
-  const canReview = !incoming && isOver && ['confirmed', 'completed'].includes(booking.status)
 
   return (
     <li className="panel">
@@ -117,7 +116,7 @@ function Booking({ booking, incoming, onChange }) {
         </form>
       )}
 
-      {canReview && <Review booking={booking} onChange={onChange} />}
+      {(booking.review || booking.can_review) && <Review booking={booking} onChange={onChange} />}
     </li>
   )
 }

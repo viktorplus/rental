@@ -6,7 +6,7 @@ from typing import Any
 from unittest import mock
 
 from django.conf import settings
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, Permission
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
@@ -267,6 +267,7 @@ class AccessTests(AuthApiTestCase):
         response = self.client.post("/api/v1/auth/become-landlord/", **bearer(tenant))
         self.assertEqual(response.status_code, 200)
         self.assertCountEqual(response.json()["groups"], [TENANT_GROUP, LANDLORD_GROUP])
+        self.assertIs(response.json()["is_landlord"], True)
         self.assertTrue(User.objects.get(pk=tenant.pk).has_perm("listings.add_listing"))
         again = self.client.post("/api/v1/auth/become-landlord/", **bearer(tenant))
         self.assertEqual((again.status_code, again.json()), (200, response.json()))
@@ -305,7 +306,22 @@ class ProfileTests(AuthApiTestCase):
         user = create_user("tenant@example.com", TENANT_GROUP)
         response = self.client.get("/api/v1/auth/me/", **bearer(user))
         self.assertEqual(response.json(), {"id": str(user.pk), "email": "tenant@example.com", "first_name": "Test",
-                                           "last_name": "User", "groups": [TENANT_GROUP], "landlord_verified": False})
+                                           "last_name": "User", "groups": [TENANT_GROUP], "is_landlord": False,
+                                           "landlord_verified": False})
+
+    def test_is_landlord_follows_the_permission(self) -> None:
+        """True with the landlord group, with the permission of one's own and for a superuser; false for a tenant."""
+        own_permission = create_user("own@example.com", TENANT_GROUP)
+        own_permission.user_permissions.add(Permission.objects.get(codename="add_listing"))
+        users = {
+            create_user("tenant@example.com", TENANT_GROUP): False,
+            create_user("landlord@example.com", LANDLORD_GROUP): True,
+            own_permission: True,
+            create_user("root@example.com", is_superuser=True): True,
+        }
+        for user, expected in users.items():
+            with self.subTest(user=user.email):
+                self.assertIs(self.client.get("/api/v1/auth/me/", **bearer(user)).json()["is_landlord"], expected)
 
     def test_profile_tells_whether_the_landlord_is_verified(self) -> None:
         """landlord_verified is false until an administrator verifies the landlord, the date itself is not shown."""

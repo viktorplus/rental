@@ -2,7 +2,7 @@
 
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from django.conf import settings
@@ -11,7 +11,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import F, Q
 from django.utils import timezone
-from django.utils.functional import Promise
+from django.utils.functional import Promise, cached_property
 from django.utils.translation import gettext_lazy as _
 from simple_history.models import HistoricalRecords
 
@@ -20,6 +20,9 @@ from apps.bookings.constants import MAX_DAYS_AHEAD, MAX_NIGHTS
 from apps.common.models import BaseModel
 from apps.listings.constants import MAX_GUESTS, MIN_GUESTS, MIN_PRICE
 from apps.listings.models import Listing
+
+if TYPE_CHECKING:
+    from apps.reviews.models import Review
 
 
 def stay_is_over(end_date: date, today: date) -> bool:
@@ -138,6 +141,11 @@ class Booking(BaseModel):
         if self.price_per_night is None or nights is None:
             return None
         return self.price_per_night * nights
+
+    @cached_property
+    def all_reviews(self) -> list["Review"]:
+        """Every review of the booking, deleted ones too; BookingRepository loads them for a whole page at once."""
+        return list(self.reviews(manager="all_objects").all())
 
     def align_cancellation(self) -> None:
         """Make the cancellation fields follow the status: a cancelled booking gets its time, others lose both."""

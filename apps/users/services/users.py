@@ -61,4 +61,5 @@ class UserService:
         """Add the user to the landlord group; a second call changes nothing. The admin verifies landlords apart."""
         self.repository.add_to_groups(user, [LANDLORD_GROUP])
         logger.info("User %s became a landlord", user.pk)
-        return user
+        # has_perm() remembers the permissions from before the new group: the answer needs the user read again.
+        return self.repository.get(user.pk)

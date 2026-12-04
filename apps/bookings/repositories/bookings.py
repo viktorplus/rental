@@ -4,12 +4,13 @@ from collections.abc import Iterable
 from datetime import date
 from uuid import UUID
 
-from django.db.models import Q, QuerySet
+from django.db.models import Prefetch, Q, QuerySet
 
 from apps.bookings.choices import STATE_STATUSES, BookingState, BookingStatus
 from apps.bookings.constants import FREE_STATUSES
 from apps.bookings.models import Booking, stay_over
 from apps.listings.models import Listing
+from apps.reviews.models import Review
 from apps.users.models import User
 
 
@@ -97,10 +98,11 @@ class BookingRepository:
         """Return the bookings together with their listing."""
         # BookingSerializer reads the title of the listing in the language of the request (listing_title) and the
         # tenant's name (tenant_name), IsBookingParty reads listing.owner_id: the listing and the tenant come in the
-        # same query (JOIN), the translations and the live reviews (review) in one more each, not per booking.
+        # same query (JOIN), the translations and the reviews (review, can_review) in one more each, not per booking.
         # Booking.objects, not Listing.objects: a booking of a softly deleted listing keeps its listing.
         # pk last: bookings with the same check-in and creation time keep one order, the pages do not overlap.
-        return (Booking.objects.select_related("listing", "tenant").prefetch_related("listing__translations", "reviews")
+        reviews = Prefetch("reviews", Review.all_objects.all(), to_attr="all_reviews")
+        return (Booking.objects.select_related("listing", "tenant").prefetch_related("listing__translations", reviews)
                 .order_by("-start_date", "-created_at", "pk"))
 
     @staticmethod

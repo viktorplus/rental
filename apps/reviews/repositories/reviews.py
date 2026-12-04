@@ -5,7 +5,6 @@ from uuid import UUID
 
 from django.db.models import OuterRef, QuerySet
 
-from apps.bookings.models import Booking
 from apps.reviews.models import Review
 
 
@@ -22,10 +21,6 @@ class ReviewRepository:
         """Return the live review with this pk and lock its row until the transaction ends, or None."""
         # Works only inside transaction.atomic(); SQLite has no row locks and ignores it.
         return Review.objects.select_related("booking").select_for_update(of=("self",)).filter(pk=review_id).first()
-
-    def live_exists(self, booking: Booking) -> bool:
-        """Answer whether the booking already has a live review; a deleted one does not count."""
-        return Review.objects.filter(booking=booking).exists()
 
     def of_pair(self, address_id: UUID | OuterRef, owner_id: UUID | OuterRef) -> QuerySet[Review]:
         """Return the live reviews of every listing of this owner at this address, deleted listings too.

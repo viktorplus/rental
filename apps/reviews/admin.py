@@ -29,8 +29,9 @@ class ReviewAdmin(SoftDeleteAdmin):  # guard: moderation, staff delete any revie
         return tuple(self.readonly_fields) if obj is None else (*self.readonly_fields, *Review.GUARDED_FIELDS)
 
     def delete_model(self, request: HttpRequest, obj: Review) -> None:
-        """Delete the review as a moderator: its booking takes no new one."""
-        ReviewRepository().soft_delete(obj, by_moderator=True)
+        """Delete the review as a moderator: its booking takes no new one. An already deleted review stays as it is."""
+        if not obj.is_deleted:
+            ReviewRepository().soft_delete(obj, by_moderator=True)
 
     def delete_queryset(self, request: HttpRequest, queryset: QuerySet[Review]) -> None:
         """Delete the selected reviews as a moderator, all of them or none."""

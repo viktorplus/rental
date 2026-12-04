@@ -114,6 +114,14 @@ class ReviewCreateTests(ReviewApiTestCase):
                     self.assert_error(self.post(self.tenant, booking), status, code)
         self.assertEqual(Review.objects.count(), 1)
 
+    def test_second_review_of_the_same_moment_is_409(self) -> None:
+        """Both requests have passed the rules before either is saved: the unique index gives 409 review_exists."""
+        booking = self.stay()
+        create_review(booking)
+        with (mock.patch("apps.reviews.models.review.new_review_error", return_value=None),
+              self.assertLogs("apps.common.errors", "WARNING")):
+            self.assert_error(self.post(self.tenant, booking), 409, "review_exists")
+
     def test_booking_that_is_not_a_uuid_is_400(self) -> None:
         """A booking value that is not a UUID: 400 invalid with fields.booking."""
         response = self.client.post("/api/v1/reviews/", {"booking": "42", "rating": 5}, format="json",

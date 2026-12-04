@@ -22,6 +22,8 @@ from apps.common.tests.factories import (
     create_user,
 )
 from apps.listings.models import Listing
+from apps.reviews.constants import REVIEW_WINDOW_DAYS
+from apps.reviews.repositories import ReviewRepository
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 from apps.users.models import User
 
@@ -349,7 +351,8 @@ class BookingReviewTests(BookingApiTestCase):
         created = self.book(self.tenant).json()
         cancelled = self.client.post(f"/api/v1/bookings/{created['id']}/cancel/", {}, format="json",
                                      **bearer(self.tenant)).json()
-        self.assertEqual((created["review"], cancelled["review"]), (None, None))
+        self.assertEqual([(answer["review"], answer["can_review"]) for answer in (created, cancelled)],
+                         [(None, False)] * 2)
 
     def test_landlord_does_not_get_the_field(self) -> None:
         """The owner of the listing has no such key: in the list, the card and the answer to an action."""
@@ -359,8 +362,8 @@ class BookingReviewTests(BookingApiTestCase):
         answers = [*self.client.get("/api/v1/bookings/incoming/", **auth).json()["results"],
                    self.client.get(f"/api/v1/bookings/{waiting.pk}/", **auth).json(),
                    self.client.post(f"/api/v1/bookings/{waiting.pk}/confirm/", **auth).json()]
-        self.assertEqual([("review" in answer, answer["listing"]) for answer in answers],
-                         [(False, str(self.listing.pk))] * 4)
+        self.assertEqual([("review" in answer, "can_review" in answer, answer["listing"]) for answer in answers],
+                         [(False, False, str(self.listing.pk))] * 4)
 
     def test_person_with_both_roles_sees_only_their_own_reviews(self) -> None:
         """A landlord who is a tenant too gets the field for the stays of their own, not for those of the guests."""
@@ -370,12 +373,49 @@ class BookingReviewTests(BookingApiTestCase):
         self.assertEqual(["review" in self.client.get(f"/api/v1/bookings/{part}", **auth).json()["results"][0]
                           for part in ("", "incoming/")], [True, False])
 
+    def test_can_review_tells_what_a_new_review_gets(self) -> None:
+        """In the list and on the card can_review is true exactly when POST reviews/ answers 201."""
+        def stay(end_in: int, status: str = BookingStatus.COMPLETED, tenant: User = self.tenant) -> Booking:
+            """Create a two-night booking with check-out end_in days from today."""
+            return create_booking(self.listing, tenant, start_in=end_in - 2, nights=2, status=status)
+
+        reviewed, deleted, moderated = stay(-6), stay(-9), stay(-12)
+        create_review(reviewed)
+        create_review(deleted).delete()
+        ReviewRepository().soft_delete(create_review(moderated), by_moderator=True)
+        no_role = create_user("norole@example.com")
+        table = {
+            "request": (stay(12, BookingStatus.PENDING), 409),
+            "going on": (stay(1, BookingStatus.CONFIRMED), 409),
+            "over today": (stay(0, BookingStatus.CONFIRMED), 201),
+            "completed": (stay(-3), 201),
+            "cancelled": (stay(-15, BookingStatus.CANCELLED), 409),
+            "last day of the window": (stay(-REVIEW_WINDOW_DAYS), 201),
+            "window closed": (stay(-REVIEW_WINDOW_DAYS - 1), 409),
+            "reviewed": (reviewed, 409),
+            "deleted by the tenant": (deleted, 201),
+            "deleted by a moderator": (moderated, 409),
+            "tenant without the role": (stay(-18, tenant=no_role), 403),
+        }
+        with self.assertLogs("apps.common.errors", "WARNING"):
+            for name, (booking, status) in table.items():
+                with self.subTest(name):
+                    auth = bearer(booking.tenant)
+                    page = self.client.get("/api/v1/bookings/?page_size=50", **auth).json()["results"]
+                    card = self.client.get(f"/api/v1/bookings/{booking.pk}/", **auth).json()
+                    shown = [item["can_review"] for item in (*page, card) if item["id"] == str(booking.pk)]
+                    answer = self.client.post("/api/v1/reviews/", {"booking": str(booking.pk), "rating": 5},
+                                              format="json", **auth)
+                    self.assertEqual((answer.status_code, shown), (status, [status == 201] * 2))
+
     def test_reviews_of_a_page_take_no_query_per_booking(self) -> None:
-        """Three bookings with reviews need as many queries as one."""
+        """Three stays with a review and three without one need as many queries as one of each."""
         counts = []
         for index in range(3):
             create_review(create_booking(self.listing, self.tenant, start_in=-5 - 5 * index, nights=2,
                                          status=BookingStatus.COMPLETED))
+            create_booking(self.listing, self.tenant, start_in=-25 - 5 * index, nights=2,
+                           status=BookingStatus.COMPLETED)
             with CaptureQueriesContext(connection) as queries:
                 self.client.get("/api/v1/bookings/", **bearer(self.tenant))
             counts.append(len(queries))

@@ -176,6 +176,17 @@ class ReviewModerationTests(AdminTestCase):
         ReviewService().delete_review(self.review)
         self.assertEqual(self.write_again(), (201, None))
 
+    def test_deleted_review_stays_as_the_tenant_deleted_it(self) -> None:
+        """Deleting it once more, on its page or in the list, changes nothing: a new review is accepted."""
+        ReviewService().delete_review(self.review)
+        deleted = Review.all_objects.filter(pk=self.review.pk).values("deleted_at", "deleted_by_moderator")
+        before = deleted.get()
+        self.client.post(reverse("admin:reviews_review_delete", args=[self.review.pk]), {"post": "yes"})
+        self.assertEqual(deleted.get(), before)
+        self.moderate("delete_selected")
+        self.assertEqual(deleted.get(), before)
+        self.assertEqual(self.write_again(), (201, None))
+
 
 class ReviewGuardedFieldsAdminTests(AdminTestCase):
     """A saved review keeps its rating and comment in the admin: the tenant changes them once, by the rules."""

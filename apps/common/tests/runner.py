@@ -1,6 +1,7 @@
 """The test runner of the project: no test opens a network connection."""
 
 import socket
+from collections.abc import Callable
 from typing import Any
 
 from django.test import override_settings
@@ -14,15 +15,14 @@ class NetworkBlockedError(RuntimeError):
     """
 
 
-real_connect = socket.socket.connect
-
-
-def refuse_connection(sock: socket.socket, address: Any) -> None:
-    """Stand in for socket.connect() and connect_ex() while the tests run."""
-    # The address of a Unix socket is a path: the processes of "test --parallel" talk over it inside the computer.
-    if isinstance(address, (str, bytes)):
-        return real_connect(sock, address)
-    raise NetworkBlockedError(f"Tests do not open network connections: {address!r}. Replace the service by a fake.")
+def refuse_connection(connect: Callable[..., Any]) -> Callable[..., Any]:
+    """Return the stand-in for socket.connect() or connect_ex() while the tests run."""
+    def stand_in(sock: socket.socket, address: Any) -> Any:
+        # The address of a Unix socket is a path: the processes of "test --parallel" talk over it inside the computer.
+        if isinstance(address, (str, bytes)):
+            return connect(sock, address)
+        raise NetworkBlockedError(f"Tests do not open network connections: {address!r}. Replace the service by a fake.")
+    return stand_in
 
 
 def refuse_lookup(host: Any, *args: Any, **kwargs: Any) -> None:
@@ -43,7 +43,8 @@ class NoNetworkTestRunner(DiscoverRunner):
         """Replace the connect methods and getaddrinfo of the socket, switch the outside services off."""
         super().setup_test_environment(**kwargs)
         self.saved_socket = socket.socket.connect, socket.socket.connect_ex, socket.getaddrinfo
-        socket.socket.connect = socket.socket.connect_ex = refuse_connection
+        socket.socket.connect = refuse_connection(socket.socket.connect)
+        socket.socket.connect_ex = refuse_connection(socket.socket.connect_ex)
         socket.getaddrinfo = refuse_lookup
         self.no_services = override_settings(NOMINATIM_USER_AGENT="", GEMINI_API_KEY="")
         self.no_services.enable()

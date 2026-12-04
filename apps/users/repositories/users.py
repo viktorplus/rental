@@ -1,6 +1,7 @@
 """Database queries for users."""
 
 from collections.abc import Iterable
+from uuid import UUID
 
 from django.contrib.auth.models import Group
 
@@ -13,6 +14,10 @@ class UserRepository:
     def email_exists(self, email: str) -> bool:
         """Answer whether a user with this email exists, in any case of letters."""
         return User.objects.filter(email__iexact=email).exists()
+
+    def get(self, user_id: UUID) -> User:
+        """Return the user with this pk."""
+        return User.objects.get(pk=user_id)
 
     def create(self, user: User) -> User:
         """Insert a new user that the service has built and checked."""

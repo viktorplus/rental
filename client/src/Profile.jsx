@@ -27,7 +27,7 @@ export default function Profile() {
         <p>
           {t.profile.roles}: {profile.groups.map((group) => t.profile.role[group]).join(', ')}
         </p>
-        {profile.groups.includes('landlord') ? (
+        {profile.is_landlord ? (
           <>
             {!profile.landlord_verified && <p className="notice">{t.profile.verification}</p>}
             <Link to="/my-listings" className="outline">

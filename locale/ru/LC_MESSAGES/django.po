@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Rental \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 23:49+0100\n"
+"POT-Creation-Date: 2026-12-04 02:08+0100\n"
 "PO-Revision-Date: 2026-12-03 14:44+0100\n"
 "Last-Translator: \n"
 "Language: ru\n"
@@ -239,6 +239,14 @@ msgid ""
 msgstr ""
 "Только в ответах арендатору этой брони: действующий отзыв о проживании "
 "или null."
+
+#: apps/bookings/serializers/booking.py
+msgid ""
+"Only in the answers to the tenant of the booking: whether POST reviews/ "
+"accepts a new review of it now."
+msgstr ""
+"Только в ответах арендатору этой брони: примет ли POST reviews/ новый "
+"отзыв о ней сейчас."
 
 #: apps/bookings/serializers/booking.py
 msgid "active: pending and confirmed; completed: completed."
@@ -1135,6 +1143,23 @@ msgid "AI summaries"
 msgstr "выводы ИИ"
 
 #: apps/reviews/models/review.py
+msgid "Only a stay that is over can be reviewed"
+msgstr "Отзыв можно оставить только о завершённом проживании"
+
+#: apps/reviews/models/review.py
+#, python-format
+msgid "Review window of %(days)s days after check-out is closed"
+msgstr "Отзыв можно оставить в течение %(days)s дней после выезда, этот срок истёк"
+
+#: apps/reviews/models/review.py
+msgid "A moderator has deleted the review of this stay"
+msgstr "Отзыв об этом проживании удалил модератор"
+
+#: apps/reviews/models/review.py
+msgid "This booking already has a review"
+msgstr "У этой брони уже есть отзыв"
+
+#: apps/reviews/models/review.py
 msgid "booking"
 msgstr "бронь"
 
@@ -1161,23 +1186,6 @@ msgstr "Отзыв"
 #: apps/reviews/models/review.py
 msgid "Reviews"
 msgstr "Отзывы"
-
-#: apps/reviews/models/review.py
-msgid "This booking already has a review"
-msgstr "У этой брони уже есть отзыв"
-
-#: apps/reviews/models/review.py
-msgid "Only a stay that is over can be reviewed"
-msgstr "Отзыв можно оставить только о завершённом проживании"
-
-#: apps/reviews/models/review.py
-#, python-format
-msgid "Review window of %(days)s days after check-out is closed"
-msgstr "Отзыв можно оставить в течение %(days)s дней после выезда, этот срок истёк"
-
-#: apps/reviews/models/review.py
-msgid "A moderator has deleted the review of this stay"
-msgstr "Отзыв об этом проживании удалил модератор"
 
 #: apps/reviews/permissions/reviews.py apps/users/permissions/roles.py
 msgid "Only a tenant can do this."
@@ -1357,6 +1365,14 @@ msgstr "Это может сделать только арендодатель."
 #: apps/users/serializers/auth.py
 msgid "Passwords do not match"
 msgstr "Пароли не совпадают"
+
+#: apps/users/serializers/auth.py
+msgid ""
+"Whether the user may add listings: as a landlord, by a permission of "
+"their own or as a superuser."
+msgstr ""
+"Может ли пользователь добавлять объявления: как арендодатель, по личному "
+"праву или как суперпользователь."
 
 #: apps/users/serializers/auth.py
 msgid ""

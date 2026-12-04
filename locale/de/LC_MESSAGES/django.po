@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Rental \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 23:49+0100\n"
+"POT-Creation-Date: 2026-12-04 02:08+0100\n"
 "PO-Revision-Date: 2026-12-03 14:44+0100\n"
 "Last-Translator: \n"
 "Language: de\n"
@@ -238,6 +238,14 @@ msgid ""
 msgstr ""
 "Nur in Antworten an den Mieter der Buchung: die aktuelle Bewertung des "
 "Aufenthalts oder null."
+
+#: apps/bookings/serializers/booking.py
+msgid ""
+"Only in the answers to the tenant of the booking: whether POST reviews/ "
+"accepts a new review of it now."
+msgstr ""
+"Nur in den Antworten an den Mieter der Buchung: ob POST reviews/ jetzt "
+"eine neue Bewertung dazu annimmt."
 
 #: apps/bookings/serializers/booking.py
 msgid "active: pending and confirmed; completed: completed."
@@ -1145,6 +1153,23 @@ msgid "AI summaries"
 msgstr "KI-Zusammenfassungen"
 
 #: apps/reviews/models/review.py
+msgid "Only a stay that is over can be reviewed"
+msgstr "Nur ein beendeter Aufenthalt kann bewertet werden"
+
+#: apps/reviews/models/review.py
+#, python-format
+msgid "Review window of %(days)s days after check-out is closed"
+msgstr "Bewertungen sind nur bis %(days)s Tage nach der Abreise möglich"
+
+#: apps/reviews/models/review.py
+msgid "A moderator has deleted the review of this stay"
+msgstr "Ein Moderator hat die Bewertung dieses Aufenthalts gelöscht"
+
+#: apps/reviews/models/review.py
+msgid "This booking already has a review"
+msgstr "Zu dieser Buchung gibt es bereits eine Bewertung"
+
+#: apps/reviews/models/review.py
 msgid "booking"
 msgstr "Buchung"
 
@@ -1171,23 +1196,6 @@ msgstr "Bewertung"
 #: apps/reviews/models/review.py
 msgid "Reviews"
 msgstr "Bewertungen"
-
-#: apps/reviews/models/review.py
-msgid "This booking already has a review"
-msgstr "Zu dieser Buchung gibt es bereits eine Bewertung"
-
-#: apps/reviews/models/review.py
-msgid "Only a stay that is over can be reviewed"
-msgstr "Nur ein beendeter Aufenthalt kann bewertet werden"
-
-#: apps/reviews/models/review.py
-#, python-format
-msgid "Review window of %(days)s days after check-out is closed"
-msgstr "Bewertungen sind nur bis %(days)s Tage nach der Abreise möglich"
-
-#: apps/reviews/models/review.py
-msgid "A moderator has deleted the review of this stay"
-msgstr "Ein Moderator hat die Bewertung dieses Aufenthalts gelöscht"
 
 #: apps/reviews/permissions/reviews.py apps/users/permissions/roles.py
 msgid "Only a tenant can do this."
@@ -1372,6 +1380,14 @@ msgstr "Das können nur Vermieter tun."
 #: apps/users/serializers/auth.py
 msgid "Passwords do not match"
 msgstr "Die Passwörter stimmen nicht überein"
+
+#: apps/users/serializers/auth.py
+msgid ""
+"Whether the user may add listings: as a landlord, by a permission of "
+"their own or as a superuser."
+msgstr ""
+"Ob der Benutzer Inserate anlegen darf: als Vermieter, durch ein eigenes "
+"Recht oder als Superuser."
 
 #: apps/users/serializers/auth.py
 msgid ""

@@ -96,7 +96,7 @@ Docker не нужен. Любая команда `manage.py` запускает
 | `health/` | GET | работает ли сервер и база |
 | `auth/register/` | POST | регистрация |
 | `auth/login/`, `auth/refresh/`, `auth/logout/` | POST | вход, новая пара токенов, выход |
-| `auth/me/` | GET, PATCH | свой профиль |
+| `auth/me/` | GET, PATCH | свой профиль; `is_landlord` — арендодатель ли вы |
 | `auth/become-landlord/` | POST | стать арендодателем |
 | `locations/lands/`, `locations/cities/?land=` | GET | земли и города |
 | `listings/` | GET, POST | каталог с поиском; новое объявление |
@@ -107,7 +107,7 @@ Docker не нужен. Любая команда `manage.py` запускает
 | `listings/{pk}/photos/{photo_pk}/` | DELETE | удалить фото |
 | `listings/{pk}/translations/` | GET | переводы объявления |
 | `listings/{pk}/translations/{language}/` | PUT, DELETE | свой перевод |
-| `bookings/` | GET, POST | свои брони; новая заявка |
+| `bookings/` | GET, POST | свои брони, `can_review` — можно ли оставить отзыв; новая заявка |
 | `bookings/incoming/` | GET | брони своих объявлений |
 | `bookings/{pk}/` | GET | карточка брони |
 | `bookings/{pk}/confirm/`, `bookings/{pk}/reject/`, `bookings/{pk}/cancel/` | POST | подтвердить, отклонить, отменить |

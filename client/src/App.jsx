@@ -131,7 +131,7 @@ export default function App() {
 // The menu of a logged-in visitor: a popover, the browser closes it on Esc and on a click outside.
 function Menu({ onLogout }) {
   const { t, me } = useApp()
-  const isLandlord = me.data?.groups.includes('landlord')
+  const isLandlord = me.data?.is_landlord
   return (
     <>
       <button type="button" className="outline pill" popoverTarget="menu">
@@ -161,7 +161,7 @@ function LoggedIn() {
 
 function LandlordOnly() {
   const { t, me } = useApp()
-  if (me.data.groups.includes('landlord')) return <Outlet />
+  if (me.data.is_landlord) return <Outlet />
   return (
     <section className="page">
       <p className="notice">{t.profile.landlordOnly}</p>

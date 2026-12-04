@@ -481,7 +481,7 @@
                 ""
               ]
             },
-            "description": "The tenant reviews the stay from review_booking_pk, the first completed booking. If it has a review already or its REVIEW_WINDOW_DAYS days are over (409), the test script takes the next completed booking: the runner sends the request again, by hand send it again yourself. The test script saves the id of a new review into review_pk.",
+            "description": "The tenant reviews the stay from review_booking_pk, the first completed booking. If it has a review already (409 review_exists), its REVIEW_WINDOW_DAYS days are over (409 review_window_closed) or a moderator deleted its review (409 review_removed), the test script takes the next completed booking: the runner sends the request again, by hand send it again yourself. The test script saves the id of a new review into review_pk.",
             "body": {
               "mode": "raw",
               "raw": "{\"booking\": \"{{review_booking_pk}}\", \"rating\": 5, \"comment\": \"Quiet and clean.\"}",
@@ -683,7 +683,7 @@
                 ""
               ]
             },
-            "description": "The profile of the logged-in user. Without a token 401 not_authenticated."
+            "description": "The profile of the logged-in user; is_landlord tells whether they may add listings. Without a token 401 not_authenticated."
           },
           "response": []
         },
@@ -856,6 +856,12 @@
               ],
               "query": [
                 {
+                  "key": "city",
+                  "value": "{{city_pk}}",
+                  "description": "The id of a city from the cities response.",
+                  "disabled": true
+                },
+                {
                   "key": "location",
                   "value": "berlin",
                   "description": "Part of the city, district or land name."
@@ -928,7 +934,7 @@
                 }
               ]
             },
-            "description": "My bookings as a tenant in pages, the latest check-in first."
+            "description": "My bookings as a tenant in pages, the latest check-in first; can_review tells whether reviews/ accepts a new review of the stay now."
           },
           "response": []
         },
