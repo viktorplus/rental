@@ -30,7 +30,7 @@ class ActivityService:
 
     def record_search(self, user: User | AnonymousUser, search: str, page: int) -> None:
         """Record the search of a logged-in user on the first page: spaces squeezed, lower case, cut to the limit."""
-        # The second page is the same search: counting it again would inflate the popular words.
+        # The second page is the same search: recording it would only add rows, the popular words count people.
         keyword = " ".join(search.split()).lower()[:KEYWORD_MAX_LENGTH]
         if not user.is_authenticated or page != 1 or not keyword:
             return
