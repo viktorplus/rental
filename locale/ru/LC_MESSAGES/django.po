@@ -555,6 +555,10 @@ msgstr "Сообщает, что сервер работает и база да�
 msgid "Not restored: a live listing at this address already exists"
 msgstr "Не восстановлено: по этому адресу уже есть действующее объявление"
 
+#: apps/listings/admin.py
+msgid "views"
+msgstr "просмотры"
+
 #: apps/listings/choices/housing_type.py
 msgid "Apartment"
 msgstr "Квартира"

@@ -3,13 +3,16 @@
 from django.contrib import admin, messages
 from django.contrib.admin.actions import delete_selected as django_delete_selected
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import OuterRef, QuerySet, Subquery
+from django.db.models.functions import Coalesce
 from django.forms import ModelForm
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
+from apps.activity.models import ListingVisit
 from apps.common.admin import ChangeHistoryAdmin, SoftDeleteAdmin
+from apps.common.repositories import count_people
 from apps.listings.constants import GEOCODED_ADDRESS_FIELDS
 from apps.listings.errors import ListingHasBookingsError
 from apps.listings.models import Address, City, District, Land, Listing
@@ -83,8 +86,8 @@ class AddressAdmin(ChangeHistoryAdmin):
 class ListingAdmin(SoftDeleteAdmin):
     """Listings: deleted ones are visible too and come back with the "restore" action (the admin only)."""
 
-    list_display = ("title", "owner", "address", "price", "rooms", "max_guests", "housing_type", "is_active",
-                    "is_deleted")
+    list_display = ("title", "views_count", "owner", "address", "price", "rooms", "max_guests", "housing_type",
+                    "is_active", "is_deleted")
     list_filter = ("is_active", "housing_type", ("deleted_at", admin.EmptyFieldListFilter), "address__city__land")
     search_fields = ("title", "owner__email", "address__street", "address__house_number", "address__apartment",
                      "address__city__name")
@@ -94,6 +97,17 @@ class ListingAdmin(SoftDeleteAdmin):
     restore_conflict_message = _("Not restored: a live listing at this address already exists")
     # Django's own "delete selected" is replaced by delete_selected() below: the same page, plus the service refusal.
     actions = [*SoftDeleteAdmin.actions, "delete_selected"]
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[Listing]:
+        """Add views_count: the number of people who opened the listing, counted as in the API."""
+        people = (ListingVisit.objects.filter(listing=OuterRef("pk")).order_by()
+                  .values("listing").annotate(people=count_people("user")).values("people"))
+        return super().get_queryset(request).annotate(views_count=Coalesce(Subquery(people), 0))
+
+    @admin.display(description=_("views"), ordering="views_count")
+    def views_count(self, obj: Listing) -> int:
+        """The "views" column; a click on its title sorts the list."""
+        return obj.views_count
 
     def delete_view(self, request: HttpRequest, object_id: str, extra_context: dict | None = None) -> HttpResponse:
         """Delete as Django does; a listing with bookings ahead stays, with the message the API gives."""

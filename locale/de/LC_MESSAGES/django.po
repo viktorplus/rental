@@ -559,6 +559,10 @@ msgstr ""
 "Nicht wiederhergestellt: An dieser Adresse gibt es bereits ein aktives "
 "Inserat"
 
+#: apps/listings/admin.py
+msgid "views"
+msgstr "Aufrufe"
+
 #: apps/listings/choices/housing_type.py
 msgid "Apartment"
 msgstr "Wohnung"

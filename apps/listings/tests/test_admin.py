@@ -6,8 +6,10 @@ from django.http import HttpResponse
 from django.test import TestCase
 from django.urls import reverse
 
+from apps.activity.models import ListingVisit
 from apps.common.tests.admin_helpers import autocomplete_query_count, changelist_query_count
 from apps.common.tests.factories import create_address, create_booking, create_listing, create_staff, create_user
+from apps.listings.admin import ListingAdmin
 from apps.listings.models import Address, District, Listing
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 from apps.users.models import User
@@ -192,6 +194,19 @@ class ListingChangelistTests(TestCase):
         response = self.client.get(reverse("admin:listings_listing_changelist"))
         self.assertContains(response, "column-max_guests")
         self.assertContains(response, f'<td class="field-max_guests">{self.listing_a.max_guests}</td>', html=False)
+
+    def test_listing_list_shows_and_sorts_by_views(self) -> None:
+        """The views column counts people, not visits, and sorts; a listing nobody opened has 0."""
+        guest, other = create_user("guest@example.com"), create_user("other@example.com")
+        for listing, user in ((self.listing_a, guest), (self.listing_b, guest), (self.listing_b, other),
+                              (self.listing_a, guest), (self.listing_a, guest)):
+            ListingVisit.objects.create(listing=listing, user=user)
+        column = ListingAdmin.list_display.index("views_count") + 1
+        found = self.found("listings_listing", f"?o=-{column}")
+        self.assertEqual([(listing, listing.views_count) for listing in found],
+                         [(self.listing_b, 2), (self.listing_a, 1), (self.listing_other, 0)])
+        response = self.client.get(reverse("admin:listings_listing_changelist"))
+        self.assertContains(response, '<td class="field-views_count">2</td>', html=False)
 
     def test_address_search_by_apartment(self) -> None:
         """Searching addresses by apartment number finds only this apartment."""
