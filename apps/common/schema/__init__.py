@@ -26,5 +26,9 @@ class ApiErrorSerializer(serializers.Serializer):
 
 
 def error_responses(*statuses: int) -> dict[int, OpenApiResponse]:
-    """Return the schema responses for the error statuses an address gives, all with the ApiError body."""
-    return {status: OpenApiResponse(ApiErrorSerializer, description=ERROR_DESCRIPTIONS[status]) for status in statuses}
+    """Return the schema responses for the error statuses an address gives, all with the ApiError body.
+
+    429 is always among them: every address has a request limit (DEFAULT_THROTTLE_CLASSES).
+    """
+    return {status: OpenApiResponse(ApiErrorSerializer, description=ERROR_DESCRIPTIONS[status])
+            for status in sorted({*statuses, 429})}

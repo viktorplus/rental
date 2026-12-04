@@ -12,12 +12,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from django.conf import settings
 from django.core.cache import cache
 from django.test import TestCase
 from django.urls import get_resolver, reverse
 from rest_framework.test import APIClient
+from rest_framework.throttling import UserRateThrottle
 
 from apps.bookings.choices import BookingStatus
 from apps.common.tests.factories import (
@@ -188,6 +190,27 @@ def table_address(row: Row) -> str:
     for name, placeholder in placeholders.items():
         address = address.replace(placeholder, f"{{{name}}}")
     return address
+
+
+class RequestLimitTests(TestCase):
+    """Every address has the request limit of the "user" rate."""
+
+    client_class = APIClient
+
+    def test_request_over_the_limit_gets_429(self) -> None:
+        """One request more than the rate allows in a minute gets 429 throttled; other visitors are not held up."""
+        cache.clear()
+        rates = settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
+        tenant = bearer(create_tenant())
+        # The test runner switches this limit off: here it is on, with the rate of the settings.
+        with mock.patch.object(UserRateThrottle, "THROTTLE_RATES", rates):
+            codes = {self.client.get("/api/v1/health/", **tenant).status_code
+                     for _ in range(int(rates["user"].split("/")[0]))}
+            response = self.client.get("/api/v1/health/", **tenant)
+            others = [self.client.get("/api/v1/health/", **visitor).status_code
+                      for visitor in ({}, bearer(create_landlord()))]
+        self.assertEqual((codes, response.status_code, response.json()["code"]), ({200}, 429, "throttled"))
+        self.assertEqual(others, [200, 200])
 
 
 class AccessTableTests(TestCase):

@@ -489,8 +489,9 @@ class GuardTests(SimpleTestCase):
         self.assertEqual(broken, [])
 
     def test_open_address_that_writes_has_a_throttle(self) -> None:
-        """An address that anyone may call with POST, PUT, PATCH or DELETE has a throttle class.
+        """An address that anyone may call with POST, PUT, PATCH or DELETE has a throttle class of its own.
 
+        The general limit of every address (DEFAULT_THROTTLE_CLASSES) is too wide for guessing a password.
         "Anyone" is AllowAny or no permission class at all; the class line may carry "# guard: <reason>" instead.
         A ScopedRateThrottle needs a throttle_scope with a rate in DEFAULT_THROTTLE_RATES: without a scope DRF lets
         every request through.
@@ -498,7 +499,8 @@ class GuardTests(SimpleTestCase):
         bare = []
         for route, view_class, actions in api_views():
             methods = open_writes(view_class, actions)
-            throttles = view_class().get_throttles()
+            throttles = [throttle for throttle in view_class().get_throttles()
+                         if type(throttle) not in api_settings.DEFAULT_THROTTLE_CLASSES]
             scope = getattr(view_class, "throttle_scope", None)
             scoped = any(isinstance(throttle, ScopedRateThrottle) for throttle in throttles)
             if not methods or (throttles and (not scoped or scope in api_settings.DEFAULT_THROTTLE_RATES)):

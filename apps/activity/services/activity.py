@@ -1,9 +1,12 @@
 """The activity service: the history of searches and visits, and the popular lists built from it."""
 
+from datetime import timedelta
+
 from django.contrib.auth.models import AnonymousUser
 from django.db.models import QuerySet
+from django.utils import timezone
 
-from apps.activity.constants import KEYWORD_MAX_LENGTH, POPULAR_LIMIT
+from apps.activity.constants import KEYWORD_MAX_LENGTH, POPULAR_LIMIT, VISIT_INTERVAL_HOURS
 from apps.activity.models import ListingVisit, SearchRecord
 from apps.activity.repositories import ListingVisitRepository, SearchRecordRepository
 from apps.listings.models import Listing
@@ -36,8 +39,11 @@ class ActivityService:
         self.search_repository.create(record)
 
     def record_visit(self, user: User | AnonymousUser, listing: Listing) -> None:
-        """Record a visit of the listing by a logged-in user who is not its owner (ListingVisit.counts())."""
+        """Record a visit by a logged-in user who is not the owner (ListingVisit.counts()), once in the interval."""
         if not ListingVisit.counts(user, listing):
+            return
+        # Two requests at the same moment may both be recorded: views_count counts people, not rows.
+        if self.visit_repository.exists_since(user, listing, timezone.now() - timedelta(hours=VISIT_INTERVAL_HOURS)):
             return
         visit = ListingVisit(listing=listing, user=user)
         visit.full_clean()

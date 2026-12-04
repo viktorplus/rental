@@ -6,6 +6,7 @@ from typing import Any
 
 from django.test import override_settings
 from django.test.runner import DiscoverRunner
+from rest_framework.throttling import UserRateThrottle
 
 
 class NetworkBlockedError(RuntimeError):
@@ -37,6 +38,8 @@ class NoNetworkTestRunner(DiscoverRunner):
     The geocoder and Gemini are off (NOMINATIM_USER_AGENT and GEMINI_API_KEY empty) whatever .env says: a test turns
     one on with override_settings and a fake. The MySQL client (mysqlclient) connects and looks the host up in C, past
     the Python socket, so tests on MySQL still reach the database.
+
+    The request limit of every address is off: all tests without login come from one address and would use it up.
     """
 
     def setup_test_environment(self, **kwargs: Any) -> None:
@@ -48,9 +51,12 @@ class NoNetworkTestRunner(DiscoverRunner):
         socket.getaddrinfo = refuse_lookup
         self.no_services = override_settings(NOMINATIM_USER_AGENT="", GEMINI_API_KEY="")
         self.no_services.enable()
+        # An attribute of this class only: the rates of login and registration stay on.
+        UserRateThrottle.THROTTLE_RATES = {"user": None}
 
     def teardown_test_environment(self, **kwargs: Any) -> None:
         """Give the socket its methods and the settings their values back."""
+        del UserRateThrottle.THROTTLE_RATES
         self.no_services.disable()
         socket.socket.connect, socket.socket.connect_ex, socket.getaddrinfo = self.saved_socket
         super().teardown_test_environment(**kwargs)

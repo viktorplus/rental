@@ -1,6 +1,7 @@
 """Tests of the history and the popular lists: what is recorded, popular searches and listings, views_count."""
 
 import itertools
+from datetime import timedelta
 from io import StringIO
 from typing import Any
 from unittest import mock
@@ -8,9 +9,10 @@ from unittest import mock
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.activity.constants import KEYWORD_MAX_LENGTH, POPULAR_LIMIT
+from apps.activity.constants import KEYWORD_MAX_LENGTH, POPULAR_LIMIT, VISIT_INTERVAL_HOURS
 from apps.activity.models import ListingVisit, SearchRecord
 from apps.common.management.commands.seed import Command as SeedCommand
 from apps.common.tests.factories import (
@@ -87,6 +89,18 @@ class VisitHistoryTests(HistoryTestCase):
         self.assertEqual(self.get(f"/api/v1/listings/{self.listing.pk}/", self.tenant).status_code, 200)
         visit = ListingVisit.objects.get()
         self.assertEqual((visit.listing, visit.user), (self.listing, self.tenant))
+
+    def test_repeated_visit_is_recorded_once_in_the_interval(self) -> None:
+        """Reloading the card adds nothing; another listing and a visit after VISIT_INTERVAL_HOURS are recorded."""
+        url = f"/api/v1/listings/{self.listing.pk}/"
+        for _ in range(3):
+            self.get(url, self.tenant)
+        self.assertEqual(ListingVisit.objects.count(), 1)
+        self.get(f"/api/v1/listings/{create_listing(owner=self.landlord).pk}/", self.tenant)
+        self.assertEqual(ListingVisit.objects.count(), 2)
+        ListingVisit.objects.update(created_at=timezone.now() - timedelta(hours=VISIT_INTERVAL_HOURS, minutes=1))
+        self.get(url, self.tenant)
+        self.assertEqual(ListingVisit.objects.filter(listing=self.listing).count(), 2)
 
     def test_what_is_not_recorded(self) -> None:
         """No login, the owner, an unknown or another's hidden listing (404): no visit."""
@@ -192,11 +206,10 @@ class ViewsCountTests(HistoryTestCase):
             self.assertEqual((body["views_count"], body["reviews_count"]), (3, 2))
 
     def test_one_person_repeating_a_visit_counts_once(self) -> None:
-        """The same tenant opens the card three times, another one once: views_count 2, as popular searches count."""
+        """Three visits of one tenant and one of another: views_count 2, as popular searches count."""
         other = create_tenant("other.tenant@example.com")
-        for user in (self.tenant, self.tenant, self.tenant, other):
-            self.get(f"/api/v1/listings/{self.listing.pk}/", user)
-        self.assertEqual(ListingVisit.objects.count(), 4)
+        ListingVisit.objects.bulk_create([ListingVisit(listing=self.listing, user=user)
+                                          for user in (self.tenant, self.tenant, self.tenant, other)])
         self.assertEqual(self.get(f"/api/v1/listings/{self.listing.pk}/").json()["views_count"], 2)
 
     def test_visits_of_a_deleted_user_count_nobody(self) -> None:

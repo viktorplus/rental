@@ -105,9 +105,14 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
-    # Rates of the throttle scopes: attempts a minute from one address, one more gets 429. Login and registration
-    # count apart; every open address that writes has a scope.
+    # Every address of the API: a user, or without login an IP address, sends not more requests than the "user" rate.
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.UserRateThrottle",
+    ],
+    # Rates of the throttle scopes: one request more in a minute gets 429. Login and registration have stricter ones
+    # of their own and count apart; every open address that writes has a scope.
     "DEFAULT_THROTTLE_RATES": {
+        "user": "120/min",
         "login": "10/min",
         "register": "10/min",
     },

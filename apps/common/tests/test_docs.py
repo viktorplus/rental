@@ -182,8 +182,8 @@ class SchemaDescriptionTests(SimpleTestCase):
             return {code for code in operations[(method, path)]["responses"] if int(code) >= 400}
 
         self.assertEqual(codes("POST", "auth/login/"), {"400", "401", "429"})
-        self.assertEqual(codes("GET", "listings/"), {"400", "401", "404"})
-        self.assertEqual(codes("POST", "listings/"), {"400", "401", "403", "409"})
-        self.assertEqual(codes("POST", "bookings/{pk}/cancel/"), {"400", "401", "403", "404", "409"})
-        self.assertEqual(codes("GET", "health/"), {"401", "503"})
+        self.assertEqual(codes("GET", "listings/"), {"400", "401", "404", "429"})
+        self.assertEqual(codes("POST", "listings/"), {"400", "401", "403", "409", "429"})
+        self.assertEqual(codes("POST", "bookings/{pk}/cancel/"), {"400", "401", "403", "404", "409", "429"})
+        self.assertEqual(codes("GET", "health/"), {"401", "429", "503"})
         self.assertEqual(codes("POST", "auth/register/"), {"400", "429"})

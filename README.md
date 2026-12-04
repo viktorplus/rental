@@ -230,7 +230,8 @@ Docker не нужен. Любая команда `manage.py` запускает
 | `REVIEW_WINDOW_DAYS` | дней на отзыв после выезда | `apps/reviews/constants/` |
 | `MAX_GUESTS`, `MAX_ROOMS` | гостей и комнат в объявлении | `apps/listings/constants/` |
 | `MAX_PHOTOS`, `MAX_PHOTO_SIZE_MB`, `MAX_PHOTO_PIXELS` | число и размер фото | `apps/listings/constants/` |
-| `DEFAULT_THROTTLE_RATES` | попыток входа и регистрации в минуту | `config/settings.py` |
+| `DEFAULT_THROTTLE_RATES` | запросов к API, попыток входа и регистрации в минуту | `config/settings.py` |
+| `VISIT_INTERVAL_HOURS` | как часто записывается просмотр объявления одним человеком | `apps/activity/constants/` |
 
 ### Доступ
 

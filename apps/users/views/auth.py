@@ -94,7 +94,7 @@ class LoginView(TokenObtainPairView):
                   "blacklist."),
     responses={200: TokenRefreshSerializer, **error_responses(400, 401)},
 )
-class RefreshView(TokenRefreshView):  # guard: no limit, a refresh token is signed and cannot be guessed
+class RefreshView(TokenRefreshView):  # guard: no limit of its own, a refresh token is signed and cannot be guessed
     """POST auth/refresh/: a new pair; the old refresh token goes to the blacklist (rotation)."""
 
     def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
@@ -110,7 +110,7 @@ class RefreshView(TokenRefreshView):  # guard: no limit, a refresh token is sign
     description=_("Logout: the refresh token from the body goes to the blacklist."),
     responses={204: None, **error_responses(400, 401)},
 )
-class LogoutView(TokenBlacklistView):  # guard: no limit, a refresh token is signed and cannot be guessed
+class LogoutView(TokenBlacklistView):  # guard: no limit of its own, a refresh token is signed and cannot be guessed
     """POST auth/logout/: the refresh token from the body goes to the blacklist.
 
     The access token lives to the end of its ACCESS_TOKEN_LIFETIME: it is stored nowhere, nothing to revoke.
