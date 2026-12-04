@@ -91,6 +91,7 @@ export default {
   pages: { previous: '← back', next: 'next →', page: (page) => `page ${page}` },
   listing: {
     reviews: (count) => `reviews: ${count}`,
+    views: (count) => `views: ${count}`,
     size: (rooms, guests) => `rooms: ${rooms} · guests up to ${guests}`,
     night: 'night',
     noRating: 'no ratings',
@@ -164,6 +165,7 @@ export default {
     photos: 'Photos',
     photosEmpty: 'No photos yet. The first photo becomes the cover.',
     addPhotos: 'Add photos',
+    photosHint: 'You can add photos after saving.',
     translations: 'Translations',
     languages: { en: 'English', de: 'German' },
     machine: 'translated by the site',

@@ -84,7 +84,7 @@ class BookingService:
 
     def list_incoming(self, user: User, state: str | None = None) -> QuerySet[Booking]:
         """Return the bookings of the user's listings; state narrows them to active or completed ones."""
-        return self.repository.incoming(user, STATE_STATUSES.get(state))
+        return self.repository.incoming(user, timezone.localdate(), STATE_STATUSES.get(state))
 
     def get_booking(self, booking_id: UUID) -> Booking:
         """Return the booking; an unknown one is BookingNotFoundError. Who may see it decides the permission."""

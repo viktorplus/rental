@@ -241,6 +241,12 @@ class BookingListTests(BookingApiTestCase):
                          [str(self.completed.pk)])
         self.assertEqual(self.ids("/api/v1/bookings/incoming/", self.other_landlord), [str(self.elsewhere.pk)])
 
+    def test_incoming_waiting_requests_come_first(self) -> None:
+        """Waiting requests in the order they came, then the latest check-in; a stale request is not waiting."""
+        stale = create_booking(self.listing, self.tenant, start_in=-5)
+        expected = [self.pending, self.of_other, self.confirmed, self.cancelled, stale, self.completed]
+        self.assertEqual(self.ids("/api/v1/bookings/incoming/", self.landlord), [str(b.pk) for b in expected])
+
     def test_unknown_state_is_400(self) -> None:
         """?state= with an unknown value: 400 invalid with fields.state, on both lists."""
         for url in ("/api/v1/bookings/", "/api/v1/bookings/incoming/"):

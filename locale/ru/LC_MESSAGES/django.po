@@ -354,11 +354,11 @@ msgstr "Брони моих объявлений"
 
 #: apps/bookings/views/bookings.py
 msgid ""
-"Bookings of my listings in pages, the latest check-in first; ?state= as "
-"in bookings/."
+"Bookings of my listings in pages: requests that wait for an answer first, "
+"in the order they came, then the latest check-in; ?state= as in bookings/."
 msgstr ""
-"Брони моих объявлений по страницам, поздний заезд сверху; ?state= — как в"
-" bookings/."
+"Брони моих объявлений по страницам: сверху заявки без ответа в порядке "
+"поступления, ниже остальные, поздний заезд сначала; ?state= — как в bookings/."
 
 #: apps/bookings/views/bookings.py
 msgid "Confirm a booking"

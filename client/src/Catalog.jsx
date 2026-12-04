@@ -206,8 +206,11 @@ function ListingCard({ listing }) {
         </span>
         <span className="muted">{listing.title}</span>
         <span className="muted">{t.listing.size(listing.rooms, listing.max_guests)}</span>
-        <span>
-          <strong>{money(listing.price)}</strong> {t.listing.night}
+        <span className="card-row">
+          <span>
+            <strong>{money(listing.price)}</strong> {t.listing.night}
+          </span>
+          <span className="muted">{t.listing.views(listing.views_count)}</span>
         </span>
       </Link>
     </li>

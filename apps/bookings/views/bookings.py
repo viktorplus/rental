@@ -101,8 +101,9 @@ class BookingViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retr
                         status=status.HTTP_201_CREATED)
 
     @extend_schema(summary=_("Bookings of my listings"),
-                   description=_("Bookings of my listings in pages, the latest check-in first; ?state= as in "
-                                 "bookings/."), parameters=[BookingQuerySerializer],
+                   description=_("Bookings of my listings in pages: requests that wait for an answer first, in the "
+                                 "order they came, then the latest check-in; ?state= as in bookings/."),
+                   parameters=[BookingQuerySerializer],
                    responses={200: BookingSerializer(many=True), **error_responses(400, 401, 403, 404)})
     @action(detail=False)
     def incoming(self, request: Request) -> Response:

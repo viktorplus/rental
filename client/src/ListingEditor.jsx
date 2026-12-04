@@ -86,6 +86,7 @@ function ListingForm({ listing }) {
         <AddressFields />
       )}
       <Field name="is_active" className="check wide" type="checkbox" defaultChecked={listing?.is_active ?? true} />
+      {!listing && <p className="muted wide">{t.myListings.photosHint}</p>}
       <ErrorMessage error={form.error ?? remove.error} />
       {form.done && <p className="notice wide">{t.saved}</p>}
       <div className="actions">

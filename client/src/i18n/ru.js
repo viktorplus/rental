@@ -91,6 +91,7 @@ export default {
   pages: { previous: '← назад', next: 'дальше →', page: (page) => `страница ${page}` },
   listing: {
     reviews: (count) => `отзывов: ${count}`,
+    views: (count) => `просмотров: ${count}`,
     size: (rooms, guests) => `комнат: ${rooms} · гостей до ${guests}`,
     night: 'ночь',
     noRating: 'нет оценок',
@@ -164,6 +165,7 @@ export default {
     photos: 'Фото',
     photosEmpty: 'Фото пока нет. Первое фото станет обложкой.',
     addPhotos: 'Добавить фото',
+    photosHint: 'Фото можно добавить после сохранения.',
     translations: 'Переводы',
     languages: { en: 'Английский', de: 'Немецкий' },
     machine: 'перевёл сайт',

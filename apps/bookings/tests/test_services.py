@@ -57,7 +57,7 @@ class BookingRepositoryTests(TestCase):
         Booking.objects.filter(pk__in=(late, early)).update(created_at=timezone.now())
         repository = BookingRepository()
         for name, bookings in (("for_tenant", repository.for_tenant(self.tenant)),
-                               ("incoming", repository.incoming(self.listing.owner))):
+                               ("incoming", repository.incoming(self.listing.owner, timezone.localdate()))):
             with self.subTest(name):
                 self.assertEqual([booking.pk for booking in bookings], [early, late])
 

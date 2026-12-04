@@ -91,6 +91,7 @@ export default {
   pages: { previous: '← zurück', next: 'weiter →', page: (page) => `Seite ${page}` },
   listing: {
     reviews: (count) => `Bewertungen: ${count}`,
+    views: (count) => `Aufrufe: ${count}`,
     size: (rooms, guests) => `Zimmer: ${rooms} · Gäste bis ${guests}`,
     night: 'Nacht',
     noRating: 'keine Bewertungen',
@@ -164,6 +165,7 @@ export default {
     photos: 'Fotos',
     photosEmpty: 'Noch keine Fotos. Das erste Foto wird das Titelbild.',
     addPhotos: 'Fotos hinzufügen',
+    photosHint: 'Fotos kannst du nach dem Speichern hinzufügen.',
     translations: 'Übersetzungen',
     languages: { en: 'Englisch', de: 'Deutsch' },
     machine: 'von der Seite übersetzt',

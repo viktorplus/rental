@@ -356,11 +356,12 @@ msgstr "Buchungen meiner Inserate"
 
 #: apps/bookings/views/bookings.py
 msgid ""
-"Bookings of my listings in pages, the latest check-in first; ?state= as "
-"in bookings/."
+"Bookings of my listings in pages: requests that wait for an answer first, "
+"in the order they came, then the latest check-in; ?state= as in bookings/."
 msgstr ""
-"Buchungen meiner Inserate, seitenweise, die späteste Anreise zuerst; "
-"?state= wie bei bookings/."
+"Buchungen meiner Inserate, seitenweise: zuerst offene Anfragen in der "
+"Reihenfolge ihres Eingangs, dann die späteste Anreise; ?state= wie bei "
+"bookings/."
 
 #: apps/bookings/views/bookings.py
 msgid "Confirm a booking"
