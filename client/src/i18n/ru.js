@@ -133,7 +133,7 @@ export default {
     empty: 'Броней здесь нет.',
     requestsEmpty: 'Заявок здесь нет.',
     listingEmpty: 'По этому объявлению таких заявок нет.',
-    deletedListing: 'Удалённое объявление',
+    unknownListing: 'Нет среди твоих объявлений',
     status: {
       pending: 'ждёт ответа',
       confirmed: 'подтверждена',

@@ -1,5 +1,6 @@
 // Small parts that several screens share.
 import { useState } from 'react'
+import { Link } from 'react-router'
 import ErrorMessage from './ErrorMessage.jsx'
 import { useApp } from './hooks.js'
 import Icon from './Icon.jsx'
@@ -9,6 +10,19 @@ export function LoadStatus({ load }) {
   const { t } = useApp()
   if (load.error) return <ErrorMessage error={load.error} />
   return load.data ? null : <p className="empty">{t.loading}</p>
+}
+
+// An address the page does not know, or what the API does not show to this visitor.
+export function NotFound() {
+  const { t } = useApp()
+  return (
+    <section className="page">
+      <p className="empty">{t.notFound}</p>
+      <Link to="/" className="outline">
+        {t.toCatalog}
+      </Link>
+    </section>
+  )
 }
 
 // A labelled field of a form; children replace the input (a select, a textarea).

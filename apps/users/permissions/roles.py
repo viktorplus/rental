@@ -6,7 +6,7 @@ from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
-from apps.users.constants import LANDLORD_PERMISSION
+from apps.users.constants import LANDLORD_PERMISSION, TENANT_PERMISSION
 
 
 class HasModelPermission(BasePermission):
@@ -37,5 +37,5 @@ class IsLandlord(HasModelPermission):
 class IsTenant(HasModelPermission):
     """A tenant: may add bookings."""
 
-    permission = "bookings.add_booking"
+    permission = TENANT_PERMISSION
     message = _("Only a tenant can do this.")

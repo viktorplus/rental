@@ -23,27 +23,33 @@ export default function Profile() {
         </button>
         {form.done && <p className="notice">{t.saved}</p>}
       </form>
-      <div className="panel">
-        <p>
-          {t.profile.roles}: {profile.groups.map((group) => t.profile.role[group]).join(', ')}
-        </p>
-        {profile.is_landlord ? (
-          <>
-            {!profile.landlord_verified && <p className="notice">{t.profile.verification}</p>}
-            <Link to="/my-listings" className="outline">
-              {t.menu.listings}
-            </Link>
-          </>
-        ) : (
-          <>
-            <p className="muted">{t.profile.becomeLandlordHint}</p>
-            <button type="button" className="primary" disabled={role.busy} onClick={() => role.run()}>
-              {t.profile.becomeLandlord}
-            </button>
-          </>
-        )}
-        <ErrorMessage error={role.error} />
-      </div>
+      {/* the roles and the landlord role auth/become-landlord/ lets in; a moderator has neither */}
+      {(profile.is_landlord || profile.is_tenant) && (
+        <div className="panel">
+          {/* a superuser has no role group */}
+          {profile.groups.length > 0 && (
+            <p>
+              {t.profile.roles}: {profile.groups.map((group) => t.profile.role[group]).join(', ')}
+            </p>
+          )}
+          {profile.is_landlord ? (
+            <>
+              {!profile.landlord_verified && <p className="notice">{t.profile.verification}</p>}
+              <Link to="/my-listings" className="outline">
+                {t.menu.listings}
+              </Link>
+            </>
+          ) : (
+            <>
+              <p className="muted">{t.profile.becomeLandlordHint}</p>
+              <button type="button" className="primary" disabled={role.busy} onClick={() => role.run()}>
+                {t.profile.becomeLandlord}
+              </button>
+            </>
+          )}
+          <ErrorMessage error={role.error} />
+        </div>
+      )}
     </section>
   )
 }

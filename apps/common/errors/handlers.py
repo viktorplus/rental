@@ -11,7 +11,7 @@ from django.urls import resolve
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework import status
-from rest_framework.exceptions import ParseError, ValidationError
+from rest_framework.exceptions import ErrorDetail, ParseError, Throttled, ValidationError
 from rest_framework.response import Response
 from rest_framework.settings import api_settings
 from rest_framework.views import exception_handler, set_rollback
@@ -27,6 +27,10 @@ def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response:
     if isinstance(exc, SuspiciousOperation):
         # A request over the limits of Django (the size of the body, the number of form fields) is the client's error.
         exc = ParseError()
+    if isinstance(exc, Throttled) and exc.wait is not None:
+        # DRF puts the seconds into its English sentence before it looks for a translation and finds none.
+        text = _("Too many requests. Try again in %(wait)d s.") % {"wait": exc.wait}
+        exc.detail = ErrorDetail(text, exc.default_code)
     # DRF errors, and Http404 and PermissionDenied from Django: DRF sets the status, headers and rollback.
     response = exception_handler(exc, context)
     if response is not None:

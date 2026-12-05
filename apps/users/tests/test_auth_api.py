@@ -13,7 +13,7 @@ from rest_framework.test import APIClient
 from rest_framework.throttling import ScopedRateThrottle
 
 from apps.common.tests.factories import bearer, create_landlord, create_user
-from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
+from apps.users.constants import LANDLORD_GROUP, MODERATOR_GROUP, TENANT_GROUP
 from apps.users.models import User
 
 PASSWORD = "Kx9!veryStrong-pass"
@@ -307,7 +307,7 @@ class ProfileTests(AuthApiTestCase):
         response = self.client.get("/api/v1/auth/me/", **bearer(user))
         self.assertEqual(response.json(), {"id": str(user.pk), "email": "tenant@example.com", "first_name": "Test",
                                            "last_name": "User", "groups": [TENANT_GROUP], "is_landlord": False,
-                                           "landlord_verified": False})
+                                           "is_tenant": True, "landlord_verified": False})
 
     def test_is_landlord_follows_the_permission(self) -> None:
         """True with the landlord group, with the permission of one's own and for a superuser; false for a tenant."""
@@ -322,6 +322,20 @@ class ProfileTests(AuthApiTestCase):
         for user, expected in users.items():
             with self.subTest(user=user.email):
                 self.assertIs(self.client.get("/api/v1/auth/me/", **bearer(user)).json()["is_landlord"], expected)
+
+    def test_is_tenant_tells_who_may_become_a_landlord(self) -> None:
+        """is_tenant is the permission auth/become-landlord/ checks: a moderator without a role gets false and 403."""
+        users = {
+            create_user("tenant@example.com", TENANT_GROUP): True,
+            create_user("landlord@example.com", LANDLORD_GROUP): False,
+            create_user("moderator@example.com", MODERATOR_GROUP): False,
+            create_user("root@example.com", is_superuser=True): True,
+        }
+        for user, expected in users.items():
+            with self.subTest(user=user.email):
+                self.assertIs(self.client.get("/api/v1/auth/me/", **bearer(user)).json().get("is_tenant"), expected)
+                status = self.client.post("/api/v1/auth/become-landlord/", **bearer(user)).status_code
+                self.assertEqual(status, 200 if expected else 403)
 
     def test_profile_tells_whether_the_landlord_is_verified(self) -> None:
         """landlord_verified is false until an administrator verifies the landlord, the date itself is not shown."""

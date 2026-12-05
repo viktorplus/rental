@@ -44,13 +44,33 @@ class AnswerLanguageTests(TestCase):
                                  {"detail": texts[language], "code": "listing_not_found"})
 
     def test_field_errors_come_in_the_language_of_the_request(self) -> None:
-        """A value put into a text is there in every language; the parameter names stay as they are."""
-        texts = {"ru": "Не должно быть больше, чем price_max.", "de": "Darf nicht größer als price_max sein.",
-                 "en": "Must not be greater than price_max."}
-        for language, text in texts.items():
+        """A field error is in the language of the request and names no parameter: the site shows it by its label."""
+        texts = {"ru": ("Не может быть больше верхней границы.", "Укажите обе даты: заезда и выезда."),
+                 "de": ("Darf nicht größer als die Obergrenze sein.", "Geben Sie beide Daten an: Anreise und Abreise."),
+                 "en": ("Must not be greater than the upper bound.", "Set both dates: check-in and check-out.")}
+        for language, (range_text, dates_text) in texts.items():
             with self.subTest(language=language):
                 body = self.error(language, "/api/v1/listings/?price_min=2&price_max=1")
-                self.assertEqual((body["code"], body["fields"]), ("invalid", {"price_min": [text]}))
+                self.assertEqual((body["code"], body["fields"]), ("invalid", {"price_min": [range_text]}))
+                body = self.error(language, "/api/v1/listings/?available_from=2027-02-01")
+                self.assertEqual(body["fields"], {"available_to": [dates_text]})
+                body = self.error(language, "/api/v1/listings/?available_to=2027-02-01")
+                self.assertEqual(body["fields"], {"available_from": [dates_text]})
+
+    def test_request_limit_text_is_whole_in_the_language_of_the_request(self) -> None:
+        """Over the login rate the text and its seconds are in the language of the request, not half in English."""
+        texts = {"ru": r"^Слишком много запросов\. Повторите через \d+ с\.$",
+                 "de": r"^Zu viele Anfragen\. Neuer Versuch in \d+ s möglich\.$",
+                 "en": r"^Too many requests\. Try again in \d+ s\.$"}
+        rate = int(settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["login"].split("/")[0])
+        for language, text in texts.items():
+            with self.subTest(language=language):
+                cache.clear()
+                for _ in range(rate):
+                    self.error(language, "/api/v1/auth/login/", {})
+                body = self.error(language, "/api/v1/auth/login/", {})
+                self.assertEqual(body["code"], "throttled")
+                self.assertRegex(body["detail"], text)
 
     def test_errors_of_the_login_library_are_translated(self) -> None:
         """The login library has no "ru" catalog: its texts come from the catalog of the project."""

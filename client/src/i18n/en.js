@@ -133,7 +133,7 @@ export default {
     empty: 'There are no bookings here.',
     requestsEmpty: 'There are no requests here.',
     listingEmpty: 'No such requests for this listing.',
-    deletedListing: 'Deleted listing',
+    unknownListing: 'Not among your listings',
     status: {
       pending: 'waiting for an answer',
       confirmed: 'confirmed',

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ConfirmButton, Field, LoadStatus } from './controls.jsx'
+import { ConfirmButton, Field, LoadStatus, NotFound } from './controls.jsx'
 import ErrorMessage from './ErrorMessage.jsx'
 import { HOUSING_TYPES } from './format.js'
 import { useAction, useApp, useLoad } from './hooks.js'
@@ -18,6 +18,8 @@ export default function ListingEditor() {
   const load = useLoad(call, id ? `listings/${id}/` : null, { language: ORIGINAL_LANGUAGE })
   const listing = load.data
 
+  // Another landlord's listing: the API hides it (404) or tells that it is not the visitor's (is_mine).
+  if (load.error?.status === 404 || listing?.is_mine === false) return <NotFound />
   return (
     <section className="page">
       <Link to="/my-listings" className="back">

@@ -64,9 +64,9 @@ function ListingFilter({ value, onChange }) {
     <Field name="listing">
       <select value={value} onChange={(event) => onChange(event.target.value)}>
         <option value="">{t.catalog.all}</option>
-        {/* the address of the page can name a listing that was deleted since */}
+        {/* the address of the page can name a deleted listing or another landlord's one: the API shows no requests */}
         {value && !load.data.some(({ id }) => id === value) && (
-          <option value={value}>{t.bookings.deletedListing}</option>
+          <option value={value}>{t.bookings.unknownListing}</option>
         )}
         {load.data.map(({ id, title, address }) => (
           <option key={id} value={id}>

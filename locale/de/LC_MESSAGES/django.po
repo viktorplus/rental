@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Rental \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 02:08+0100\n"
+"POT-Creation-Date: 2026-12-05 04:40+0100\n"
 "PO-Revision-Date: 2026-12-03 14:44+0100\n"
 "Last-Translator: \n"
 "Language: de\n"
@@ -455,6 +455,11 @@ msgid "You do not have permission to perform this action."
 msgstr "Sie sind zu dieser Aktion nicht berechtigt."
 
 #: apps/common/errors/handlers.py
+#, python-format
+msgid "Too many requests. Try again in %(wait)d s."
+msgstr "Zu viele Anfragen. Neuer Versuch in %(wait)d s möglich."
+
+#: apps/common/errors/handlers.py
 msgid "Invalid input."
 msgstr "Bitte prüfen Sie Ihre Eingaben."
 
@@ -605,17 +610,12 @@ msgid "The listing has no translation into this language."
 msgstr "Das Inserat ist nicht in diese Sprache übersetzt."
 
 #: apps/listings/filters/listings.py
-#, python-format
-msgid "Must not be greater than %(high)s."
-msgstr "Darf nicht größer als %(high)s sein."
+msgid "Must not be greater than the upper bound."
+msgstr "Darf nicht größer als die Obergrenze sein."
 
 #: apps/listings/filters/listings.py
-msgid "Set together with available_from."
-msgstr "Nur zusammen mit available_from angeben."
-
-#: apps/listings/filters/listings.py
-msgid "Set together with available_to."
-msgstr "Nur zusammen mit available_to angeben."
+msgid "Set both dates: check-in and check-out."
+msgstr "Geben Sie beide Daten an: Anreise und Abreise."
 
 #: apps/listings/filters/listings.py
 msgid "Night price from"
@@ -1398,6 +1398,14 @@ msgid ""
 msgstr ""
 "Ob der Benutzer Inserate anlegen darf: als Vermieter, durch ein eigenes "
 "Recht oder als Superuser."
+
+#: apps/users/serializers/auth.py
+msgid ""
+"Whether the user may book and become a landlord: as a tenant, by a "
+"permission of their own or as a superuser."
+msgstr ""
+"Ob der Benutzer buchen und Vermieter werden darf: als Mieter, durch eine "
+"eigene Berechtigung oder als Superuser."
 
 #: apps/users/serializers/auth.py
 msgid ""

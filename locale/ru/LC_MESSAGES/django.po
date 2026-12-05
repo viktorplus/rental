@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Rental \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 02:08+0100\n"
+"POT-Creation-Date: 2026-12-05 04:40+0100\n"
 "PO-Revision-Date: 2026-12-03 14:44+0100\n"
 "Last-Translator: \n"
 "Language: ru\n"
@@ -363,8 +363,8 @@ msgid ""
 "?listing= leaves one listing."
 msgstr ""
 "Брони моих объявлений по страницам: сверху заявки без ответа в порядке "
-"поступления, ниже остальные, поздний заезд сначала; ?state= — как в bookings/, "
-"?listing= — одно объявление."
+"поступления, ниже остальные, поздний заезд сначала; ?state= — как в "
+"bookings/, ?listing= — одно объявление."
 
 #: apps/bookings/views/bookings.py
 msgid "Confirm a booking"
@@ -452,6 +452,11 @@ msgstr "Запрос противоречит текущему состояни�
 #: apps/common/errors/__init__.py
 msgid "You do not have permission to perform this action."
 msgstr "У вас нет прав на это действие."
+
+#: apps/common/errors/handlers.py
+#, python-format
+msgid "Too many requests. Try again in %(wait)d s."
+msgstr "Слишком много запросов. Повторите через %(wait)d с."
 
 #: apps/common/errors/handlers.py
 msgid "Invalid input."
@@ -602,17 +607,12 @@ msgid "The listing has no translation into this language."
 msgstr "У объявления нет перевода на этот язык."
 
 #: apps/listings/filters/listings.py
-#, python-format
-msgid "Must not be greater than %(high)s."
-msgstr "Не должно быть больше, чем %(high)s."
+msgid "Must not be greater than the upper bound."
+msgstr "Не может быть больше верхней границы."
 
 #: apps/listings/filters/listings.py
-msgid "Set together with available_from."
-msgstr "Укажите вместе с available_from."
-
-#: apps/listings/filters/listings.py
-msgid "Set together with available_to."
-msgstr "Укажите вместе с available_to."
+msgid "Set both dates: check-in and check-out."
+msgstr "Укажите обе даты: заезда и выезда."
 
 #: apps/listings/filters/listings.py
 msgid "Night price from"
@@ -1383,6 +1383,14 @@ msgid ""
 msgstr ""
 "Может ли пользователь добавлять объявления: как арендодатель, по личному "
 "праву или как суперпользователь."
+
+#: apps/users/serializers/auth.py
+msgid ""
+"Whether the user may book and become a landlord: as a tenant, by a "
+"permission of their own or as a superuser."
+msgstr ""
+"Может ли пользователь бронировать и стать арендодателем: как арендатор, "
+"по личному праву или как суперпользователь."
 
 #: apps/users/serializers/auth.py
 msgid ""

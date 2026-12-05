@@ -33,7 +33,7 @@ class ListingFilterForm(forms.Form):
         cleaned = super().clean()
         for low, high in RANGES:
             if cleaned.get(low) is not None and cleaned.get(high) is not None and cleaned[low] > cleaned[high]:
-                self.add_error(low, _("Must not be greater than %(high)s.") % {"high": high})
+                self.add_error(low, _("Must not be greater than the upper bound."))
         self.clean_free_dates(cleaned)
         return cleaned
 
@@ -42,10 +42,9 @@ class ListingFilterForm(forms.Form):
         if self.errors.get("available_from") or self.errors.get("available_to"):
             return
         start, end = cleaned.get("available_from"), cleaned.get("available_to")
-        if start and not end:
-            self.add_error("available_to", _("Set together with available_from."))
-        elif end and not start:
-            self.add_error("available_from", _("Set together with available_to."))
+        # The error goes under the missing date; its text names no parameter: the site shows it by the field label.
+        if bool(start) != bool(end):
+            self.add_error("available_from" if end else "available_to", _("Set both dates: check-in and check-out."))
         elif start and end:
             # The date rules of a new booking itself: dates it would refuse find nothing to book.
             for field, error in new_booking_date_errors(start, end, timezone.localdate()).items():

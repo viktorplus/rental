@@ -3,7 +3,7 @@ import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigationType }
 import { api } from './api.js'
 import Bookings from './Bookings.jsx'
 import Catalog from './Catalog.jsx'
-import { LoadStatus } from './controls.jsx'
+import { LoadStatus, NotFound } from './controls.jsx'
 import { formats } from './format.js'
 import { AppContext, useApp, useLoad } from './hooks.js'
 import { DICTIONARIES, readLanguage, saveLanguage } from './i18n/index.js'
@@ -167,18 +167,6 @@ function LandlordOnly() {
       <p className="notice">{t.profile.landlordOnly}</p>
       <Link to="/profile" className="outline">
         {t.menu.profile}
-      </Link>
-    </section>
-  )
-}
-
-function NotFound() {
-  const { t } = useApp()
-  return (
-    <section className="page">
-      <p className="empty">{t.notFound}</p>
-      <Link to="/" className="outline">
-        {t.toCatalog}
       </Link>
     </section>
   )

@@ -6,6 +6,8 @@ TENANT_GROUP = "tenant"
 LANDLORD_GROUP = "landlord"
 # The permission that makes a person a landlord: the group gives it, and so may the admin to one person.
 LANDLORD_PERMISSION = "listings.add_listing"
+# The permission that makes a person a tenant: may book, and may become a landlord too.
+TENANT_PERMISSION = "bookings.add_booking"
 # The groups that are roles of the API, in the order a profile lists them; other groups are not shown to clients.
 ROLE_GROUPS = (TENANT_GROUP, LANDLORD_GROUP)
 # Staff who verify landlords in the admin; not a role of the API.

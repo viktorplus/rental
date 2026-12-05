@@ -133,7 +133,7 @@ export default {
     empty: 'Hier gibt es keine Buchungen.',
     requestsEmpty: 'Hier gibt es keine Anfragen.',
     listingEmpty: 'Keine solchen Anfragen für dieses Inserat.',
-    deletedListing: 'Gelöschtes Inserat',
+    unknownListing: 'Nicht unter deinen Inseraten',
     status: {
       pending: 'wartet auf Antwort',
       confirmed: 'bestätigt',
