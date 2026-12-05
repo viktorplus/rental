@@ -1,0 +1,304 @@
+"""Tests of the email confirmation and the password reset through HTTP: the mails, their links and the tokens."""
+
+import importlib
+import os
+import re
+import time
+from typing import Any
+from unittest import mock
+
+from django.conf import settings
+from django.core import mail
+from django.core.exceptions import ImproperlyConfigured
+from django.test import TestCase
+from django.utils import translation
+
+import config.settings
+from apps.common.tests.factories import create_user
+from apps.users.constants import (
+    EMAIL_CONFIRMATION_HOURS,
+    LANDLORD_GROUP,
+    PASSWORD_RESET_MINUTES,
+    TENANT_GROUP,
+)
+from apps.users.models import User
+from apps.users.tests.test_auth_api import PASSWORD, AuthApiTestCase, limit
+
+NEW_PASSWORD = "Qw7!otherStrong-pass"
+# The only thing a mail of this app carries for the person: a link to a page of the site with the token.
+LINK = re.compile(r"(?P<site>https?://\S+/)#/(?P<page>confirm-email|new-password)\?token=(?P<token>\S+)")
+INVALID_TOKEN = {"detail": "The link is invalid or has expired.", "code": "invalid_token"}
+
+
+class MailLinkTestCase(AuthApiTestCase):
+    """Registration, the reset request and the pages of the links, each mail sent as after a commit."""
+
+    DATA = {"first_name": "Anna", "last_name": "Berg", "email": "anna@example.com", "password": PASSWORD,
+            "password2": PASSWORD}
+
+    def register(self, **data: Any) -> Any:
+        """Register with the default data and these changes; the mails of the commit are sent."""
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post("/api/v1/auth/register/", {**self.DATA, **data}, format="json")
+
+    def request_reset(self, email: str) -> Any:
+        """Ask for a new password for this email; the mails of the commit are sent."""
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post("/api/v1/auth/password-reset/", {"email": email}, format="json")
+
+    def confirm(self, token: str) -> Any:
+        """Send the token of a confirmation link."""
+        return self.client.post("/api/v1/auth/confirm-email/", {"token": token}, format="json")
+
+    def reset(self, token: str, password: str = NEW_PASSWORD, password2: str | None = None) -> Any:
+        """Send the token of a reset link with the new password twice."""
+        return self.client.post("/api/v1/auth/password-reset/confirm/", {
+            "token": token, "password": password, "password2": password if password2 is None else password2,
+        }, format="json")
+
+    def link(self, message: mail.EmailMessage, page: str) -> str:
+        """Return the token of the only link in the mail; the link leads to this page of the site."""
+        links = LINK.findall(message.body)
+        self.assertEqual([(site, found) for site, found, _ in links], [("http://testserver/", page)])
+        return links[0][2]
+
+
+class ConfirmEmailTests(MailLinkTestCase):
+    """auth/confirm-email/: a new user logs in only after the link of the mail; a token works once and not forever."""
+
+    def test_new_user_logs_in_only_after_the_link(self) -> None:
+        """202, the mail with the link; login before the link is the 401 of a wrong password, after it 200."""
+        self.assertEqual(self.register().status_code, 202)
+        self.assertIsNone(User.objects.get().email_verified_at)
+        self.assertEqual([message.to for message in mail.outbox], [["anna@example.com"]])
+        token = self.link(mail.outbox[0], "confirm-email")
+        before = self.login("anna@example.com")
+        wrong = self.login("anna@example.com", "Wrong!pass-2026")
+        self.assertEqual((before.status_code, before.json()), (401, wrong.json()))
+        self.assertEqual(before.json()["code"], "no_active_account")
+        response = self.confirm(token)
+        self.assertEqual((response.status_code, set(response.json())), (200, {"detail"}))
+        self.assertIsNotNone(User.objects.get().email_verified_at)
+        self.assertEqual(self.login("anna@example.com").status_code, 200)
+
+    def test_used_broken_foreign_and_expired_tokens_get_one_400(self) -> None:
+        """A token used once, broken, made for a reset or past EMAIL_CONFIRMATION_HOURS: the same 400 invalid_token."""
+        self.register()
+        token = self.link(mail.outbox[0], "confirm-email")
+        later = time.time() + EMAIL_CONFIRMATION_HOURS * 3600 + 1
+        with mock.patch("django.core.signing.time.time", return_value=later):
+            expired = self.confirm(token)
+        self.request_reset("anna@example.com")
+        foreign = self.confirm(self.link(mail.outbox[1], "new-password"))
+        self.assertEqual(self.confirm(token).status_code, 200)
+        for name, response in (("expired", expired), ("used", self.confirm(token)), ("foreign", foreign),
+                               ("broken", self.confirm(token[:-2])), ("empty", self.confirm("x"))):
+            with self.subTest(token=name):
+                self.assertEqual((response.status_code, response.json()), (400, INVALID_TOKEN))
+
+    def test_no_mail_before_the_commit(self) -> None:
+        """The mail waits for the commit: a rolled back registration sends nothing."""
+        with self.captureOnCommitCallbacks() as callbacks:
+            self.client.post("/api/v1/auth/register/", self.DATA, format="json")
+        self.assertEqual((len(mail.outbox), len(callbacks)), (0, 1))
+
+    def test_inactive_and_unverified_users_get_the_401_of_a_wrong_password(self) -> None:
+        """A verified user turned off and a user without confirmation: the same 401 as an unknown email."""
+        create_user("off@example.com", password=PASSWORD, is_active=False)
+        create_user("new@example.com", password=PASSWORD, email_verified_at=None)
+        unknown = self.login("nobody@example.com").json()
+        for email in ("off@example.com", "new@example.com"):
+            with self.subTest(email=email):
+                response = self.login(email)
+                self.assertEqual((response.status_code, response.json()), (401, unknown))
+
+    def test_over_the_limit_gets_429(self) -> None:
+        """One attempt more than the "confirm_email" rate allows in a minute gets 429 throttled."""
+        for _ in range(limit("confirm_email")):
+            self.assertEqual(self.confirm("x").status_code, 400)
+        response = self.confirm("x")
+        self.assertEqual((response.status_code, response.json()["code"]), (429, "throttled"))
+
+
+class RegisterAgainTests(MailLinkTestCase):
+    """auth/register/ on a taken email: the same 202; who gets what mail and whose data changes."""
+
+    def test_unverified_email_takes_the_data_of_the_new_registration(self) -> None:
+        """One row with the names, password and role of the second registration; only the new link works."""
+        self.register(is_landlord=True)
+        accepted = self.register(first_name="Lena", last_name="Wolf", password=NEW_PASSWORD, password2=NEW_PASSWORD)
+        self.assertEqual(accepted.json(), self.register(email="free@example.com").json())
+        user = User.objects.get(email="anna@example.com")
+        self.assertEqual((user.first_name, user.last_name, user.check_password(NEW_PASSWORD)), ("Lena", "Wolf", True))
+        self.assertEqual(list(user.groups.values_list("name", flat=True)), [TENANT_GROUP])
+        first, second = (self.link(message, "confirm-email") for message in mail.outbox[:2])
+        self.assertEqual(self.confirm(first).json(), INVALID_TOKEN)
+        self.assertEqual(self.confirm(second).status_code, 200)
+
+    def test_verified_email_changes_nothing_and_the_owner_gets_a_reset_link(self) -> None:
+        """The owner keeps the data and the password and gets a mail with the link to a new password."""
+        owner = create_user("anna@example.com", TENANT_GROUP, first_name="Erste", password="Old!pass-2026")
+        self.assertEqual(self.register(is_landlord=True).status_code, 202)
+        owner.refresh_from_db()
+        self.assertEqual((owner.first_name, owner.check_password("Old!pass-2026")), ("Erste", True))
+        self.assertEqual(list(owner.groups.values_list("name", flat=True)), [TENANT_GROUP])
+        self.assertEqual([message.to for message in mail.outbox], [["anna@example.com"]])
+        self.assertEqual(self.reset(self.link(mail.outbox[0], "new-password")).status_code, 200)
+
+    def test_turned_off_and_unverified_staff_get_no_mail_and_keep_their_data(self) -> None:
+        """A user turned off (verified or not) and a superuser without confirmation: no mail, nothing changes."""
+        create_user("off@example.com", is_active=False, first_name="Off")
+        create_user("new-off@example.com", is_active=False, email_verified_at=None, first_name="Off")
+        User.objects.create_superuser("root@example.com", "Old!pass-2026", first_name="Off", last_name="Root",
+                                      email_verified_at=None)
+        free = self.register(email="free@example.com").json()
+        mail.outbox.clear()
+        for email in ("off@example.com", "new-off@example.com", "root@example.com"):
+            with self.subTest(email=email):
+                self.assertEqual(self.register(email=email).json(), free)
+                self.assertEqual(User.objects.get(email=email).first_name, "Off")
+        self.assertEqual(mail.outbox, [])
+
+
+    def test_second_registration_adds_the_landlord_role(self) -> None:
+        """A tenant registration, then one with is_landlord: the unverified user is in both groups."""
+        self.register()
+        self.register(is_landlord=True)
+        self.assertCountEqual(User.objects.get().groups.values_list("name", flat=True), [TENANT_GROUP, LANDLORD_GROUP])
+
+
+class PasswordResetTests(MailLinkTestCase):
+    """auth/password-reset/ and auth/password-reset/confirm/: one answer for any email, a link that works once."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        """A verified user, one without confirmation and one turned off."""
+        cls.user = create_user("anna@example.com", TENANT_GROUP, password=PASSWORD)
+        create_user("new@example.com", password=PASSWORD, email_verified_at=None)
+        create_user("off@example.com", password=PASSWORD, is_active=False)
+
+    def test_any_email_gets_the_same_202_and_only_an_active_user_a_mail(self) -> None:
+        """Free, unverified, verified and turned off: one answer; the mail goes to the two active users only."""
+        answers = [self.request_reset(email) for email in
+                   ("free@example.com", "new@example.com", "Anna@Example.com", "off@example.com")]
+        self.assertEqual({(answer.status_code, answer.content) for answer in answers},
+                         {(202, answers[0].content)})
+        self.assertEqual([message.to for message in mail.outbox], [["new@example.com"], ["anna@example.com"]])
+
+    def test_new_password_works_and_old_password_and_refresh_do_not(self) -> None:
+        """The new password logs in, the old one is 401, the refresh token from before is 401."""
+        refresh = self.login("anna@example.com").json()["refresh"]
+        self.request_reset("anna@example.com")
+        response = self.reset(self.link(mail.outbox[0], "new-password"))
+        self.assertEqual((response.status_code, set(response.json())), (200, {"detail"}))
+        self.assertEqual(self.login("anna@example.com", NEW_PASSWORD).status_code, 200)
+        self.assertEqual(self.login("anna@example.com").status_code, 401)
+        again = self.client.post("/api/v1/auth/refresh/", {"refresh": refresh}, format="json")
+        self.assertEqual((again.status_code, again.json()["code"]), (401, "token_not_valid"))
+
+    def test_reset_confirms_the_email(self) -> None:
+        """The link reached the mailbox: a user without confirmation logs in with the new password."""
+        self.request_reset("new@example.com")
+        self.reset(self.link(mail.outbox[0], "new-password"))
+        self.assertEqual(self.login("new@example.com", NEW_PASSWORD).status_code, 200)
+
+    def test_passwords_are_checked_as_at_registration(self) -> None:
+        """Different passwords: 400 on password2; a weak one: 400 on password; the token still works after both."""
+        self.request_reset("anna@example.com")
+        token = self.link(mail.outbox[0], "new-password")
+        different = self.reset(token, password2="Other!pass-2026")
+        weak = self.reset(token, password="12345678")
+        self.assertEqual((different.status_code, list(different.json()["fields"])), (400, ["password2"]))
+        self.assertEqual((weak.status_code, list(weak.json()["fields"])), (400, ["password"]))
+        self.assertEqual(self.reset(token).status_code, 200)
+
+    def test_used_and_expired_tokens_get_one_400(self) -> None:
+        """A used token and one past PASSWORD_RESET_MINUTES: the same 400 invalid_token, the password stays."""
+        self.request_reset("anna@example.com")
+        self.request_reset("new@example.com")
+        used, late = (self.link(message, "new-password") for message in mail.outbox)
+        self.reset(used)
+        later = time.time() + PASSWORD_RESET_MINUTES * 60 + 1
+        with mock.patch("django.core.signing.time.time", return_value=later):
+            expired = self.reset(late, password="Third!pass-2026")
+        for name, response in (("used", self.reset(used, password="Third!pass-2026")), ("expired", expired)):
+            with self.subTest(token=name):
+                self.assertEqual((response.status_code, response.json()), (400, INVALID_TOKEN))
+        self.assertEqual(self.login("new@example.com").status_code, 401)
+        self.assertTrue(User.objects.get(email="new@example.com").check_password(PASSWORD))
+
+    def test_over_the_limit_gets_429_on_both_addresses(self) -> None:
+        """The request and the new password share the "password_reset" rate: one attempt more gets 429."""
+        for number in range(limit("password_reset")):
+            if number % 2:
+                self.request_reset("free@example.com")
+            else:
+                self.reset("x")
+        for response in (self.request_reset("free@example.com"), self.reset("x")):
+            self.assertEqual((response.status_code, response.json()["code"]), (429, "throttled"))
+
+
+class MailTests(MailLinkTestCase):
+    """The mails of this app: only the link, in the language of the site; a failure does not change the answer."""
+
+    def test_mail_carries_the_token_only_inside_the_link(self) -> None:
+        """The token is written once, in the link, not as a line of its own."""
+        create_user("taken@example.com")
+        self.register()
+        self.register(email="taken@example.com")
+        self.request_reset("anna@example.com")
+        for message in mail.outbox:
+            with self.subTest(subject=message.subject):
+                token = LINK.search(message.body).group("token")
+                self.assertEqual(message.body.count(token), 1)
+                self.assertEqual(message.from_email, settings.DEFAULT_FROM_EMAIL)
+
+    def test_mail_is_in_the_language_of_the_site(self) -> None:
+        """A registration from a German page: the mail is in LANGUAGE_CODE, as the booking mails."""
+        self.addCleanup(translation.activate, translation.get_language())
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post("/api/v1/auth/register/", self.DATA, format="json",
+                                        headers={"accept-language": "de"})
+        self.assertEqual(response["Content-Language"], "de")
+        self.assertEqual(mail.outbox[0].subject, "Confirm your email")
+
+    def test_failing_mail_server_does_not_change_the_answer(self) -> None:
+        """The mail server refuses: the registration and the reset request still get their 202, the log has it."""
+        free = self.register(email="free@example.com")
+        with (mock.patch("apps.users.services.mails.send_mail", side_effect=OSError("refused")),
+              self.assertLogs("apps", "ERROR") as logs):
+            registered = self.register()
+            reset = self.request_reset("anna@example.com")
+        self.assertEqual((registered.status_code, registered.content), (202, free.content))
+        self.assertEqual(reset.status_code, 202)
+        self.assertEqual(len(logs.output), 2)
+
+
+class MailSettingsTests(TestCase):
+    """DEFAULT_FROM_EMAIL from .env; an SMTP server without a sender address stops the start."""
+
+    @staticmethod
+    def sender(variables: dict[str, str]) -> str:
+        """Read config/settings.py again with these environment variables and return its DEFAULT_FROM_EMAIL."""
+        try:
+            with mock.patch.dict(os.environ, variables):
+                return importlib.reload(config.settings).DEFAULT_FROM_EMAIL
+        finally:
+            importlib.reload(config.settings)
+
+    def test_sender_comes_from_env(self) -> None:
+        """DEFAULT_FROM_EMAIL of .env is the sender, with or without SMTP_HOST."""
+        for host in ("", "smtp.example.com"):
+            with self.subTest(host=host):
+                sender = self.sender({"DEFAULT_FROM_EMAIL": "Rental <mail@rental.example>", "SMTP_HOST": host})
+                self.assertEqual(sender, "Rental <mail@rental.example>")
+
+    def test_console_without_sender_uses_a_local_address(self) -> None:
+        """No SMTP_HOST and no sender: the console mails come from a local address."""
+        self.assertEqual(self.sender({"DEFAULT_FROM_EMAIL": "", "SMTP_HOST": ""}), "Rental <noreply@localhost>")
+
+    def test_smtp_without_sender_stops_the_start(self) -> None:
+        """SMTP_HOST set and DEFAULT_FROM_EMAIL empty: ImproperlyConfigured that names the variable."""
+        with self.assertRaisesRegex(ImproperlyConfigured, "DEFAULT_FROM_EMAIL"):
+            self.sender({"DEFAULT_FROM_EMAIL": "", "SMTP_HOST": "smtp.example.com"})
+

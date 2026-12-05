@@ -1,5 +1,7 @@
 """Admin of users."""
 
+from typing import Any
+
 from django.contrib import admin, messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
@@ -48,19 +50,25 @@ class UserAdmin(ChangeHistoryAdmin, DjangoUserAdmin):
     list_filter = (AwaitingVerificationFilter, "is_staff", "is_superuser", "is_active", "groups")
     search_fields = ("email", "first_name", "last_name")
     # The verification mark is set only by the "Verify landlord" action, which needs its own right.
-    readonly_fields = ("landlord_verified_at", "last_login", "created_at", "updated_at")
+    readonly_fields = ("landlord_verified_at", "email_verified_at", "last_login", "created_at", "updated_at")
     actions = ("verify_landlords",)
     fieldsets = (
         (None, {"fields": ("email", "password")}),
         (_("Personal info"), {"fields": ("first_name", "last_name")}),
         (_("Permissions"), {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")}),
         (_("Landlord verification"), {"fields": ("landlord_verified_at",)}),
-        (_("Important dates"), {"fields": ("last_login", "created_at", "updated_at")}),
+        (_("Important dates"), {"fields": ("email_verified_at", "last_login", "created_at", "updated_at")}),
     )
     # the "Add user" form
     add_fieldsets = (
         (None, {"classes": ("wide",), "fields": ("email", "first_name", "last_name", "password1", "password2")}),
     )
+
+    def save_model(self, request: HttpRequest, obj: User, form: Any, change: bool) -> None:
+        """A user added here has the email confirmed: an administrator, not a stranger, wrote it."""
+        if not change:
+            obj.email_verified_at = timezone.now()
+        super().save_model(request, obj, form, change)
 
     def has_verify_landlord_permission(self, request: HttpRequest) -> bool:
         """The "Verify landlord" action needs its own right: a moderator has it without the right to change users."""

@@ -1,4 +1,7 @@
-"""Registration, login, token refresh and logout: auth/register/, login/, refresh/, logout/."""
+"""Registration, the mail links, login, token refresh and logout.
+
+Addresses: auth/register/, confirm-email/, password-reset/, password-reset/confirm/, login/, refresh/, logout/.
+"""
 
 from threading import Lock
 from typing import Any
@@ -17,10 +20,26 @@ from rest_framework_simplejwt.views import TokenBlacklistView, TokenObtainPairVi
 
 from apps.common.schema import error_responses
 from apps.users.models import User
-from apps.users.serializers import RegisterSerializer
+from apps.users.serializers import (
+    PasswordResetRequestSerializer,
+    PasswordResetSerializer,
+    RegisterSerializer,
+    TokenSerializer,
+)
 from apps.users.services import UserService
 
-REGISTRATION_ACCEPTED = _("Registration accepted. Log in with your email and password.")
+REGISTRATION_ACCEPTED = _("Registration accepted. Open the link in the mail to confirm the email, then log in.")
+EMAIL_CONFIRMED = _("Email confirmed. Log in with your email and password.")
+PASSWORD_RESET_ACCEPTED = _("If an active account has this email, a link to set a new password has been sent to it.")
+PASSWORD_CHANGED = _("Password changed. Log in with the new password.")
+
+
+def site_url(request: Request) -> str:
+    """The root of the site the request came to, "https://rental.example.com/": the mail links lead there.
+
+    ALLOWED_HOSTS decides which host names are accepted, so a request cannot make the link point to another site.
+    """
+    return request.build_absolute_uri("/")
 
 
 class AttemptThrottle(ScopedRateThrottle):
@@ -38,26 +57,35 @@ class AttemptThrottle(ScopedRateThrottle):
             return super().allow_request(request, view)
 
 
-class RegisterView(APIView):
-    """POST auth/register/: a new user; the response is one sentence, the tokens come from login.
+class OpenFormView(APIView):
+    """An open address that takes a form: no login, and attempts a minute from one address by its throttle_scope.
 
-    A free and a taken email get the same 202: the response does not tell whether such a user exists.
+    The limit is counted before the form is read: every email, free or taken, is counted alike.
     """
 
     # No token is needed, and an old expired one in the request does not get in the way.
     authentication_classes = []
     permission_classes = [AllowAny]
-    # Attempts a minute from one address by the "register" rate in settings; one more gets 429. The limit is
-    # counted before the form is read: a free and a taken email are counted alike.
+    # Attempts a minute from one address by the rate of throttle_scope in settings; one more gets 429.
     throttle_classes = [AttemptThrottle]
-    throttle_scope = "register"
     service = UserService()
+
+
+class RegisterView(OpenFormView):
+    """POST auth/register/: a new user waiting for the confirmation of the email; the answer is one sentence.
+
+    A free and a taken email get the same 202: the response does not tell whether such a user exists.
+    """
+
+    throttle_scope = "register"
 
     @extend_schema(
         summary=_("Register"),
         description=_("Registration: the password twice. A free and a taken email get the same 202 without a "
-                      "profile; tokens come from login. An attempt over the registration limit in a minute gets "
-                      "429, for any email."),
+                      "profile. A new user gets a mail with a link to confirm the email and may log in after it; a "
+                      "second registration before the confirmation replaces the data and sends a new link; the "
+                      "owner of a confirmed email gets a link to a new password instead. An attempt over the "
+                      "registration limit in a minute gets 429, for any email."),
         request=RegisterSerializer,
         responses={202: inline_serializer("RegistrationAccepted", {"detail": serializers.CharField()}),
                    **error_responses(400, 429)},
@@ -66,21 +94,97 @@ class RegisterView(APIView):
         """Check the form and register the user; the answer does not depend on whether the email is taken."""
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        self.service.register(serializer.validated_data)
+        self.service.register(serializer.validated_data, site_url(request))
         # 202, not 201: for a taken email nothing is created, and the answer must be the same for both.
         return Response({"detail": REGISTRATION_ACCEPTED}, status=status.HTTP_202_ACCEPTED)
 
 
+class ConfirmEmailView(OpenFormView):
+    """POST auth/confirm-email/: the token of the confirmation link confirms the email; then login works."""
+
+    throttle_scope = "confirm_email"
+
+    @extend_schema(
+        summary=_("Confirm the email"),
+        description=_("The token comes from the link of the confirmation mail, "
+                      "https://<site>/#/confirm-email?token=<token>: the part after token=. The page of the site sends "
+                      "it here itself; from Swagger or Postman copy it from the link. A link works once and for "
+                      "EMAIL_CONFIRMATION_HOURS. A used, broken, foreign or expired token gets 400 invalid_token; an "
+                      "attempt over the limit in a minute gets 429."),
+        request=TokenSerializer,
+        responses={200: inline_serializer("EmailConfirmed", {"detail": serializers.CharField()}),
+                   **error_responses(400, 429)},
+    )
+    def post(self, request: Request) -> Response:
+        """Confirm the email of the token's user."""
+        serializer = TokenSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        self.service.confirm_email(serializer.validated_data["token"])
+        return Response({"detail": EMAIL_CONFIRMED})
+
+
+class PasswordResetView(OpenFormView):
+    """POST auth/password-reset/: a link to a new password goes to the email, if an active user has it.
+
+    Any email gets the same 202: the response does not tell whether such a user exists.
+    """
+
+    throttle_scope = "password_reset"
+
+    @extend_schema(
+        summary=_("Ask for a new password"),
+        description=_("Any email gets the same 202. An active user with this email, confirmed or not, gets a mail "
+                      "with a link to a new password, https://<site>/#/new-password?token=<token>; it works once and "
+                      "for PASSWORD_RESET_MINUTES. This address and auth/password-reset/confirm/ share one limit; an "
+                      "attempt over it in a minute gets 429."),
+        request=PasswordResetRequestSerializer,
+        responses={202: inline_serializer("PasswordResetAccepted", {"detail": serializers.CharField()}),
+                   **error_responses(400, 429)},
+    )
+    def post(self, request: Request) -> Response:
+        """Mail the link if there is someone to mail it to; the answer is the same in every case."""
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        self.service.request_password_reset(serializer.validated_data["email"], site_url(request))
+        return Response({"detail": PASSWORD_RESET_ACCEPTED}, status=status.HTTP_202_ACCEPTED)
+
+
+class PasswordResetConfirmView(OpenFormView):
+    """POST auth/password-reset/confirm/: the token of the reset link and a new password twice."""
+
+    throttle_scope = "password_reset"
+
+    @extend_schema(
+        summary=_("Set a new password"),
+        description=_("The token comes from the link of the mail, https://<site>/#/new-password?token=<token>: the "
+                      "part after token=. The password twice, checked as at registration (400 on password2 or "
+                      "password). The new password confirms the email too and logs the user out everywhere: every "
+                      "refresh token goes to the blacklist. A used, broken, foreign or expired token gets 400 "
+                      "invalid_token; an attempt over the limit in a minute gets 429."),
+        request=PasswordResetSerializer,
+        responses={200: inline_serializer("PasswordChanged", {"detail": serializers.CharField()}),
+                   **error_responses(400, 429)},
+    )
+    def post(self, request: Request) -> Response:
+        """Check the token and the passwords, then set the new password."""
+        serializer = PasswordResetSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        self.service.reset_password(serializer.validated_data["token"], serializer.validated_data["password"])
+        return Response({"detail": PASSWORD_CHANGED})
+
+
 @extend_schema(
     summary=_("Log in"),
-    description=_("Login by email and password: a pair of tokens in the body. A wrong password and an unknown "
-                  "email get the same 401 no_active_account; an attempt over the login limit in a minute gets 429."),
+    description=_("Login by email and password: a pair of tokens in the body. A wrong password, an unknown email, "
+                  "an email not confirmed yet and an account turned off get the same 401 no_active_account; an "
+                  "attempt over the login limit in a minute gets 429."),
     responses={200: TokenObtainPairSerializer, **error_responses(400, 401, 429)},
 )
 class LoginView(TokenObtainPairView):
     """POST auth/login/: email and password give access and refresh tokens in the body.
 
-    A wrong password and an unknown email get one and the same 401 no_active_account.
+    A wrong password, an unknown or unconfirmed email and an account turned off get one and the same 401
+    no_active_account (the rule is apps.users.auth.can_log_in).
     """
 
     # Attempts a minute from one address by the "login" rate in settings; one more gets 429.

@@ -13,6 +13,13 @@ ROLE_GROUPS = (TENANT_GROUP, LANDLORD_GROUP)
 # Staff who verify landlords in the admin; not a role of the API.
 MODERATOR_GROUP = "moderator"
 
+# What a link of a mail does: each purpose signs its tokens apart, so a token of one does not work for the other.
+EMAIL_CONFIRMATION = "email-confirmation"
+PASSWORD_RESET = "password-reset"
+# How long a link of a mail works.
+EMAIL_CONFIRMATION_HOURS = 12
+PASSWORD_RESET_MINUTES = 30
+
 # Errors of simplejwt that reach a client. The library has no catalog for "ru": marked here, they are translated in
 # the catalogs of the project, and Django takes those first.
 TOKEN_ERRORS = (

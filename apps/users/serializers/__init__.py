@@ -1,3 +1,11 @@
-from apps.users.serializers.auth import ProfileUpdateSerializer, RegisterSerializer, UserSerializer
+from apps.users.serializers.auth import (
+    PasswordResetRequestSerializer,
+    PasswordResetSerializer,
+    ProfileUpdateSerializer,
+    RegisterSerializer,
+    TokenSerializer,
+    UserSerializer,
+)
 
-__all__ = ["ProfileUpdateSerializer", "RegisterSerializer", "UserSerializer"]
+__all__ = ["PasswordResetRequestSerializer", "PasswordResetSerializer", "ProfileUpdateSerializer",
+           "RegisterSerializer", "TokenSerializer", "UserSerializer"]

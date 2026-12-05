@@ -41,6 +41,7 @@ UNITS = {
     "DAYS": "days?", "NIGHTS": "nights?", "MONTHS": "months?", "PHOTOS": "photos?", "MB": "MB",
     "LENGTH": "characters?|letters?|digits?", "GUESTS": "guests?", "ROOMS": "rooms?",
     "BOOKINGS": "bookings?|requests?", "ATTEMPTS": "attempts?", "MS": "ms|milliseconds?",
+    "HOURS": "hours?|h", "MINUTES": "minutes?|min",
 }
 # A throttle rate of the settings ("10/min") counts the attempts from one address.
 RATE_UNIT = "attempts?|requests?"

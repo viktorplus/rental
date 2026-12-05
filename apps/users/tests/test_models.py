@@ -54,6 +54,16 @@ class UserTests(TestCase):
         """A new user has no landlord verification mark."""
         self.assertIsNone(create_user("anna@example.com").landlord_verified_at)
 
+    def test_users_made_by_code_have_the_email_confirmed(self) -> None:
+        """create_user and create_superuser confirm the email unless told otherwise; a bare model does not."""
+        made = [User.objects.create_user(email="anna@example.com", first_name="Anna", last_name="Berg"),
+                User.objects.create_superuser(email="root@example.com", first_name="Root", last_name="User")]
+        self.assertEqual([user.email_verified_at is not None for user in made], [True, True])
+        waiting = User.objects.create_user(email="lena@example.com", first_name="Lena", last_name="Berg",
+                                           email_verified_at=None)
+        self.assertIsNone(waiting.email_verified_at)
+        self.assertIsNone(User(email="mia@example.com").email_verified_at)
+
     def test_user_with_listings_cannot_be_deleted(self) -> None:
         """A user who has listings cannot be deleted."""
         listing = create_listing()
@@ -103,6 +113,7 @@ class UserTests(TestCase):
             call_command("createsuperuser", interactive=False, stdout=StringIO())
         admin = User.objects.get(email="admin@example.com")
         self.assertEqual((admin.first_name, admin.last_name, admin.is_superuser), ("Admin", "User", True))
+        self.assertIsNotNone(admin.email_verified_at)
         with mock.patch.dict(os.environ, env), self.assertRaisesMessage(CommandError, "--last_name"):
             del os.environ["DJANGO_SUPERUSER_LAST_NAME"]
             call_command("createsuperuser", interactive=False, email="other@example.com", stdout=StringIO())

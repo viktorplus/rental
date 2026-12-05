@@ -47,14 +47,14 @@ class RegisterTests(AuthApiTestCase):
 
     DATA = {"first_name": "Anna", "last_name": "Berg", "email": "Anna@Example.com", "password": PASSWORD,
             "password2": PASSWORD}
-    ACCEPTED = {"detail": "Registration accepted. Log in with your email and password."}
+    ACCEPTED = {"detail": "Registration accepted. Open the link in the mail to confirm the email, then log in."}
 
     def register(self, **data: Any) -> Any:
         """Send the registration request with the default data and these changes."""
         return self.client.post("/api/v1/auth/register/", {**self.DATA, **data}, format="json")
 
     def test_free_email_gets_202_and_a_tenant(self) -> None:
-        """202 with one sentence: no profile, no tokens; the user is a tenant with a hashed password."""
+        """202 with one sentence: no profile, no tokens; a tenant with a hashed password and no confirmed email."""
         response = self.register()
         self.assertEqual((response.status_code, response.json()), (202, self.ACCEPTED))
         self.assertEqual(response.cookies, {})
@@ -62,6 +62,7 @@ class RegisterTests(AuthApiTestCase):
         self.assertEqual((user.email, user.first_name, user.last_name), ("anna@example.com", "Anna", "Berg"))
         self.assertEqual(list(user.groups.values_list("name", flat=True)), [TENANT_GROUP])
         self.assertTrue(user.check_password(PASSWORD))
+        self.assertIsNone(user.email_verified_at)
 
     def test_landlord_flag_adds_landlord_group(self) -> None:
         """is_landlord=true: the user is in both groups."""

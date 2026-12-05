@@ -203,7 +203,9 @@ class MailSettingsTests(TestCase):
 
     def test_smtp_with_smtp_host(self) -> None:
         """SMTP_HOST set: the SMTP backend with the host, the user and the password in OPTIONS."""
-        variables = {"SMTP_HOST": "smtp.example.com", "SMTP_USER": "user", "SMTP_PASSWORD": "pass"}
+        # A real server needs a sender: without DEFAULT_FROM_EMAIL the settings refuse to load.
+        variables = {"SMTP_HOST": "smtp.example.com", "SMTP_USER": "user", "SMTP_PASSWORD": "pass",
+                     "DEFAULT_FROM_EMAIL": "Rental <noreply@example.com>"}
         default = self.mailers(variables)["default"]
         self.assertEqual(default["BACKEND"], "django.core.mail.backends.smtp.EmailBackend")
         self.assertEqual({key: default["OPTIONS"][key] for key in ("host", "username", "password", "use_tls")},

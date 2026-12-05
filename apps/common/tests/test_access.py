@@ -19,7 +19,7 @@ from django.core.cache import cache
 from django.test import TestCase
 from django.urls import get_resolver, reverse
 from rest_framework.test import APIClient
-from rest_framework.throttling import UserRateThrottle
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
 from apps.bookings.choices import BookingStatus
 from apps.common.tests.factories import (
@@ -102,6 +102,9 @@ def review_to_delete(world: World) -> dict[str, str]:
 TABLE = [
     Row("health", "GET", (200, 200, 200, 200)),
     Row("register", "POST", (400, 400, 400, 400), data={}),
+    Row("confirm-email", "POST", (400, 400, 400, 400), data={}),
+    Row("password-reset", "POST", (400, 400, 400, 400), data={}),
+    Row("password-reset-confirm", "POST", (400, 400, 400, 400), data={}),
     Row("login", "POST", (400, 400, 400, 400), data={}),
     Row("refresh", "POST", (400, 400, 400, 400), data={}),
     Row("logout", "POST", (400, 400, 400, 400), data={}),
@@ -193,7 +196,7 @@ def table_address(row: Row) -> str:
 
 
 class RequestLimitTests(TestCase):
-    """Every address has the request limit of the "user" rate."""
+    """Every address has the request limit of the "user" rate; without login the stricter one of the "anon" rate."""
 
     client_class = APIClient
 
@@ -211,6 +214,19 @@ class RequestLimitTests(TestCase):
                       for visitor in ({}, bearer(create_landlord()))]
         self.assertEqual((codes, response.status_code, response.json()["code"]), ({200}, 429, "throttled"))
         self.assertEqual(others, [200, 200])
+
+    def test_request_without_login_over_the_anon_rate_gets_429(self) -> None:
+        """One request without login over the "anon" rate in a minute gets 429; a logged-in user still gets 200."""
+        cache.clear()
+        rates = settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
+        # The test runner switches both limits off: here they are on, with the rates of the settings.
+        with (mock.patch.object(AnonRateThrottle, "THROTTLE_RATES", rates),
+              mock.patch.object(UserRateThrottle, "THROTTLE_RATES", rates)):
+            codes = {self.client.get("/api/v1/health/").status_code for _ in range(int(rates["anon"].split("/")[0]))}
+            response = self.client.get("/api/v1/health/")
+            logged_in = self.client.get("/api/v1/health/", **bearer(create_tenant())).status_code
+        self.assertEqual((codes, response.status_code, response.json()["code"]), ({200}, 429, "throttled"))
+        self.assertEqual(logged_in, 200)
 
 
 class AccessTableTests(TestCase):

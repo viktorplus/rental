@@ -1,4 +1,4 @@
-"""User serializers: registration, profile and profile edit."""
+"""User serializers: registration, the links of the mails, profile and profile edit."""
 
 from typing import Any
 
@@ -7,38 +7,74 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
-from apps.users.constants import LANDLORD_PERMISSION, ROLE_GROUPS, TENANT_PERMISSION
+from apps.users.constants import LANDLORD_PERMISSION, PASSWORD_RESET, ROLE_GROUPS, TENANT_PERMISSION
 from apps.users.models import User
+from apps.users.tokens import read_token
 
 
-class RegisterSerializer(serializers.Serializer):
-    """Input of a registration: name, last name, email, the password twice and the wish to let housing."""
+class PasswordPairSerializer(serializers.Serializer):
+    """A password twice: both must match and pass Django's validators. A subclass names whose password it is."""
 
-    # The limits are those of the model fields: the form accepts exactly what the table can store.
-    first_name = serializers.CharField(max_length=User._meta.get_field("first_name").max_length)
-    last_name = serializers.CharField(max_length=User._meta.get_field("last_name").max_length)
-    email = serializers.EmailField(max_length=User._meta.get_field("email").max_length)
     # Spaces in a password matter, hence trim_whitespace=False.
     password = serializers.CharField(write_only=True, trim_whitespace=False, style={"input_type": "password"})
     password2 = serializers.CharField(write_only=True, trim_whitespace=False, style={"input_type": "password"})
-    is_landlord = serializers.BooleanField(default=False)
 
-    def validate_email(self, email: str) -> str:
-        """Bring the email to the form it is stored in: lower case, no spaces at the edges."""
-        return User.objects.normalize_email(email)
+    def password_owner(self, attrs: dict[str, Any]) -> User:
+        """Return the user whose password it is: "too similar to the name or email" is checked against them."""
+        raise NotImplementedError
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         """Check that both passwords match, then check the password with Django's validators."""
         # password2 only confirms password: the service does not need it, so it leaves validated_data here.
         if attrs.pop("password2") != attrs["password"]:
             raise serializers.ValidationError({"password2": _("Passwords do not match")})
-        # "Too similar to the name or email" is checked against an unsaved user.
-        user = User(email=attrs["email"], first_name=attrs["first_name"], last_name=attrs["last_name"])
         try:
-            validate_password(attrs["password"], user)
+            validate_password(attrs["password"], self.password_owner(attrs))
         except DjangoValidationError as exc:
             raise serializers.ValidationError({"password": list(exc.messages)}) from exc
         return attrs
+
+
+class RegisterSerializer(PasswordPairSerializer):
+    """Input of a registration: name, last name, email, the password twice and the wish to let housing."""
+
+    # The limits are those of the model fields: the form accepts exactly what the table can store.
+    first_name = serializers.CharField(max_length=User._meta.get_field("first_name").max_length)
+    last_name = serializers.CharField(max_length=User._meta.get_field("last_name").max_length)
+    email = serializers.EmailField(max_length=User._meta.get_field("email").max_length)
+    is_landlord = serializers.BooleanField(default=False)
+
+    def validate_email(self, email: str) -> str:
+        """Bring the email to the form it is stored in: lower case, no spaces at the edges."""
+        return User.objects.normalize_email(email)
+
+    def password_owner(self, attrs: dict[str, Any]) -> User:
+        """The future user, not saved."""
+        return User(email=attrs["email"], first_name=attrs["first_name"], last_name=attrs["last_name"])
+
+
+class TokenSerializer(serializers.Serializer):
+    """Input of auth/confirm-email/: the token of the link in the mail."""
+
+    token = serializers.CharField(help_text=_("The part of the mail link after token=."))
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    """Input of auth/password-reset/: the email that the link to a new password goes to."""
+
+    email = serializers.EmailField(max_length=User._meta.get_field("email").max_length)
+
+    def validate_email(self, email: str) -> str:
+        """Bring the email to the form it is stored in, as at registration."""
+        return User.objects.normalize_email(email)
+
+
+class PasswordResetSerializer(TokenSerializer, PasswordPairSerializer):
+    """Input of auth/password-reset/confirm/: the token of the link and the new password twice."""
+
+    def password_owner(self, attrs: dict[str, Any]) -> User:
+        """The user of the token; a bad token is 400 invalid_token before any check of the password."""
+        return read_token(attrs["token"], PASSWORD_RESET)
 
 
 class UserSerializer(serializers.ModelSerializer):

@@ -4,6 +4,7 @@ import sys
 from datetime import timedelta
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
 from environ import Env
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -105,16 +106,22 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
-    # Every address of the API: a user, or without login an IP address, sends not more requests than the "user" rate.
+    # Every address of the API: a user, or without login an IP address, sends not more requests than the "user" rate;
+    # without login an IP address also not more than the stricter "anon" rate.
     "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.AnonRateThrottle",
         "rest_framework.throttling.UserRateThrottle",
     ],
-    # Rates of the throttle scopes: one request more in a minute gets 429. Login and registration have stricter ones
-    # of their own and count apart; every open address that writes has a scope.
+    # Rates of the throttle scopes: one request more in a minute gets 429. Login, registration and the mail links
+    # have stricter ones of their own and count apart; every open address that writes has a scope. Both addresses of
+    # a new password share "password_reset".
     "DEFAULT_THROTTLE_RATES": {
+        "anon": "30/min",
         "user": "120/min",
         "login": "10/min",
         "register": "10/min",
+        "confirm_email": "10/min",
+        "password_reset": "10/min",
     },
     # No proxy stands in front of Django: the limit counts the connection address (REMOTE_ADDR), not the
     # X-Forwarded-For header, which the client writes itself and could change in every request.
@@ -141,6 +148,8 @@ SIMPLE_JWT = {
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,
     "AUTH_HEADER_TYPES": ("Bearer",),
+    # Login and refresh: an active user with a confirmed email; anyone else gets 401 no_active_account.
+    "USER_AUTHENTICATION_RULE": "apps.users.auth.can_log_in",
 }
 
 SPECTACULAR_SETTINGS = {
@@ -259,10 +268,15 @@ MAILERS = {
     },
 }
 
-# Booking mails: printed to the console while SMTP_HOST is empty; with SMTP_HOST in .env they go to that server
-# (port 587 with STARTTLS). The timeout keeps a silent server from holding the booking request.
-DEFAULT_FROM_EMAIL = "Rental <noreply@example.com>"
+# Mails (bookings, email confirmation, new password): printed to the console while SMTP_HOST is empty; with
+# SMTP_HOST in .env they go to that server (port 587 with STARTTLS). The timeout keeps a silent server from holding
+# the request. The sender is DEFAULT_FROM_EMAIL of .env: a real server needs an address it accepts as the sender.
+DEFAULT_FROM_EMAIL = env.str("DEFAULT_FROM_EMAIL", default="")
 SMTP_HOST = env.str("SMTP_HOST", default="")
+if SMTP_HOST and not DEFAULT_FROM_EMAIL:
+    raise ImproperlyConfigured("SMTP_HOST is set, DEFAULT_FROM_EMAIL is empty: write the sender address to .env")
+if not DEFAULT_FROM_EMAIL:
+    DEFAULT_FROM_EMAIL = "Rental <noreply@localhost>"
 if SMTP_HOST:
     MAILERS["default"] = {
         "BACKEND": "django.core.mail.backends.smtp.EmailBackend",

@@ -126,8 +126,10 @@ class Command(BaseCommand):
         return cities
 
     def create_users(self, password: str) -> tuple[list[User], list[User]]:
-        """Create landlords (already verified) and tenants with one password; return both lists."""
+        """Create landlords (already verified) and tenants, one password, emails confirmed; return both lists."""
         password_hash = make_password(password)
+        # Demo people have no mailbox to open a confirmation link: their emails count as confirmed from the start.
+        confirmed_at = timezone.now()
         tenant_group = Group.objects.get(name=TENANT_GROUP)
         landlord_group = Group.objects.get(name=LANDLORD_GROUP)
 
@@ -135,6 +137,7 @@ class Command(BaseCommand):
             """Find the user by email or create them with a first and last name; verified ones get the date."""
             obj, _ = User.objects.get_or_create(email=email.lower(), defaults={
                 "first_name": fake.first_name(), "last_name": fake.last_name(), "password": password_hash,
+                "email_verified_at": confirmed_at,
                 "landlord_verified_at": timezone.now() - timedelta(days=random.randint(1, 60)) if verified else None,
             })
             return obj

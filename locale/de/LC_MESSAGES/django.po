@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Rental \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 04:40+0100\n"
+"POT-Creation-Date: 2026-12-05 20:55+0100\n"
 "PO-Revision-Date: 2026-12-03 14:44+0100\n"
 "Last-Translator: \n"
 "Language: de\n"
@@ -360,9 +360,9 @@ msgstr "Buchungen meiner Inserate"
 
 #: apps/bookings/views/bookings.py
 msgid ""
-"Bookings of my listings in pages: requests that wait for an answer first, "
-"in the order they came, then the latest check-in; ?state= as in bookings/, "
-"?listing= leaves one listing."
+"Bookings of my listings in pages: requests that wait for an answer first,"
+" in the order they came, then the latest check-in; ?state= as in "
+"bookings/, ?listing= leaves one listing."
 msgstr ""
 "Buchungen meiner Inserate, seitenweise: zuerst offene Anfragen in der "
 "Reihenfolge ihres Eingangs, dann die späteste Anreise; ?state= wie bei "
@@ -1355,6 +1355,10 @@ msgstr "Das Token wurde widerrufen"
 msgid "Token has wrong type"
 msgstr "Das Token hat den falschen Typ"
 
+#: apps/users/errors/__init__.py
+msgid "The link is invalid or has expired."
+msgstr "Der Link ist ungültig oder abgelaufen."
+
 #: apps/users/models/user.py
 msgid "email address"
 msgstr "E-Mail-Adresse"
@@ -1370,6 +1374,10 @@ msgstr "Nachname"
 #: apps/users/models/user.py
 msgid "landlord verified at"
 msgstr "Vermieter geprüft am"
+
+#: apps/users/models/user.py
+msgid "email verified at"
+msgstr "E-Mail bestätigt am"
 
 #: apps/users/models/user.py
 msgid "User"
@@ -1390,6 +1398,10 @@ msgstr "Das können nur Vermieter tun."
 #: apps/users/serializers/auth.py
 msgid "Passwords do not match"
 msgstr "Die Passwörter stimmen nicht überein"
+
+#: apps/users/serializers/auth.py
+msgid "The part of the mail link after token=."
+msgstr "Der Teil des Links aus der E-Mail nach token=."
 
 #: apps/users/serializers/auth.py
 msgid ""
@@ -1415,11 +1427,89 @@ msgstr ""
 "Ob ein Administrator den Vermieter bestätigt hat: Bis dahin stehen die "
 "Inserate nicht im Katalog."
 
-#: apps/users/views/auth.py
-msgid "Registration accepted. Log in with your email and password."
+#: apps/users/services/mails.py
+msgid "Confirm your email"
+msgstr "Bestätigen Sie Ihre E-Mail-Adresse"
+
+#: apps/users/services/mails.py
+#, python-format
+msgid ""
+"Open the link to confirm your email:\n"
+"%(link)s\n"
+"\n"
+"The link works once, for %(hours)d hours. If you did not register, ignore"
+" this mail.\n"
 msgstr ""
-"Registrierung angenommen. Melden Sie sich mit E-Mail-Adresse und Passwort"
-" an."
+"Öffnen Sie den Link, um Ihre E-Mail-Adresse zu bestätigen:\n"
+"%(link)s\n"
+"\n"
+"Der Link gilt einmal, %(hours)d Std. Wenn Sie sich nicht registriert "
+"haben, ignorieren Sie diese E-Mail.\n"
+
+#: apps/users/services/mails.py
+msgid "Registration with your email"
+msgstr "Registrierung mit Ihrer E-Mail-Adresse"
+
+#: apps/users/services/mails.py
+#, python-format
+msgid ""
+"Someone tried to register with your email; your account stays as it was. "
+"If it was you and you forgot the password, set a new one by the link:\n"
+"%(link)s\n"
+"\n"
+"The link works once, for %(minutes)d minutes. Otherwise ignore this mail."
+"\n"
+msgstr ""
+"Jemand hat versucht, sich mit Ihrer E-Mail-Adresse zu registrieren; Ihr "
+"Konto bleibt unverändert. Wenn Sie es waren und das Passwort vergessen "
+"haben, legen Sie über den Link ein neues fest:\n"
+"%(link)s\n"
+"\n"
+"Der Link gilt einmal, %(minutes)d Min. Andernfalls ignorieren Sie diese "
+"E-Mail.\n"
+
+#: apps/users/services/mails.py
+msgid "New password"
+msgstr "Neues Passwort"
+
+#: apps/users/services/mails.py
+#, python-format
+msgid ""
+"Open the link to set a new password:\n"
+"%(link)s\n"
+"\n"
+"The link works once, for %(minutes)d minutes. If you did not ask for it, "
+"ignore this mail: the password stays as it was.\n"
+msgstr ""
+"Öffnen Sie den Link, um ein neues Passwort festzulegen:\n"
+"%(link)s\n"
+"\n"
+"Der Link gilt einmal, %(minutes)d Min. Wenn Sie es nicht angefordert "
+"haben, ignorieren Sie diese E-Mail: Das Passwort bleibt unverändert.\n"
+
+#: apps/users/views/auth.py
+msgid ""
+"Registration accepted. Open the link in the mail to confirm the email, "
+"then log in."
+msgstr ""
+"Registrierung angenommen. Öffnen Sie den Link in der E-Mail, um die "
+"Adresse zu bestätigen, und melden Sie sich dann an."
+
+#: apps/users/views/auth.py
+msgid "Email confirmed. Log in with your email and password."
+msgstr "E-Mail-Adresse bestätigt. Melden Sie sich mit E-Mail und Passwort an."
+
+#: apps/users/views/auth.py
+msgid ""
+"If an active account has this email, a link to set a new password has "
+"been sent to it."
+msgstr ""
+"Wenn ein aktives Konto diese E-Mail-Adresse hat, wurde ein Link zum "
+"Festlegen eines neuen Passworts an sie gesendet."
+
+#: apps/users/views/auth.py
+msgid "Password changed. Log in with the new password."
+msgstr "Passwort geändert. Melden Sie sich mit dem neuen Passwort an."
 
 #: apps/users/views/auth.py
 msgid "Register"
@@ -1428,13 +1518,81 @@ msgstr "Registrieren"
 #: apps/users/views/auth.py
 msgid ""
 "Registration: the password twice. A free and a taken email get the same "
-"202 without a profile; tokens come from login. An attempt over the "
-"registration limit in a minute gets 429, for any email."
+"202 without a profile. A new user gets a mail with a link to confirm the "
+"email and may log in after it; a second registration before the "
+"confirmation replaces the data and sends a new link; the owner of a "
+"confirmed email gets a link to a new password instead. An attempt over "
+"the registration limit in a minute gets 429, for any email."
 msgstr ""
-"Registrierung: Das Passwort wird zweimal angegeben. Eine freie und eine "
-"vergebene E-Mail-Adresse erhalten dieselbe Antwort 202 ohne Profil; die "
-"Token kommen mit der Anmeldung. Ein Versuch über dem Limit pro Minute "
-"ergibt 429, bei jeder E-Mail-Adresse."
+"Registrierung: das Passwort zweimal. Eine freie und eine vergebene E"
+"-Mail-Adresse erhalten dasselbe 202 ohne Profil. Ein neuer Benutzer "
+"erhält eine E-Mail mit einem Link zur Bestätigung der Adresse und kann "
+"sich danach anmelden; eine zweite Registrierung vor der Bestätigung "
+"ersetzt die Daten und sendet einen neuen Link; der Inhaber einer "
+"bestätigten Adresse erhält stattdessen einen Link zu einem neuen "
+"Passwort. Ein Versuch über dem Registrierungslimit pro Minute erhält 429,"
+" für jede E-Mail-Adresse."
+
+#: apps/users/views/auth.py
+msgid "Confirm the email"
+msgstr "E-Mail-Adresse bestätigen"
+
+#: apps/users/views/auth.py
+msgid ""
+"The token comes from the link of the confirmation mail, https://<site"
+">/#/confirm-email?token=<token>: the part after token=. The page of the "
+"site sends it here itself; from Swagger or Postman copy it from the link."
+" A link works once and for EMAIL_CONFIRMATION_HOURS. A used, broken, "
+"foreign or expired token gets 400 invalid_token; an attempt over the "
+"limit in a minute gets 429."
+msgstr ""
+"Das Token stammt aus dem Link der Bestätigungs-E-Mail, https://<site"
+">/#/confirm-email?token=<token>: der Teil nach token=. Die Seite der "
+"Website sendet es selbst hierher; für Swagger oder Postman kopieren Sie "
+"es aus dem Link. Ein Link gilt einmal und EMAIL_CONFIRMATION_HOURS lang. "
+"Ein benutztes, beschädigtes, fremdes oder abgelaufenes Token erhält 400 "
+"invalid_token; ein Versuch über dem Limit pro Minute erhält 429."
+
+#: apps/users/views/auth.py
+msgid "Ask for a new password"
+msgstr "Neues Passwort anfordern"
+
+#: apps/users/views/auth.py
+msgid ""
+"Any email gets the same 202. An active user with this email, confirmed or"
+" not, gets a mail with a link to a new password, https://<site>/#/new-"
+"password?token=<token>; it works once and for PASSWORD_RESET_MINUTES. "
+"This address and auth/password-reset/confirm/ share one limit; an attempt"
+" over it in a minute gets 429."
+msgstr ""
+"Jede E-Mail-Adresse erhält dasselbe 202. Ein aktiver Benutzer mit dieser "
+"Adresse, bestätigt oder nicht, erhält eine E-Mail mit einem Link zu einem"
+" neuen Passwort, https://<site>/#/new-password?token=<token>; er gilt "
+"einmal und PASSWORD_RESET_MINUTES lang. Diese Adresse und auth/password-"
+"reset/confirm/ teilen sich ein Limit; ein Versuch darüber pro Minute "
+"erhält 429."
+
+#: apps/users/views/auth.py
+msgid "Set a new password"
+msgstr "Neues Passwort festlegen"
+
+#: apps/users/views/auth.py
+msgid ""
+"The token comes from the link of the mail, https://<site>/#/new-"
+"password?token=<token>: the part after token=. The password twice, "
+"checked as at registration (400 on password2 or password). The new "
+"password confirms the email too and logs the user out everywhere: every "
+"refresh token goes to the blacklist. A used, broken, foreign or expired "
+"token gets 400 invalid_token; an attempt over the limit in a minute gets "
+"429."
+msgstr ""
+"Das Token stammt aus dem Link der E-Mail, https://<site>/#/new-"
+"password?token=<token>: der Teil nach token=. Das Passwort zweimal, "
+"geprüft wie bei der Registrierung (400 bei password2 oder password). Das "
+"neue Passwort bestätigt auch die E-Mail-Adresse und meldet den Benutzer "
+"überall ab: Jedes Refresh-Token kommt auf die Blacklist. Ein benutztes, "
+"beschädigtes, fremdes oder abgelaufenes Token erhält 400 invalid_token; "
+"ein Versuch über dem Limit pro Minute erhält 429."
 
 #: apps/users/views/auth.py
 msgid "Log in"
@@ -1443,13 +1601,15 @@ msgstr "Anmelden"
 #: apps/users/views/auth.py
 msgid ""
 "Login by email and password: a pair of tokens in the body. A wrong "
-"password and an unknown email get the same 401 no_active_account; an "
-"attempt over the login limit in a minute gets 429."
+"password, an unknown email, an email not confirmed yet and an account "
+"turned off get the same 401 no_active_account; an attempt over the login "
+"limit in a minute gets 429."
 msgstr ""
-"Anmeldung mit E-Mail-Adresse und Passwort: ein Token-Paar im Antworttext."
-" Ein falsches Passwort und eine unbekannte E-Mail-Adresse ergeben "
-"dieselbe Antwort 401 no_active_account; ein Versuch über dem Limit pro "
-"Minute ergibt 429."
+"Anmeldung mit E-Mail und Passwort: ein Token-Paar im Body. Ein falsches "
+"Passwort, eine unbekannte E-Mail-Adresse, eine noch nicht bestätigte E"
+"-Mail-Adresse und ein deaktiviertes Konto erhalten dasselbe 401 "
+"no_active_account; ein Versuch über dem Anmeldelimit pro Minute erhält "
+"429."
 
 #: apps/users/views/auth.py
 msgid "Refresh the tokens"

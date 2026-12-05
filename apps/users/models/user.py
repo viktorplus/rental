@@ -7,6 +7,7 @@ from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 from django.db.models import QuerySet
 from django.db.models.functions import Lower
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from simple_history.models import HistoricalRecords
 
@@ -29,9 +30,14 @@ class UserManager(BaseUserManager):
         return super().get_by_natural_key(self.normalize_email(username))
 
     def _create_user(self, email: str, password: str | None, **extra_fields: Any) -> "User":
-        """Create a user and hash the password: shared code for a regular user and a superuser."""
+        """Create a user and hash the password: shared code for a regular user and a superuser.
+
+        The email counts as confirmed unless email_verified_at is given: this path is code of the project or an
+        administrator (createsuperuser, the shell), not a stranger. A registration through the API waits for the link.
+        """
         if not email:
             raise ValueError("Email is required")
+        extra_fields.setdefault("email_verified_at", timezone.now())
         user = self.model(email=self.normalize_email(email), **extra_fields)
         user.set_password(password)
         user.save(using=self._db)
@@ -65,6 +71,8 @@ class User(BaseModel, AbstractUser):
     first_name = models.CharField(_("first name"), max_length=150)
     last_name = models.CharField(_("last name"), max_length=150)
     landlord_verified_at = models.DateTimeField(_("landlord verified at"), null=True, blank=True)
+    # Set when the link of the confirmation mail is opened; empty: the user may not log in (apps.users.auth).
+    email_verified_at = models.DateTimeField(_("email verified at"), null=True, blank=True)
 
     objects = UserManager()
 

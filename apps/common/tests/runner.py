@@ -6,7 +6,7 @@ from typing import Any
 
 from django.test import override_settings
 from django.test.runner import DiscoverRunner
-from rest_framework.throttling import UserRateThrottle
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
 
 class NetworkBlockedError(RuntimeError):
@@ -39,7 +39,8 @@ class NoNetworkTestRunner(DiscoverRunner):
     one on with override_settings and a fake. The MySQL client (mysqlclient) connects and looks the host up in C, past
     the Python socket, so tests on MySQL still reach the database.
 
-    The request limit of every address is off: all tests without login come from one address and would use it up.
+    The request limits of every address ("user" and "anon") are off: all tests come from one address and would use
+    them up. A test of a limit turns it on with mock.patch.object(<throttle class>, "THROTTLE_RATES", <rates>).
     """
 
     def setup_test_environment(self, **kwargs: Any) -> None:
@@ -51,12 +52,14 @@ class NoNetworkTestRunner(DiscoverRunner):
         socket.getaddrinfo = refuse_lookup
         self.no_services = override_settings(NOMINATIM_USER_AGENT="", GEMINI_API_KEY="")
         self.no_services.enable()
-        # An attribute of this class only: the rates of login and registration stay on.
+        # Attributes of these classes only: the rates of login, registration and the mail links stay on.
         UserRateThrottle.THROTTLE_RATES = {"user": None}
+        AnonRateThrottle.THROTTLE_RATES = {"anon": None}
 
     def teardown_test_environment(self, **kwargs: Any) -> None:
         """Give the socket its methods and the settings their values back."""
         del UserRateThrottle.THROTTLE_RATES
+        del AnonRateThrottle.THROTTLE_RATES
         self.no_services.disable()
         socket.socket.connect, socket.socket.connect_ex, socket.getaddrinfo = self.saved_socket
         super().teardown_test_environment(**kwargs)

@@ -16,6 +16,7 @@ from apps.users.services import UserService
 
 DATA = {"first_name": "Anna", "last_name": "Berg", "email": "anna@example.com", "password": "Kx9!veryStrong-pass",
         "is_landlord": False}
+SITE_URL = "http://testserver/"
 
 
 class CountingHasher(MD5PasswordHasher):
@@ -36,10 +37,10 @@ class RaceRepository(UserRepository):
     def __init__(self) -> None:
         self.checks = 0
 
-    def email_exists(self, email: str) -> bool:
+    def find_by_email(self, email: str) -> User | None:
         """Answer "free" to the first check; later checks see the database as it is."""
         self.checks += 1
-        return self.checks > 1 and super().email_exists(email)
+        return super().find_by_email(email) if self.checks > 1 else None
 
 
 @override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
@@ -48,7 +49,7 @@ class RegisterServiceTests(TestCase):
 
     def register(self, service: UserService | None = None, **data: Any) -> None:
         """Register a user with the default data and these changes."""
-        (service or UserService()).register({**DATA, **data})
+        (service or UserService()).register({**DATA, **data}, SITE_URL)
 
     def test_tenant_always_landlord_by_flag(self) -> None:
         """Without the flag only the tenant group; with it both groups; the password is stored as a hash."""

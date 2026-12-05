@@ -1,13 +1,18 @@
-"""The user service: registration, profile edit and the landlord role."""
+"""The user service: registration with the email confirmation, a new password, profile edit and the landlord role."""
 
 import logging
+from functools import partial
 from typing import Any
 
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
-from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
+from apps.users.auth import can_log_in
+from apps.users.constants import EMAIL_CONFIRMATION, LANDLORD_GROUP, PASSWORD_RESET, ROLE_GROUPS, TENANT_GROUP
 from apps.users.models import User
 from apps.users.repositories import UserRepository
+from apps.users.services.mails import send_confirmation, send_password_reset, send_taken_email_notice
+from apps.users.tokens import read_token
 
 logger = logging.getLogger(__name__)
 
@@ -19,11 +24,15 @@ class UserService:
         # The repository is passed in from outside: a test can substitute its own.
         self.repository = repository or UserRepository()
 
-    def register(self, data: dict[str, Any]) -> None:
-        """Create a user from checked registration data: always a tenant, also a landlord with is_landlord.
+    def register(self, data: dict[str, Any], site_url: str) -> None:
+        """Register a person from checked data: always a tenant, also a landlord with is_landlord.
 
-        A taken email changes nothing and raises nothing: the caller answers both cases alike, so a registration
-        does not tell whether someone with this email already exists.
+        A free email gets a new user without confirmation and the confirmation link. An email that waits for its
+        confirmation takes the names, password and role of this registration and gets a new link: the person who
+        registered first may not be the owner. A confirmed email changes nothing; its owner learns about the attempt
+        and gets a link to a new password. A user turned off or a staff member without confirmation gets nothing.
+        Nothing is raised in any case: the caller answers all of them alike, so the answer does not tell who exists.
+        The mails go after the commit to site_url, the root of the site the request came to.
         """
         groups = [TENANT_GROUP, LANDLORD_GROUP] if data["is_landlord"] else [TENANT_GROUP]
         user = User(email=data["email"], first_name=data["first_name"], last_name=data["last_name"])
@@ -33,21 +42,76 @@ class UserService:
         # The model rules run before save(). Email uniqueness is left to the check below and to the database:
         # its unique index decides between two registrations that come at the same moment.
         user.full_clean(validate_unique=False, validate_constraints=False)  # guard: a taken email gets the same 202
-        if self.repository.email_exists(data["email"]):
-            return
+        existing = self.repository.find_by_email(data["email"])
+        if existing is None:
+            self._create(user, groups, site_url)
+        elif can_log_in(existing):
+            transaction.on_commit(partial(send_taken_email_notice, existing, site_url))
+        elif existing.is_active and not (existing.is_staff or existing.is_superuser):
+            self._take_over(existing, user, groups, site_url)
+
+    def _create(self, user: User, groups: list[str], site_url: str) -> None:
+        """Insert the new user with the groups and mail the confirmation link after the commit."""
         try:
             # One transaction: if adding to a group fails, the new user is rolled back too.
             with transaction.atomic():
                 self.repository.create(user)
                 self.repository.add_to_groups(user, groups)
+                transaction.on_commit(partial(send_confirmation, user, site_url))
         except IntegrityError:
-            # Both requests passed email_exists(), the unique index let only one of them in: now the email is
-            # there, and this registration ends like any other with a taken email. Any other database error is
-            # not about the email and stays itself.
-            if self.repository.email_exists(data["email"]):
+            # Both requests found the email free, the unique index let only one of them in: now the email is there,
+            # and this registration ends like any other with a taken email. Any other database error is not about
+            # the email and stays itself.
+            if self.repository.find_by_email(user.email) is not None:
                 return
             raise
         logger.info("User %s registered, groups: %s", user.pk, ", ".join(groups))
+
+    def _take_over(self, existing: User, user: User, groups: list[str], site_url: str) -> None:
+        """Give an unconfirmed user the names, password and role groups of the new registration and a new link.
+
+        The new password hash changes the fingerprint of the account: the links of earlier mails stop working.
+        """
+        existing.first_name, existing.last_name, existing.password = user.first_name, user.last_name, user.password
+        with transaction.atomic():
+            self.repository.update(existing, ["first_name", "last_name", "password", "updated_at"])
+            self.repository.remove_from_groups(existing, set(ROLE_GROUPS) - set(groups))
+            self.repository.add_to_groups(existing, groups)
+            transaction.on_commit(partial(send_confirmation, existing, site_url))
+        logger.info("User %s registered again before the confirmation, groups: %s", existing.pk, ", ".join(groups))
+
+    def confirm_email(self, token: str) -> None:
+        """Confirm the email of the user of a confirmation token; a bad one raises InvalidTokenError."""
+        user = read_token(token, EMAIL_CONFIRMATION)
+        user.email_verified_at = timezone.now()
+        self.repository.update(user, ["email_verified_at", "updated_at"])
+        logger.info("User %s confirmed the email", user.pk)
+
+    def request_password_reset(self, email: str, site_url: str) -> None:
+        """Mail a link to a new password to an active user with this email, confirmed or not; others get nothing.
+
+        Nothing is raised for an unknown email: the caller answers alike, so the answer does not tell who exists.
+        """
+        user = self.repository.find_by_email(email)
+        if user is not None and user.is_active:
+            transaction.on_commit(partial(send_password_reset, user, site_url))
+
+    def reset_password(self, token: str, password: str) -> None:
+        """Set the new password of the user of a reset token and log them out everywhere.
+
+        The link came to the mailbox, so the email counts as confirmed too. Every refresh token goes to the blacklist:
+        whoever logged in with the old password cannot refresh any more. A bad token raises InvalidTokenError.
+        """
+        user = read_token(token, PASSWORD_RESET)
+        user.set_password(password)
+        fields = ["password", "updated_at"]
+        if user.email_verified_at is None:
+            user.email_verified_at = timezone.now()
+            fields.append("email_verified_at")
+        with transaction.atomic():
+            self.repository.update(user, fields)
+            self.repository.revoke_refresh_tokens(user)
+        logger.info("User %s set a new password by the mail link", user.pk)
 
     def update_profile(self, user: User, data: dict[str, Any]) -> User:
         """Save the new first and last name of the user."""

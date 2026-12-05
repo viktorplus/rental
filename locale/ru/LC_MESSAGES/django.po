@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Rental \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 04:40+0100\n"
+"POT-Creation-Date: 2026-12-05 20:55+0100\n"
 "PO-Revision-Date: 2026-12-03 14:44+0100\n"
 "Last-Translator: \n"
 "Language: ru\n"
@@ -358,9 +358,9 @@ msgstr "Брони моих объявлений"
 
 #: apps/bookings/views/bookings.py
 msgid ""
-"Bookings of my listings in pages: requests that wait for an answer first, "
-"in the order they came, then the latest check-in; ?state= as in bookings/, "
-"?listing= leaves one listing."
+"Bookings of my listings in pages: requests that wait for an answer first,"
+" in the order they came, then the latest check-in; ?state= as in "
+"bookings/, ?listing= leaves one listing."
 msgstr ""
 "Брони моих объявлений по страницам: сверху заявки без ответа в порядке "
 "поступления, ниже остальные, поздний заезд сначала; ?state= — как в "
@@ -1340,6 +1340,10 @@ msgstr "Токен отозван"
 msgid "Token has wrong type"
 msgstr "Неверный тип токена"
 
+#: apps/users/errors/__init__.py
+msgid "The link is invalid or has expired."
+msgstr "Ссылка недействительна или устарела."
+
 #: apps/users/models/user.py
 msgid "email address"
 msgstr "адрес электронной почты"
@@ -1355,6 +1359,10 @@ msgstr "фамилия"
 #: apps/users/models/user.py
 msgid "landlord verified at"
 msgstr "арендодатель проверен"
+
+#: apps/users/models/user.py
+msgid "email verified at"
+msgstr "email подтверждён"
 
 #: apps/users/models/user.py
 msgid "User"
@@ -1375,6 +1383,10 @@ msgstr "Это может сделать только арендодатель."
 #: apps/users/serializers/auth.py
 msgid "Passwords do not match"
 msgstr "Пароли не совпадают"
+
+#: apps/users/serializers/auth.py
+msgid "The part of the mail link after token=."
+msgstr "Часть ссылки из письма после token=."
 
 #: apps/users/serializers/auth.py
 msgid ""
@@ -1400,9 +1412,89 @@ msgstr ""
 "Подтвердил ли администратор арендодателя: до этого объявлений нет в "
 "каталоге."
 
+#: apps/users/services/mails.py
+msgid "Confirm your email"
+msgstr "Подтвердите email"
+
+#: apps/users/services/mails.py
+#, python-format
+msgid ""
+"Open the link to confirm your email:\n"
+"%(link)s\n"
+"\n"
+"The link works once, for %(hours)d hours. If you did not register, ignore"
+" this mail.\n"
+msgstr ""
+"Откройте ссылку, чтобы подтвердить email:\n"
+"%(link)s\n"
+"\n"
+"Ссылка действует один раз, %(hours)d ч. Если вы не регистрировались, "
+"просто проигнорируйте это письмо.\n"
+
+#: apps/users/services/mails.py
+msgid "Registration with your email"
+msgstr "Регистрация с вашим email"
+
+#: apps/users/services/mails.py
+#, python-format
+msgid ""
+"Someone tried to register with your email; your account stays as it was. "
+"If it was you and you forgot the password, set a new one by the link:\n"
+"%(link)s\n"
+"\n"
+"The link works once, for %(minutes)d minutes. Otherwise ignore this mail."
+"\n"
+msgstr ""
+"Кто-то пытался зарегистрироваться с вашим email; ваша учётная запись не "
+"изменилась. Если это были вы и вы забыли пароль, задайте новый по ссылке:"
+"\n"
+"%(link)s\n"
+"\n"
+"Ссылка действует один раз, %(minutes)d мин. Иначе просто проигнорируйте "
+"это письмо.\n"
+
+#: apps/users/services/mails.py
+msgid "New password"
+msgstr "Новый пароль"
+
+#: apps/users/services/mails.py
+#, python-format
+msgid ""
+"Open the link to set a new password:\n"
+"%(link)s\n"
+"\n"
+"The link works once, for %(minutes)d minutes. If you did not ask for it, "
+"ignore this mail: the password stays as it was.\n"
+msgstr ""
+"Откройте ссылку, чтобы задать новый пароль:\n"
+"%(link)s\n"
+"\n"
+"Ссылка действует один раз, %(minutes)d мин. Если вы не запрашивали новый "
+"пароль, проигнорируйте это письмо: пароль останется прежним.\n"
+
 #: apps/users/views/auth.py
-msgid "Registration accepted. Log in with your email and password."
-msgstr "Регистрация принята. Войдите по email и паролю."
+msgid ""
+"Registration accepted. Open the link in the mail to confirm the email, "
+"then log in."
+msgstr ""
+"Регистрация принята. Откройте ссылку из письма, чтобы подтвердить email, "
+"затем войдите."
+
+#: apps/users/views/auth.py
+msgid "Email confirmed. Log in with your email and password."
+msgstr "Email подтверждён. Войдите по email и паролю."
+
+#: apps/users/views/auth.py
+msgid ""
+"If an active account has this email, a link to set a new password has "
+"been sent to it."
+msgstr ""
+"Если у активной учётной записи такой email, на него отправлена ссылка для"
+" нового пароля."
+
+#: apps/users/views/auth.py
+msgid "Password changed. Log in with the new password."
+msgstr "Пароль изменён. Войдите с новым паролем."
 
 #: apps/users/views/auth.py
 msgid "Register"
@@ -1411,12 +1503,78 @@ msgstr "Зарегистрироваться"
 #: apps/users/views/auth.py
 msgid ""
 "Registration: the password twice. A free and a taken email get the same "
-"202 without a profile; tokens come from login. An attempt over the "
-"registration limit in a minute gets 429, for any email."
+"202 without a profile. A new user gets a mail with a link to confirm the "
+"email and may log in after it; a second registration before the "
+"confirmation replaces the data and sends a new link; the owner of a "
+"confirmed email gets a link to a new password instead. An attempt over "
+"the registration limit in a minute gets 429, for any email."
 msgstr ""
-"Регистрация: пароль вводится дважды. Свободный и занятый email получают "
-"одинаковый ответ 202 без профиля; токены даёт вход. Попытка сверх лимита "
-"регистраций в минуту получает 429 при любом email."
+"Регистрация: пароль дважды. Свободный и занятый email получают одинаковый"
+" 202 без профиля. Новый пользователь получает письмо со ссылкой для "
+"подтверждения email и может войти после неё; повторная регистрация до "
+"подтверждения заменяет данные и отправляет новую ссылку; владелец "
+"подтверждённого email вместо этого получает ссылку на новый пароль. "
+"Попытка сверх лимита регистраций в минуту получает 429 для любого email."
+
+#: apps/users/views/auth.py
+msgid "Confirm the email"
+msgstr "Подтвердить email"
+
+#: apps/users/views/auth.py
+msgid ""
+"The token comes from the link of the confirmation mail, https://<site"
+">/#/confirm-email?token=<token>: the part after token=. The page of the "
+"site sends it here itself; from Swagger or Postman copy it from the link."
+" A link works once and for EMAIL_CONFIRMATION_HOURS. A used, broken, "
+"foreign or expired token gets 400 invalid_token; an attempt over the "
+"limit in a minute gets 429."
+msgstr ""
+"Токен берётся из ссылки письма подтверждения, https://<site>/#/confirm-"
+"email?token=<token>: часть после token=. Страница сайта отправляет его "
+"сюда сама; для Swagger или Postman скопируйте его из ссылки. Ссылка "
+"действует один раз и EMAIL_CONFIRMATION_HOURS. Использованный, "
+"испорченный, чужой или истёкший токен получает 400 invalid_token; попытка"
+" сверх лимита в минуту получает 429."
+
+#: apps/users/views/auth.py
+msgid "Ask for a new password"
+msgstr "Запросить новый пароль"
+
+#: apps/users/views/auth.py
+msgid ""
+"Any email gets the same 202. An active user with this email, confirmed or"
+" not, gets a mail with a link to a new password, https://<site>/#/new-"
+"password?token=<token>; it works once and for PASSWORD_RESET_MINUTES. "
+"This address and auth/password-reset/confirm/ share one limit; an attempt"
+" over it in a minute gets 429."
+msgstr ""
+"Любой email получает одинаковый 202. Активный пользователь с этим email, "
+"подтверждённым или нет, получает письмо со ссылкой на новый пароль, "
+"https://<site>/#/new-password?token=<token>; она действует один раз и "
+"PASSWORD_RESET_MINUTES. У этого адреса и auth/password-reset/confirm/ "
+"один общий лимит; попытка сверх него в минуту получает 429."
+
+#: apps/users/views/auth.py
+msgid "Set a new password"
+msgstr "Задать новый пароль"
+
+#: apps/users/views/auth.py
+msgid ""
+"The token comes from the link of the mail, https://<site>/#/new-"
+"password?token=<token>: the part after token=. The password twice, "
+"checked as at registration (400 on password2 or password). The new "
+"password confirms the email too and logs the user out everywhere: every "
+"refresh token goes to the blacklist. A used, broken, foreign or expired "
+"token gets 400 invalid_token; an attempt over the limit in a minute gets "
+"429."
+msgstr ""
+"Токен берётся из ссылки письма, https://<site>/#/new-"
+"password?token=<token>: часть после token=. Пароль дважды, проверяется "
+"как при регистрации (400 на password2 или password). Новый пароль заодно "
+"подтверждает email и выводит пользователя отовсюду: все refresh-токены "
+"попадают в чёрный список. Использованный, испорченный, чужой или истёкший"
+" токен получает 400 invalid_token; попытка сверх лимита в минуту получает"
+" 429."
 
 #: apps/users/views/auth.py
 msgid "Log in"
@@ -1425,12 +1583,14 @@ msgstr "Войти"
 #: apps/users/views/auth.py
 msgid ""
 "Login by email and password: a pair of tokens in the body. A wrong "
-"password and an unknown email get the same 401 no_active_account; an "
-"attempt over the login limit in a minute gets 429."
+"password, an unknown email, an email not confirmed yet and an account "
+"turned off get the same 401 no_active_account; an attempt over the login "
+"limit in a minute gets 429."
 msgstr ""
-"Вход по email и паролю: пара токенов в теле ответа. Неверный пароль и "
-"неизвестный email получают одинаковый ответ 401 no_active_account; "
-"попытка сверх лимита входов в минуту — 429."
+"Вход по email и паролю: пара токенов в теле. Неверный пароль, неизвестный"
+" email, ещё не подтверждённый email и отключённая учётная запись получают"
+" одинаковый 401 no_active_account; попытка сверх лимита входа в минуту "
+"получает 429."
 
 #: apps/users/views/auth.py
 msgid "Refresh the tokens"

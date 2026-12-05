@@ -208,6 +208,11 @@ class AddUserFormTests(TestCase):
         self.assertEqual((user.first_name, user.last_name), ("Anna", "Berg"))
         self.assertTrue(user.check_password(PASSWORD))
 
+    def test_added_user_has_the_email_confirmed(self) -> None:
+        """An administrator wrote the email: the new user logs in without a confirmation link."""
+        self.post_user()
+        self.assertIsNotNone(User.objects.get(email="anna@example.com").email_verified_at)
+
     def test_form_without_last_name_is_refused(self) -> None:
         """Without a last name the form shows an error on last_name and creates nobody."""
         response = self.post_user(last_name="")
