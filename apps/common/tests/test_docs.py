@@ -4,6 +4,7 @@ import json
 import re
 import uuid
 from io import StringIO
+from pathlib import Path
 from typing import Any
 
 from django.conf import settings
@@ -14,6 +15,7 @@ from django.urls import resolve, reverse
 from apps.common.errors.handlers import api_not_found
 
 COLLECTION = settings.BASE_DIR / "docs" / "postman" / "rental.postman_collection.json"
+RULES_COLLECTION = COLLECTION.with_name("rental-rules.postman_collection.json")
 README = settings.BASE_DIR / "README.md"
 DOCS_ADDRESSES = {"schema/", "docs/", "schema/redoc/"}
 OPERATIONS = ("get", "post", "put", "patch", "delete")
@@ -26,7 +28,7 @@ def schema_operations(client: Any) -> dict[tuple[str, str], dict[str, Any]]:
             for path, methods in paths.items() for method, operation in methods.items() if method in OPERATIONS}
 
 
-def collection_requests() -> list[tuple[str, str, str]]:
+def collection_requests(collection: Path = COLLECTION) -> list[tuple[str, str, str]]:
     """Return (METHOD, address under base_url with {pk} for variables, name) of every request of the collection."""
     found = []
 
@@ -39,7 +41,7 @@ def collection_requests() -> list[tuple[str, str, str]]:
             raw = item["request"]["url"]["raw"].removeprefix("{{base_url}}/").split("?")[0]
             found.append((item["request"]["method"], re.sub(r"\{\{\w+\}\}", "{pk}", raw), item["name"]))
 
-    walk(json.loads(COLLECTION.read_text(encoding="utf-8"))["item"])
+    walk(json.loads(collection.read_text(encoding="utf-8"))["item"])
     return found
 
 
@@ -129,8 +131,8 @@ class DocsMatchCodeTests(SimpleTestCase):
                          "addresses without a request in the collection")
 
     def test_every_collection_path_resolves(self) -> None:
-        """Each address of the collection is a real route, not the common 404 of an unknown address."""
-        for method, path, name in collection_requests():
+        """Each address of the collections is a real route, not the common 404 of an unknown address."""
+        for method, path, name in collection_requests() + collection_requests(RULES_COLLECTION):
             with self.subTest(request=name):
                 match = resolve("/api/v1/" + path.replace("{pk}", str(uuid.uuid4())))
                 self.assertIsNot(match.func, api_not_found, f"{method} {path}")
@@ -145,6 +147,16 @@ class DocsMatchCodeTests(SimpleTestCase):
                 with self.subTest(request=request["name"]):
                     tests = [event for event in request["event"] if event["listen"] == "test"]
                     self.assertIn("pm.test(", "".join(line for event in tests for line in event["script"]["exec"]))
+
+    def test_every_request_of_the_rules_collection_checks_its_answer(self) -> None:
+        """Each request of the collection of rules checks the status of its answer; the collection has no password."""
+        collection = json.loads(RULES_COLLECTION.read_text(encoding="utf-8"))
+        self.assertEqual([item["value"] for item in collection["variable"] if item["key"] == "password"], [""])
+        for request in (request for folder in collection["item"] for request in folder["item"]):
+            with self.subTest(request=request["name"]):
+                tests = [event for event in request["event"] if event["listen"] == "test"]
+                self.assertIn("pm.response.to.have.status(",
+                              "".join(line for event in tests for line in event["script"]["exec"]))
 
 
 class SchemaDescriptionTests(SimpleTestCase):
