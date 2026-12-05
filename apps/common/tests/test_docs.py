@@ -1,5 +1,6 @@
 """Tests of the API docs: the OpenAPI schema, Swagger and ReDoc."""
 
+import importlib
 import json
 import re
 import uuid
@@ -52,6 +53,17 @@ def readme_api_addresses() -> set[str]:
     first_cells = [line.split("|")[1] for line in table.splitlines() if line.startswith("| `")]
     return {re.sub(r"\?.*", "", span) for cell in first_cells for span in re.findall(r"`([^`]+)`", cell)
             if re.fullmatch(r"[a-z][\w/{}-]*/(\?\w+=)?", span)}
+
+
+def readme_limit_rows() -> list[tuple[list[str], str]]:
+    """Return the rows of the "Лимиты" section of the README: (the names of the first column, the last column)."""
+    section = README.read_text(encoding="utf-8").split("\n### Лимиты\n", 1)[1].split("\n### ", 1)[0]
+    rows = []
+    for line in section.splitlines():
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if line.startswith("| `"):
+            rows.append((re.findall(r"`([^`]+)`", cells[0]), cells[-1]))
+    return rows
 
 
 class ApiDocsTests(SimpleTestCase):
@@ -129,6 +141,25 @@ class DocsMatchCodeTests(SimpleTestCase):
         in_schema = {(method, re.sub(r"\{\w+\}", "{pk}", path)) for method, path in schema_operations(self.client)}
         self.assertEqual(in_schema - in_collection, set(),
                          "addresses without a request in the collection")
+
+    def test_readme_limits_name_what_the_code_has(self) -> None:
+        """The "Лимиты" section names only constants of the file of their row and every throttle rate of the settings.
+
+        A row whose last column is a file (`apps/bookings/constants/`, `config/settings.py`) names its constants; a row
+        of the table of rates names one scope of DEFAULT_THROTTLE_RATES. A removed constant or a new rate fails here.
+        """
+        rates = settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
+        wrong, scopes = [], set()
+        for names, last in readme_limit_rows():
+            path = re.fullmatch(r"`([\w/]+?)(?:\.py|/)`", last)
+            if path is None:
+                scopes.update(names)
+                continue
+            module = importlib.import_module(path.group(1).replace("/", "."))
+            known = set(vars(module)) | set(getattr(module, "REST_FRAMEWORK", {}))
+            wrong += [f"{name} in {last}" for name in names if name not in known]
+        self.assertEqual(wrong, [], "README names constants that the code does not have")
+        self.assertEqual(scopes, set(rates), "the README rates differ from DEFAULT_THROTTLE_RATES")
 
     def test_every_collection_path_resolves(self) -> None:
         """Each address of the collections is a real route, not the common 404 of an unknown address."""

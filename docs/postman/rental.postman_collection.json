@@ -300,6 +300,7 @@
                 "exec": [
                   "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
                   "if (pm.response.code === 201) {",
+                  "    pm.test(\"can_cancel is true\", () => pm.expect(pm.response.json().can_cancel).to.eql(true));",
                   "    pm.collectionVariables.set(\"booking_pk\", pm.response.json().id);",
                   "}"
                 ]
@@ -319,7 +320,7 @@
                 ""
               ]
             },
-            "description": "A pending booking of the tenant on the listing from listing_pk: the pre-request script puts check-in 30 days ahead, 3 nights. Own listing 403 own_listing, MAX_PENDING_BOOKINGS pending requests already 409 pending_limit_reached, taken dates 409 dates_unavailable. The test script saves the id into booking_pk.",
+            "description": "A pending booking of the tenant on the listing from listing_pk: the pre-request script puts check-in 30 days ahead, 3 nights. Own listing 403 own_listing, MAX_PENDING_BOOKINGS pending requests already 409 pending_limit_reached, taken dates 409 dates_unavailable. can_cancel: true, the tenant may still cancel it. The test script saves the id into booking_pk.",
             "body": {
               "mode": "raw",
               "raw": "{\"listing\": \"{{listing_pk}}\", \"start_date\": \"{{start_date}}\", \"end_date\": \"{{end_date}}\", \"guests\": 1}",
@@ -616,7 +617,141 @@
                 ""
               ]
             },
-            "description": "A new user, the password twice. 202 with one sentence, no profile and no tokens: log in after it. A taken email gets the same 202 and changes nothing. More registrations in a minute from one address than the register rate of DEFAULT_THROTTLE_RATES allows: 429, for any email."
+            "description": "A new user, the password twice. 202 with one sentence, no profile and no tokens, for a free, an unconfirmed and a confirmed email alike. A free email gets a mail with the link <site>/#/confirm-email?token=<token>: send the token with confirm-email, then log in. Registering again on an unconfirmed email replaces the names, the password and the role and voids the old links; a confirmed email changes nothing, its owner gets a link to a new password. More registrations in a minute from one address than the register rate of DEFAULT_THROTTLE_RATES allows: 429, for any email."
+          },
+          "response": []
+        },
+        {
+          "name": "confirm-email",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Without a token from a mail the site answers 400.",
+                  "const expected = pm.collectionVariables.get(\"confirm_token\") ? 200 : 400;",
+                  "pm.test(\"status is \" + expected, () => pm.response.to.have.status(expected));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"token\": \"{{confirm_token}}\", \"password\": \"{{password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/confirm-email/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "confirm-email",
+                ""
+              ]
+            },
+            "description": "Confirms the email of register: the token of the mail link (variable confirm_token) and the password of the registration. 200, then login works. A wrong, foreign, expired or used token and a wrong password: 400 invalid_token. The link works once and lives EMAIL_CONFIRMATION_HOURS hours. No mail server (SMTP_HOST empty): Django prints the mail to its console, the runserver window or docker compose logs web, as quoted-printable: =3D is the sign =, a = at the end of a line is a line break; join the lines of the link without it and take what follows token=3D."
+          },
+          "response": []
+        },
+        {
+          "name": "password-reset",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 202\", () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"anna@example.com\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/password-reset/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "password-reset",
+                ""
+              ]
+            },
+            "description": "Forgot the password: 202 for any email. The owner of the email, unless the account is turned off, gets a mail with the link <site>/#/new-password?token=<token>; it works once and lives PASSWORD_RESET_MINUTES minutes. More requests in a minute from one address than the password_reset rate of DEFAULT_THROTTLE_RATES allows (the rate is shared with password-reset confirm): 429."
+          },
+          "response": []
+        },
+        {
+          "name": "password-reset confirm",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Without a token from a mail the site answers 400.",
+                  "const expected = pm.collectionVariables.get(\"reset_token\") ? 200 : 400;",
+                  "pm.test(\"status is \" + expected, () => pm.response.to.have.status(expected));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"token\": \"{{reset_token}}\", \"password\": \"{{password}}\", \"password2\": \"{{password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/password-reset/confirm/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "password-reset",
+                "confirm",
+                ""
+              ]
+            },
+            "description": "Sets the new password: the token of the mail link (variable reset_token) and the password twice, checked as at registration. 200: the password is changed, the email is confirmed, every refresh token of the user is revoked. A wrong, foreign, expired or used token: 400 invalid_token. No mail server (SMTP_HOST empty): Django prints the mail to its console, the runserver window or docker compose logs web, as quoted-printable: =3D is the sign =, a = at the end of a line is a line break; join the lines of the link without it and take what follows token=3D."
           },
           "response": []
         },
@@ -934,7 +1069,7 @@
                 }
               ]
             },
-            "description": "My bookings as a tenant in pages, the latest check-in first; can_review tells whether reviews/ accepts a new review of the stay now."
+            "description": "My bookings as a tenant in pages, the latest check-in first; can_review tells whether reviews/ accepts a new review of the stay now, can_cancel whether cancel/ still accepts the cancellation."
           },
           "response": []
         },
@@ -1424,6 +1559,16 @@
       "key": "review_pk",
       "value": "",
       "description": "The id of a review: review create saves it."
+    },
+    {
+      "key": "confirm_token",
+      "value": "",
+      "description": "The token of the confirmation link: the part after token= of the link in the mail. Fill it in yourself after register."
+    },
+    {
+      "key": "reset_token",
+      "value": "",
+      "description": "The token of the new password link: the part after token= of the link in the mail. Fill it in yourself after password-reset."
     }
   ]
 }

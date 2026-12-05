@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Rental: права и ограничения",
-    "description": "Проверяет права и ограничения сайта на демо-данных команды seed.\n\n1. Впишите в переменные коллекции base_url и password.\n2. Нажмите Run: папки идут по порядку, номера запросов — порядок показа.\n\nПроверка работает на своём объявлении и убирает его за собой. Папка 11 запускается отдельно.",
+    "description": "Проверяет права и ограничения сайта на демо-данных команды seed.\n\n1. Впишите в переменные коллекции base_url и password.\n2. Нажмите Run: папки идут по порядку, номера запросов — порядок показа.\n\nПроверка работает на своём объявлении и убирает его за собой. Новых людей и отзывов повторный запуск не оставляет: регистрация n1@x.xx заменяет ту же неподтверждённую запись, отзыв пишется один раз на базу, дальше проверяется он же. Арендатор t12 один раз становится арендодателем без подтверждения. Папка 11 запускается отдельно.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -1282,7 +1282,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"first_name\": \"Nora\",\n  \"last_name\": \"Neumann\",\n  \"email\": \"n{{new_number}}@x.xx\",\n  \"password\": \"12345678\",\n  \"password2\": \"12345678\"\n}",
+              "raw": "{\n  \"first_name\": \"Nora\",\n  \"last_name\": \"Neumann\",\n  \"email\": \"n1@x.xx\",\n  \"password\": \"12345678\",\n  \"password2\": \"12345678\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1335,7 +1335,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"first_name\": \"Nora\",\n  \"last_name\": \"Neumann\",\n  \"email\": \"n{{new_number}}@x.xx\",\n  \"password\": \"Rental-{{password}}-2026\",\n  \"password2\": \"another-password-2026\"\n}",
+              "raw": "{\n  \"first_name\": \"Nora\",\n  \"last_name\": \"Neumann\",\n  \"email\": \"n1@x.xx\",\n  \"password\": \"Rental-{{password}}-2026\",\n  \"password2\": \"another-password-2026\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1361,10 +1361,6 @@
                   "    pm.test(\"Регистрация принята: 202\", () => {",
                   "        pm.response.to.have.status(202);",
                   "    });",
-                  "    if (pm.response.code !== 202) {",
-                  "        // Nobody to log in at 3.10, which would come back here without end: stop the run.",
-                  "        pm.execution.setNextRequest(null);",
-                  "    }",
                   "}"
                 ]
               }
@@ -1384,13 +1380,13 @@
                 ""
               ]
             },
-            "description": "Регистрация новых людей открыта всем.\n\nОтвет сайта: 202.",
+            "description": "Регистрация открыта всем. На почту n1@x.xx уходит ссылка для подтверждения; повторный запуск заменяет ту же неподтверждённую запись, новых людей не появляется.\n\nОтвет сайта: 202.",
             "auth": {
               "type": "noauth"
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"first_name\": \"Nora\",\n  \"last_name\": \"Neumann\",\n  \"email\": \"n{{new_number}}@x.xx\",\n  \"password\": \"Rental-{{password}}-2026\",\n  \"password2\": \"Rental-{{password}}-2026\"\n}",
+              "raw": "{\n  \"first_name\": \"Nora\",\n  \"last_name\": \"Neumann\",\n  \"email\": \"n1@x.xx\",\n  \"password\": \"Rental-{{password}}-2026\",\n  \"password2\": \"Rental-{{password}}-2026\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1435,7 +1431,7 @@
                 ""
               ]
             },
-            "description": "Ответ тот же, что для свободной почты; сам t2 не меняется.\n\nОтвет сайта: 202.",
+            "description": "Ответ тот же, что для свободной почты; сам t2 не меняется, ему уходит письмо со ссылкой на новый пароль.\n\nОтвет сайта: 202.",
             "auth": {
               "type": "noauth"
             },
@@ -1452,7 +1448,7 @@
           "response": []
         },
         {
-          "name": "3.10 Вход нового пользователя",
+          "name": "3.10 Вход до подтверждения почты",
           "event": [
             {
               "listen": "test",
@@ -1463,15 +1459,11 @@
                   "    // Too many attempts in a minute: wait as long as the site asks, then send it again.",
                   "    setTimeout(() => {}, (Number(pm.response.headers.get(\"Retry-After\")) + 1) * 1000);",
                   "    pm.execution.setNextRequest(pm.info.requestName);",
-                  "} else if (pm.response.code === 401) {",
-                  "    // n1 has another password, or an administrator has verified this landlord: take n2, and so on.",
-                  "    pm.collectionVariables.set(\"new_number\", Number(pm.collectionVariables.get(\"new_number\")) + 1);",
-                  "    pm.execution.setNextRequest(\"3.8 Регистрация\");",
                   "} else {",
-                  "    pm.test(\"Новый пользователь вошёл: 200\", () => {",
-                  "        pm.response.to.have.status(200);",
+                  "    pm.test(\"Без подтверждения почты не войти: 401\", () => {",
+                  "        pm.response.to.have.status(401);",
+                  "        pm.expect(pm.response.json().code).to.eql(\"no_active_account\");",
                   "    });",
-                  "    pm.collectionVariables.set(\"new_token\", pm.response.json().access);",
                   "}"
                 ]
               }
@@ -1491,13 +1483,13 @@
                 ""
               ]
             },
-            "description": "После регистрации человек входит своей почтой и паролем.\n\nОтвет сайта: 200.",
+            "description": "Ссылку из письма ещё никто не открыл: вход отвечает так же, как на неверный пароль, и не выдаёт, есть ли такой человек.\n\nОтвет сайта: 401 `no_active_account`.",
             "auth": {
               "type": "noauth"
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"n{{new_number}}@x.xx\",\n  \"password\": \"Rental-{{password}}-2026\"\n}",
+              "raw": "{\n  \"email\": \"n1@x.xx\",\n  \"password\": \"Rental-{{password}}-2026\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1508,24 +1500,278 @@
           "response": []
         },
         {
-          "name": "3.11 Новый пользователь становится арендодателем",
+          "name": "3.11 Подтверждение с неверным токеном",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "if (pm.response.json().landlord_verified) {",
-                  "    // n1 has another password, or an administrator has verified this landlord: take n2, and so on.",
-                  "    pm.collectionVariables.set(\"new_number\", Number(pm.collectionVariables.get(\"new_number\")) + 1);",
-                  "    pm.execution.setNextRequest(\"3.8 Регистрация\");",
+                  "if (pm.response.code === 429) {",
+                  "    // Too many attempts in a minute: wait as long as the site asks, then send it again.",
+                  "    setTimeout(() => {}, (Number(pm.response.headers.get(\"Retry-After\")) + 1) * 1000);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
                   "} else {",
-                  "    pm.test(\"Арендатор стал арендодателем, ещё не подтверждённым: 200\", () => {",
-                  "        pm.response.to.have.status(200);",
-                  "        pm.expect(pm.response.json().is_landlord).to.eql(true);",
-                  "        pm.expect(pm.response.json().landlord_verified).to.eql(false);",
+                  "    pm.test(\"Неверный токен подтверждения: 400\", () => {",
+                  "        pm.response.to.have.status(400);",
+                  "        pm.expect(pm.response.json().code).to.eql(\"invalid_token\");",
                   "    });",
                   "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/confirm-email/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "confirm-email",
+                ""
+              ]
+            },
+            "description": "Токен берут из ссылки письма; неверный, чужой, истёкший или уже использованный токен получают один ответ.\n\nОтвет сайта: 400 `invalid_token`.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"wrong-token\",\n  \"password\": \"Rental-{{password}}-2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "3.12 Забыли пароль: почта t2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 429) {",
+                  "    // Too many attempts in a minute: wait as long as the site asks, then send it again.",
+                  "    setTimeout(() => {}, (Number(pm.response.headers.get(\"Retry-After\")) + 1) * 1000);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.test(\"Запрос нового пароля принят: 202\", () => {",
+                  "        pm.response.to.have.status(202);",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/password-reset/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "password-reset",
+                ""
+              ]
+            },
+            "description": "t2 получает письмо со ссылкой на новый пароль; пока он её не открыл, пароль прежний.\n\nОтвет сайта: 202.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"t2@x.xx\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "3.13 Забыли пароль: неизвестная почта",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 429) {",
+                  "    // Too many attempts in a minute: wait as long as the site asks, then send it again.",
+                  "    setTimeout(() => {}, (Number(pm.response.headers.get(\"Retry-After\")) + 1) * 1000);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.test(\"Неизвестная почта получает тот же ответ: 202\", () => {",
+                  "        pm.response.to.have.status(202);",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/password-reset/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "password-reset",
+                ""
+              ]
+            },
+            "description": "Ответ тот же, что для почты t2: по нему не узнать, есть ли такой человек.\n\nОтвет сайта: 202.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"nobody@x.xx\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "3.14 Новый пароль по неверному токену",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 429) {",
+                  "    // Too many attempts in a minute: wait as long as the site asks, then send it again.",
+                  "    setTimeout(() => {}, (Number(pm.response.headers.get(\"Retry-After\")) + 1) * 1000);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.test(\"Неверный токен нового пароля: 400\", () => {",
+                  "        pm.response.to.have.status(400);",
+                  "        pm.expect(pm.response.json().code).to.eql(\"invalid_token\");",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/password-reset/confirm/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "password-reset",
+                "confirm",
+                ""
+              ]
+            },
+            "description": "Новый пароль ставится только по токену из письма.\n\nОтвет сайта: 400 `invalid_token`.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"wrong-token\",\n  \"password\": \"Rental-{{password}}-2026\",\n  \"password2\": \"Rental-{{password}}-2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "3.15 Вход: арендатор t12",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 429) {",
+                  "    // Too many attempts in a minute: wait as long as the site asks, then send it again.",
+                  "    setTimeout(() => {}, (Number(pm.response.headers.get(\"Retry-After\")) + 1) * 1000);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.test(\"Вход по почте и паролю: 200\", () => {",
+                  "        pm.response.to.have.status(200);",
+                  "    });",
+                  "    pm.collectionVariables.set(\"t12_token\", pm.response.json().access);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/login/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login",
+                ""
+              ]
+            },
+            "description": "t12 — арендатор; дальше он сам берёт роль арендодателя.\n\nОтвет сайта: 200.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"t12@x.xx\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "3.16 t12 становится арендодателем",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Арендатор стал арендодателем, ещё не подтверждённым: 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().is_landlord).to.eql(true);",
+                  "    // true: a moderator has verified t12 in the admin; the checks 3.19 and 3.20 need him unverified.",
+                  "    pm.expect(pm.response.json().landlord_verified).to.eql(false);",
+                  "});"
                 ]
               }
             }
@@ -1544,13 +1790,13 @@
                 ""
               ]
             },
-            "description": "Роль арендодателя человек берёт сам, а подтверждает его администратор.\n\nОтвет сайта: 200.",
+            "description": "Роль арендодателя человек берёт сам, а подтверждает его модератор. Повторный запуск получает тот же ответ: роль уже есть, подтверждения нет.\n\nОтвет сайта: 200.",
             "auth": {
               "type": "bearer",
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{new_token}}",
+                  "value": "{{t12_token}}",
                   "type": "string"
                 }
               ]
@@ -1559,7 +1805,7 @@
           "response": []
         },
         {
-          "name": "3.12 Стать арендодателем ещё раз",
+          "name": "3.17 Стать арендодателем ещё раз",
           "event": [
             {
               "listen": "test",
@@ -1594,7 +1840,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{new_token}}",
+                  "value": "{{t12_token}}",
                   "type": "string"
                 }
               ]
@@ -1603,7 +1849,7 @@
           "response": []
         },
         {
-          "name": "3.13 Неподтверждённый создаёт объявление",
+          "name": "3.18 Неподтверждённый создаёт объявление",
           "event": [
             {
               "listen": "test",
@@ -1643,14 +1889,14 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{new_token}}",
+                  "value": "{{t12_token}}",
                   "type": "string"
                 }
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Тестовое объявление\",\n  \"description\": \"Создано проверкой правил и удаляется в её конце.\",\n  \"price\": \"50.00\",\n  \"rooms\": 1,\n  \"max_guests\": 2,\n  \"housing_type\": \"apartment\",\n  \"address\": {\n    \"city\": \"{{city_pk}}\",\n    \"street\": \"Unter den Linden\",\n    \"house_number\": \"5\",\n    \"apartment\": \"N{{new_number}}\",\n    \"postal_code\": \"10117\"\n  }\n}",
+              "raw": "{\n  \"title\": \"Тестовое объявление\",\n  \"description\": \"Создано проверкой правил и удаляется в её конце.\",\n  \"price\": \"50.00\",\n  \"rooms\": 1,\n  \"max_guests\": 2,\n  \"housing_type\": \"apartment\",\n  \"address\": {\n    \"city\": \"{{city_pk}}\",\n    \"street\": \"Unter den Linden\",\n    \"house_number\": \"5\",\n    \"apartment\": \"T12\",\n    \"postal_code\": \"10117\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1661,7 +1907,7 @@
           "response": []
         },
         {
-          "name": "3.14 Гость открывает его объявление",
+          "name": "3.19 Гость открывает его объявление",
           "event": [
             {
               "listen": "test",
@@ -1698,7 +1944,7 @@
           "response": []
         },
         {
-          "name": "3.15 Арендатор бронирует его жильё",
+          "name": "3.20 Арендатор бронирует его жильё",
           "event": [
             {
               "listen": "test",
@@ -1750,7 +1996,7 @@
           "response": []
         },
         {
-          "name": "3.16 Сам он своё объявление видит",
+          "name": "3.21 Сам он своё объявление видит",
           "event": [
             {
               "listen": "test",
@@ -1786,7 +2032,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{new_token}}",
+                  "value": "{{t12_token}}",
                   "type": "string"
                 }
               ]
@@ -2892,7 +3138,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{new_token}}",
+                  "value": "{{t12_token}}",
                   "type": "string"
                 }
               ]
@@ -2943,7 +3189,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{new_token}}",
+                  "value": "{{t12_token}}",
                   "type": "string"
                 }
               ]
@@ -2994,7 +3240,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{new_token}}",
+                  "value": "{{t12_token}}",
                   "type": "string"
                 }
               ]
@@ -3046,7 +3292,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{new_token}}",
+                  "value": "{{t12_token}}",
                   "type": "string"
                 }
               ]
@@ -3563,6 +3809,7 @@
                 "exec": [
                   "pm.test(\"Отменённая бронь освободила даты: 201\", () => {",
                   "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().can_cancel).to.eql(true);",
                   "});",
                   "pm.collectionVariables.set(\"booking_pk\", pm.response.json().id);"
                 ]
@@ -3582,7 +3829,7 @@
                 ""
               ]
             },
-            "description": "Даты отменённой брони снова свободны.\n\nОтвет сайта: 201.",
+            "description": "Даты отменённой брони снова свободны. До заезда больше суток: can_cancel — true, кнопка отмены видна.\n\nОтвет сайта: 201.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -3669,6 +3916,7 @@
                 "exec": [
                   "pm.test(\"Заехать можно в тот же день: 201\", () => {",
                   "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().can_cancel).to.eql(false);",
                   "});",
                   "pm.collectionVariables.set(\"booking_pk\", pm.response.json().id);"
                 ]
@@ -3688,7 +3936,7 @@
                 ""
               ]
             },
-            "description": "Заезд сегодня разрешён.\n\nОтвет сайта: 201.",
+            "description": "Заезд сегодня разрешён. Срок отмены для арендатора уже прошёл: can_cancel — false, кнопки отмены нет.\n\nОтвет сайта: 201.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -4953,7 +5201,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{new_token}}",
+                  "value": "{{t12_token}}",
                   "type": "string"
                 }
               ]
@@ -5314,12 +5562,17 @@
                   "pm.test(\"Список завершённых броней: 200\", () => {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const stay = pm.response.json().results.find((item) => item.can_review);",
+                  "const stays = pm.response.json().results;",
+                  "const fresh = stays.find((item) => item.can_review);",
+                  "// Never edited live reviews: one of them may be the final review an earlier run left (9.9).",
+                  "const reviewed = stays.filter((item) => item.review && !item.review.edited_at);",
                   "const tried = Number(pm.variables.get(\"tried\") || 0) + 1;",
                   "pm.variables.set(\"tried\", tried);",
-                  "if (stay) {",
-                  "    pm.collectionVariables.set(\"review_booking_pk\", stay.id);",
-                  "} else {",
+                  "const takeFresh = () => {",
+                  "    if (fresh) {",
+                  "        pm.collectionVariables.set(\"review_booking_pk\", fresh.id);",
+                  "        return;",
+                  "    }",
                   "    // Nothing to review here: the next tenant of t2-t12; t1 is left for a show by hand.",
                   "    const next = Number(pm.collectionVariables.get(\"review_number\")) + 1;",
                   "    pm.collectionVariables.set(\"review_number\", next > 12 ? 2 : next);",
@@ -5329,7 +5582,32 @@
                   "        pm.test.skip(\"Ни у кого из t2–t12 нет проживания без отзыва: папка 9 пропущена\", () => {});",
                   "        pm.execution.setNextRequest(\"10.1 Объявление проверки ещё есть?\");",
                   "    }",
-                  "}"
+                  "};",
+                  "// PATCH without fields changes nothing: 200 for a review that may still be edited, 409 for a final one.",
+                  "const probe = (index) => {",
+                  "    if (index >= reviewed.length) {",
+                  "        takeFresh();",
+                  "        return;",
+                  "    }",
+                  "    pm.sendRequest({",
+                  "        url: pm.variables.replaceIn(\"{{base_url}}/reviews/\") + reviewed[index].review.id + \"/\",",
+                  "        method: \"PATCH\",",
+                  "        header: {",
+                  "            \"Authorization\": pm.variables.replaceIn(\"Bearer {{review_token}}\"),",
+                  "            \"Content-Type\": \"application/json\",",
+                  "        },",
+                  "        body: { mode: \"raw\", raw: \"{}\" },",
+                  "    }, (error, response) => {",
+                  "        if (response && response.code === 409 && response.json().code === \"review_edit_not_allowed\") {",
+                  "            pm.collectionVariables.set(\"review_booking_pk\", reviewed[index].id);",
+                  "            pm.collectionVariables.set(\"review_pk\", reviewed[index].review.id);",
+                  "            pm.execution.setNextRequest(\"9.10 Исправить новый отзыв\");",
+                  "        } else {",
+                  "            probe(index + 1);",
+                  "        }",
+                  "    });",
+                  "};",
+                  "probe(0);"
                 ]
               }
             }
@@ -5357,7 +5635,7 @@
                 }
               ]
             },
-            "description": "Поле can_review: true — сайт примет отзыв об этом проживании.\n\nОтвет сайта: 200.",
+            "description": "Сначала ищется отзыв, оставленный прошлым запуском: написан после удаления и уже окончательный. Запрос PATCH без полей ничего не меняет и отвечает на такой отзыв 409. Нашёлся — проверки идут на нём (9.10, 9.11), и новый отзыв не пишется. Нет — берётся проживание с can_review: true.\n\nОтвет сайта: 200.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -5759,7 +6037,7 @@
                 ""
               ]
             },
-            "description": "Второй отзыв окончательный.\n\nОтвет сайта: 409 `review_edit_not_allowed`.",
+            "description": "Второй отзыв окончательный. Отзыв, оставленный прошлым запуском, проверяется здесь же.\n\nОтвет сайта: 409 `review_edit_not_allowed`.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -5812,7 +6090,7 @@
                 ""
               ]
             },
-            "description": "Удаление было одно, и оно потрачено.\n\nОтвет сайта: 409 `review_delete_not_allowed`.",
+            "description": "Удаление было одно, и оно потрачено. Этот отзыв остаётся на сайте, а следующий запуск проверяет его снова вместо нового.\n\nОтвет сайта: 409 `review_delete_not_allowed`.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -6308,14 +6586,14 @@
           "response": []
         },
         {
-          "name": "10.9 Объявление нового пользователя ещё есть?",
+          "name": "10.9 Объявление t12 ещё есть?",
           "event": [
             {
               "listen": "prerequest",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "if (!pm.collectionVariables.get(\"new_token\")) {",
+                  "if (!pm.collectionVariables.get(\"t12_token\")) {",
                   "    pm.execution.skipRequest();",
                   "}"
                 ]
@@ -6326,11 +6604,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Объявления нового пользователя: 200\", () => {",
+                  "pm.test(\"Объявления t12: 200\", () => {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const apartment = \"N\" + pm.collectionVariables.get(\"new_number\");",
-                  "const mine = pm.response.json().results.find((item) => item.address.apartment === apartment);",
+                  "const mine = pm.response.json().results.find((item) => item.address.apartment === \"T12\");",
                   "pm.collectionVariables.set(\"new_listing_pk\", mine ? mine.id : \"\");"
                 ]
               }
@@ -6350,13 +6627,13 @@
                 ""
               ]
             },
-            "description": "То же для нового пользователя.\n\nОтвет сайта: 200.",
+            "description": "То же для t12.\n\nОтвет сайта: 200.",
             "auth": {
               "type": "bearer",
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{new_token}}",
+                  "value": "{{t12_token}}",
                   "type": "string"
                 }
               ]
@@ -6410,7 +6687,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{new_token}}",
+                  "value": "{{t12_token}}",
                   "type": "string"
                 }
               ]
@@ -6479,7 +6756,7 @@
     },
     {
       "name": "11 Лимиты запросов (отдельно)",
-      "description": "Запускается отдельно и последней: после неё около минуты нельзя войти и зарегистрироваться никому с этого адреса интернета, а t3 не может ничего. Общий запуск до неё не доходит.",
+      "description": "Запускается отдельно и последней: после неё около минуты нельзя войти и зарегистрироваться никому с этого адреса интернета, запросы без входа с него не проходят, а t3 не может ничего. Общий запуск до неё не доходит.",
       "item": [
         {
           "name": "11.1 Вход: t3",
@@ -6715,6 +6992,55 @@
             }
           },
           "response": []
+        },
+        {
+          "name": "11.5 31-й запрос без входа за минуту",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Requests without login go one after another until the site refuses; the request itself is one more.",
+                  "const send = (left) => left && pm.sendRequest({",
+                  "    url: pm.variables.replaceIn(\"{{base_url}}/health/\"),",
+                  "}, (error, response) => response && response.code === 200 && send(left - 1));",
+                  "send(30);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Больше 30 запросов в минуту без входа сайт не принимает: 429\", () => {",
+                  "    pm.response.to.have.status(429);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"throttled\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "health",
+                ""
+              ]
+            },
+            "description": "Каталог и поиск без входа не нагрузить: у гостей своя ставка, строже, чем у вошедших.\n\nОтвет сайта: 429 `throttled`.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": []
         }
       ]
     }
@@ -6764,12 +7090,6 @@
       "value": "abc",
       "type": "string",
       "description": "Не UUID: для проверки неверного адреса."
-    },
-    {
-      "key": "new_number",
-      "value": "1",
-      "type": "string",
-      "description": "Номер нового пользователя n1@x.xx; растёт, когда его подтвердил администратор."
     },
     {
       "key": "review_number",
