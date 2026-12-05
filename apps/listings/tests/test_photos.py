@@ -240,6 +240,12 @@ class PhotoUploadTests(PhotoTestCase):
                                     **bearer(self.owner))
         self.assertEqual(response.status_code, 415)
 
+    def test_schema_asks_for_a_file_in_the_upload_and_gives_an_address_in_the_answer(self) -> None:
+        """Swagger shows a file chooser for image (binary); the photo in a response stays an address (uri)."""
+        schema = self.client.get("/api/v1/schema/", {"format": "json"}).json()["components"]["schemas"]
+        self.assertEqual(schema["ListingPhotoUpload"]["properties"]["image"]["format"], "binary")
+        self.assertEqual(schema["ListingPhoto"]["properties"]["url"]["format"], "uri")
+
 
 class PhotoAccessTests(PhotoTestCase):
     """Who may upload and delete: the order of the checks is the order of a listing edit (ADR 0035)."""

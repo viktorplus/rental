@@ -1,8 +1,16 @@
 """Listing photo serializers: the upload input and the photo in a response."""
 
+from django.db import models
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.listings.models import ListingPhoto
+
+
+@extend_schema_field(OpenApiTypes.BINARY)
+class UploadedImageField(serializers.ImageField):
+    """An image in a request: the schema asks for a file (binary), not for an address (uri)."""
 
 
 class ListingPhotoUploadSerializer(serializers.ModelSerializer):
@@ -10,6 +18,9 @@ class ListingPhotoUploadSerializer(serializers.ModelSerializer):
 
     The number of photos of the listing is checked by the model clean() in the service: it needs the listing.
     """
+
+    serializer_field_mapping = {**serializers.ModelSerializer.serializer_field_mapping,
+                                models.ImageField: UploadedImageField}
 
     class Meta:
         model = ListingPhoto
