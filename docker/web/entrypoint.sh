@@ -14,7 +14,9 @@ threads=4
 #     and let twice as many attempts through. The threads of one process share one counter.
 #   --worker-class gthread --threads: a request that waits (Nominatim after a new address, a slow upload of a photo)
 #     takes one thread, the other requests go on in the other threads instead of waiting for it.
+#   --keep-alive 125: an idle connection stays open longer than in Caddy (120 seconds). Otherwise Caddy may send a
+#     request into a connection that gunicorn is closing at that moment, and the visitor gets 502.
 #   --access-logfile -: a line for every request goes to stdout, docker compose logs web shows it.
 # exec: gunicorn takes the place of sh and gets the stop signal of docker compose stop directly.
 exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 1 --worker-class gthread --threads "$threads" \
-    --access-logfile -
+    --keep-alive 125 --access-logfile -
