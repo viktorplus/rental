@@ -4,7 +4,7 @@ import ErrorMessage from './ErrorMessage.jsx'
 import { useAction, useApp } from './hooks.js'
 
 // Login by email and password: auth/login/ gives the pair of tokens. The registration sends here with its answer.
-export default function LoginForm() {
+export default function LoginForm({ inDialog = false }) {
   const { t, call, login } = useApp()
   const { state } = useLocation()
   const form = useAction(async (body) => login(await call('auth/login/', { method: 'POST', body })))
@@ -12,8 +12,13 @@ export default function LoginForm() {
   return (
     <form className="page panel narrow" onSubmit={form.submit}>
       <h2>{t.auth.login}</h2>
-      {state?.registered && <p className="notice">{state.registered}</p>}
-      {state?.isLandlord && <p className="notice">{t.profile.verification}</p>}
+      {!inDialog && state?.registered && (
+        <div className="notice">
+          <strong>{t.auth.checkMail}</strong>
+          <p>{state.registered}</p>
+        </div>
+      )}
+      {!inDialog && state?.isLandlord && <p className="notice">{t.profile.verification}</p>}
       <Field name="email" type="email" autoComplete="email" defaultValue={state?.email} required />
       <Field name="password" type="password" autoComplete="current-password" required />
       <ErrorMessage error={form.error} />
@@ -21,11 +26,16 @@ export default function LoginForm() {
         {t.menu.login}
       </button>
       <p className="muted">
-        {t.auth.noAccount}{' '}
-        <Link to="/register" state={{ from: state?.from }}>
-          {t.auth.createAccount}
-        </Link>
+        <Link to="/forgot-password">{t.auth.forgot}</Link>
       </p>
+      {!inDialog && (
+        <p className="muted">
+          {t.auth.noAccount}{' '}
+          <Link to="/register" state={{ from: state?.from }}>
+            {t.auth.createAccount}
+          </Link>
+        </p>
+      )}
     </form>
   )
 }

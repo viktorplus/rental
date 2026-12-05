@@ -3,15 +3,18 @@ import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigationType }
 import { api } from './api.js'
 import Bookings from './Bookings.jsx'
 import Catalog from './Catalog.jsx'
+import ConfirmEmail from './ConfirmEmail.jsx'
 import { LoadStatus, NotFound } from './controls.jsx'
 import { formats } from './format.js'
 import { AppContext, useApp, useLoad } from './hooks.js'
 import { DICTIONARIES, readLanguage, saveLanguage } from './i18n/index.js'
+import ForgotPassword from './ForgotPassword.jsx'
 import Icon from './Icon.jsx'
 import Listing from './Listing.jsx'
 import ListingEditor from './ListingEditor.jsx'
 import LoginForm from './LoginForm.jsx'
 import MyListings from './MyListings.jsx'
+import NewPassword from './NewPassword.jsx'
 import Profile from './Profile.jsx'
 import RegisterForm from './RegisterForm.jsx'
 import { clearSession, readSession, saveSession, sessionApi } from './session.js'
@@ -36,7 +39,13 @@ export default function App() {
     // oxlint-disable-next-line react/exhaustive-deps
     [language, loggedIn],
   )
-  const me = useLoad(call, loggedIn ? 'auth/me/' : null)
+  const loadedMe = useLoad(call, loggedIn ? 'auth/me/' : null)
+  // An expired login keeps the screen under the login dialog: the last profile stays until the new login loads its own,
+  // so the screen is not replaced by the loading status and keeps its forms. A logout or a closed dialog forgets it.
+  const [lastMe, setLastMe] = useState(null)
+  if (loadedMe.data && loadedMe.data !== lastMe) setLastMe(loadedMe.data)
+  const keepLast = lastMe !== null && !loadedMe.data && (expired || loggedIn)
+  const me = useMemo(() => (keepLast ? { ...loadedMe, data: lastMe } : loadedMe), [keepLast, loadedMe, lastMe])
 
   useEffect(() => {
     document.documentElement.lang = language
@@ -64,11 +73,12 @@ export default function App() {
     api('auth/logout/', { method: 'POST', body: { refresh: readSession().refresh } }).catch(() => {})
     clearSession()
     setLoggedIn(false)
+    setLastMe(null)
   }
 
   const app = useMemo(
-    () => ({ t, language, ...formats(language), call, loggedIn, me, login }),
-    [t, language, call, loggedIn, me],
+    () => ({ t, language, ...formats(language), call, loggedIn, expired, me, login }),
+    [t, language, call, loggedIn, expired, me],
   )
 
   return (
@@ -97,20 +107,34 @@ export default function App() {
         </div>
       </header>
       <main>
-        {expired && (
-          <p className="notice expired" role="alert">
-            {t.sessionExpired}
-            <button type="button" onClick={() => setExpired(false)}>
-              {t.close}
-            </button>
-          </p>
+        {expired && !loggedIn && location.pathname !== '/login' && (
+          <div className="overlay">
+            <div role="dialog" aria-modal="true" aria-label={t.auth.login} className="dialog">
+              <p className="notice expired" role="alert">
+                {t.sessionExpired}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExpired(false)
+                    setLastMe(null)
+                  }}
+                >
+                  {t.close}
+                </button>
+              </p>
+              <LoginForm inDialog />
+            </div>
+          </div>
         )}
         <Routes>
           <Route path="/" element={<Catalog />} />
           {/* the key: a listing loaded for its owner is not shown after the logout */}
-          <Route path="/listings/:id" element={<Listing key={loggedIn} />} />
+          <Route path="/listings/:id" element={<Listing key={loggedIn || expired} />} />
           <Route path="/login" element={loggedIn ? <Navigate to={location.state?.from ?? '/'} replace /> : <LoginForm />} />
           <Route path="/register" element={<RegisterForm />} />
+          <Route path="/confirm-email" element={<ConfirmEmail />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/new-password" element={<NewPassword />} />
           <Route element={<LoggedIn />}>
             <Route path="/profile" element={<Profile />} />
             <Route path="/bookings" element={<Bookings key="mine" />} />
@@ -154,8 +178,9 @@ function Menu({ onLogout }) {
 
 // Screens for a logged-in visitor: a guest gets the login form at the same address, then the screen itself.
 function LoggedIn() {
-  const { loggedIn, me } = useApp()
-  if (!loggedIn) return <LoginForm />
+  const { loggedIn, expired, me } = useApp()
+  // After an expired login the screen stays (the login dialog lies over it): its forms keep what was typed.
+  if (!loggedIn && !expired) return <LoginForm />
   return me.data ? <Outlet /> : <LoadStatus load={me} />
 }
 

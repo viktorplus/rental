@@ -1036,3 +1036,26 @@ form.booking {
     grid-template-columns: 1fr;
   }
 }
+
+/* the login dialog over a screen whose login expired: the screen below stays mounted and keeps its forms */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 10vh 16px 16px;
+  overflow-y: auto;
+  background: rgba(20, 30, 28, 0.45);
+}
+
+.dialog {
+  width: min(440px, 100%);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.dialog > .expired {
+  margin: 0;
+}
