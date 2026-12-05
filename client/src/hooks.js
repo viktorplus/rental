@@ -1,5 +1,5 @@
 // What every screen uses: the shared values of the page, loading data and sending a form.
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 
 // App fills it: t (the texts), language, money(), day(), call() to the API, loggedIn, me, login.
 export const AppContext = createContext(null)
@@ -32,6 +32,24 @@ export function useLoad(call, path, options) {
     reload: () => setVersion((number) => number + 1),
     setData: (data) => setState({ path, data }),
   }
+}
+
+// Every page of the API list path at once: data is the array of all its rows.
+export function useLoadAll(call, path) {
+  const callAll = useCallback(
+    async (path) => {
+      const rows = []
+      for (let page = 1, next = true; next; page++) {
+        // the longest page of the API: fewer requests
+        const data = await call(path, { params: { page, page_size: 50 } })
+        rows.push(...data.results)
+        next = data.next
+      }
+      return rows
+    },
+    [call],
+  )
+  return useLoad(callAll, path)
 }
 
 // An action that writes: run(...) calls it, submit is the onSubmit of a form and passes its fields as an object.

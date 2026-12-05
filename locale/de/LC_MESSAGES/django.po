@@ -252,6 +252,10 @@ msgid "active: pending and confirmed; completed: completed."
 msgstr "active: offene und bestätigte; completed: abgeschlossene."
 
 #: apps/bookings/serializers/booking.py
+msgid "The id of one of my listings: only its bookings."
+msgstr "Die id eines meiner Inserate: nur dessen Buchungen."
+
+#: apps/bookings/serializers/booking.py
 msgid "Why the booking is cancelled; required when the landlord cancels."
 msgstr "Warum die Buchung storniert wird; Pflicht, wenn der Vermieter storniert."
 
@@ -357,11 +361,12 @@ msgstr "Buchungen meiner Inserate"
 #: apps/bookings/views/bookings.py
 msgid ""
 "Bookings of my listings in pages: requests that wait for an answer first, "
-"in the order they came, then the latest check-in; ?state= as in bookings/."
+"in the order they came, then the latest check-in; ?state= as in bookings/, "
+"?listing= leaves one listing."
 msgstr ""
 "Buchungen meiner Inserate, seitenweise: zuerst offene Anfragen in der "
 "Reihenfolge ihres Eingangs, dann die späteste Anreise; ?state= wie bei "
-"bookings/."
+"bookings/, ?listing= nur ein Inserat."
 
 #: apps/bookings/views/bookings.py
 msgid "Confirm a booking"

@@ -57,8 +57,9 @@ class BookingRepository:
         """Return the bookings of the tenant, only with these statuses if given; the latest check-in first."""
         return self._with_statuses(self._with_listing().filter(tenant=user), statuses)
 
-    def incoming(self, user: User, today: date, statuses: Iterable[str] | None = None) -> QuerySet[Booking]:
-        """Return the bookings of the landlord's listings, of deleted listings too.
+    def incoming(self, user: User, today: date, statuses: Iterable[str] | None = None,
+                 listing_id: UUID | None = None) -> QuerySet[Booking]:
+        """Return the bookings of the landlord's listings, of deleted listings too; listing_id leaves one listing.
 
         The requests that still wait for an answer come first, in the order they came, then the latest check-in.
         """
@@ -66,6 +67,9 @@ class BookingRepository:
         waiting_since = Case(When(Q(status=BookingStatus.PENDING) & ~stale_pending(today), then=F("created_at")))
         bookings = (self._with_listing().filter(listing__owner=user)
                     .order_by(waiting_since.asc(nulls_last=True), *LATEST_FIRST))
+        if listing_id:
+            # The owner filter stays: another landlord's listing gives nothing.
+            bookings = bookings.filter(listing=listing_id)
         return self._with_statuses(bookings, statuses)
 
     def get(self, booking_id: UUID) -> Booking | None:

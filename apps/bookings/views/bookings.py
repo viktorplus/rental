@@ -21,6 +21,7 @@ from apps.bookings.serializers import (
     BookingCreateSerializer,
     BookingQuerySerializer,
     BookingSerializer,
+    IncomingBookingQuerySerializer,
 )
 from apps.bookings.services import BookingService
 from apps.common.schema import error_responses
@@ -78,13 +79,13 @@ class BookingViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retr
         return BookingSerializer
 
     def get_queryset(self) -> QuerySet[Booking]:
-        """Take the bookings from the service: of my listings for incoming, my own otherwise; ?state= narrows."""
-        query = BookingQuerySerializer(data=self.request.query_params)
+        """Take the bookings from the service: of my listings for incoming, my own otherwise; the query narrows."""
+        incoming = self.action == "incoming"
+        query_class = IncomingBookingQuerySerializer if incoming else BookingQuerySerializer
+        query = query_class(data=self.request.query_params)
         query.is_valid(raise_exception=True)
-        state = query.validated_data.get("state")
-        if self.action == "incoming":
-            return self.service.list_incoming(self.request.user, state)
-        return self.service.list_mine(self.request.user, state)
+        list_bookings = self.service.list_incoming if incoming else self.service.list_mine
+        return list_bookings(self.request.user, **query.validated_data)
 
     def get_object(self) -> Booking:
         """Take the booking from the service (an unknown one is 404), then check that the user is its side."""
@@ -102,8 +103,9 @@ class BookingViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retr
 
     @extend_schema(summary=_("Bookings of my listings"),
                    description=_("Bookings of my listings in pages: requests that wait for an answer first, in the "
-                                 "order they came, then the latest check-in; ?state= as in bookings/."),
-                   parameters=[BookingQuerySerializer],
+                                 "order they came, then the latest check-in; ?state= as in bookings/, ?listing= "
+                                 "leaves one listing."),
+                   parameters=[IncomingBookingQuerySerializer],
                    responses={200: BookingSerializer(many=True), **error_responses(400, 401, 403, 404)})
     @action(detail=False)
     def incoming(self, request: Request) -> Response:

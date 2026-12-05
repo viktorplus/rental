@@ -253,6 +253,10 @@ msgid "active: pending and confirmed; completed: completed."
 msgstr "active — ожидающие ответа и подтверждённые; completed — завершённые."
 
 #: apps/bookings/serializers/booking.py
+msgid "The id of one of my listings: only its bookings."
+msgstr "id одного из моих объявлений: только его брони."
+
+#: apps/bookings/serializers/booking.py
 msgid "Why the booking is cancelled; required when the landlord cancels."
 msgstr "Почему отменяется бронь; обязательна, когда отменяет арендодатель."
 
@@ -355,10 +359,12 @@ msgstr "Брони моих объявлений"
 #: apps/bookings/views/bookings.py
 msgid ""
 "Bookings of my listings in pages: requests that wait for an answer first, "
-"in the order they came, then the latest check-in; ?state= as in bookings/."
+"in the order they came, then the latest check-in; ?state= as in bookings/, "
+"?listing= leaves one listing."
 msgstr ""
 "Брони моих объявлений по страницам: сверху заявки без ответа в порядке "
-"поступления, ниже остальные, поздний заезд сначала; ?state= — как в bookings/."
+"поступления, ниже остальные, поздний заезд сначала; ?state= — как в bookings/, "
+"?listing= — одно объявление."
 
 #: apps/bookings/views/bookings.py
 msgid "Confirm a booking"

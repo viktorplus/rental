@@ -247,6 +247,37 @@ class BookingListTests(BookingApiTestCase):
         expected = [self.pending, self.of_other, self.confirmed, self.cancelled, stale, self.completed]
         self.assertEqual(self.ids("/api/v1/bookings/incoming/", self.landlord), [str(b.pk) for b in expected])
 
+    def test_incoming_by_listing(self) -> None:
+        """?listing= leaves the bookings of one own listing, also a deleted one; another's and an unknown one: empty."""
+        second = create_listing(owner=self.landlord)
+        waiting = create_booking(second, self.tenant, start_in=70)
+        stayed = create_booking(second, self.tenant, start_in=-20, status=BookingStatus.COMPLETED)
+        deleted = create_listing(owner=self.landlord)
+        old = create_booking(deleted, self.tenant, start_in=-30, status=BookingStatus.COMPLETED)
+        deleted.delete()
+        table = [
+            ({"listing": second.pk}, [waiting, stayed]),
+            ({"listing": second.pk, "state": "active"}, [waiting]),
+            ({"listing": second.pk, "state": "completed"}, [stayed]),
+            ({"listing": deleted.pk}, [old]),
+            ({"listing": self.other_listing.pk}, []),
+            ({"listing": uuid.uuid4()}, []),
+        ]
+        for params, expected in table:
+            with self.subTest(**params):
+                self.assertEqual(self.ids("/api/v1/bookings/incoming/", self.landlord, **params),
+                                 [str(booking.pk) for booking in expected])
+
+    def test_incoming_listing_must_be_a_uuid(self) -> None:
+        """?listing= that is not a UUID: 400 invalid with fields.listing."""
+        response = self.client.get("/api/v1/bookings/incoming/", {"listing": "flat"}, **bearer(self.landlord))
+        self.assert_error(response, 400, "invalid")
+        self.assertEqual(list(response.json()["fields"]), ["listing"])
+
+    def test_my_bookings_have_no_listing_parameter(self) -> None:
+        """?listing= belongs to incoming only: bookings/ answers with all bookings of the tenant."""
+        self.assertEqual(len(self.ids("/api/v1/bookings/", self.tenant, listing=self.other_listing.pk)), 5)
+
     def test_unknown_state_is_400(self) -> None:
         """?state= with an unknown value: 400 invalid with fields.state, on both lists."""
         for url in ("/api/v1/bookings/", "/api/v1/bookings/incoming/"):

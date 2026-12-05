@@ -82,9 +82,9 @@ class BookingService:
         """Return the bookings of the user as a tenant; state narrows them to active or completed ones."""
         return self.repository.for_tenant(user, STATE_STATUSES.get(state))
 
-    def list_incoming(self, user: User, state: str | None = None) -> QuerySet[Booking]:
-        """Return the bookings of the user's listings; state narrows them to active or completed ones."""
-        return self.repository.incoming(user, timezone.localdate(), STATE_STATUSES.get(state))
+    def list_incoming(self, user: User, state: str | None = None, listing: UUID | None = None) -> QuerySet[Booking]:
+        """Return the bookings of the user's listings or of this one; state narrows them as in list_mine()."""
+        return self.repository.incoming(user, timezone.localdate(), STATE_STATUSES.get(state), listing)
 
     def get_booking(self, booking_id: UUID) -> Booking:
         """Return the booking; an unknown one is BookingNotFoundError. Who may see it decides the permission."""

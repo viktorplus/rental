@@ -116,6 +116,12 @@ class BookingQuerySerializer(serializers.Serializer):
                                     help_text=_("active: pending and confirmed; completed: completed."))
 
 
+class IncomingBookingQuerySerializer(BookingQuerySerializer):
+    """Query parameters of bookings/incoming/: ?listing= leaves the bookings of one listing."""
+
+    listing = serializers.UUIDField(required=False, help_text=_("The id of one of my listings: only its bookings."))
+
+
 class BookingCancelSerializer(serializers.Serializer):
     """Input of a cancellation: the reason, a landlord must give one; whether it is required decides the service."""
 

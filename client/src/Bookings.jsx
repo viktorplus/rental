@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { ConfirmButton, Field, LoadStatus, Pages } from './controls.jsx'
 import ErrorMessage from './ErrorMessage.jsx'
 import { today } from './format.js'
-import { useAction, useApp, useLoad } from './hooks.js'
+import { useAction, useApp, useLoad, useLoadAll } from './hooks.js'
 
 const RATINGS = [5, 4, 3, 2, 1]
 
@@ -15,6 +15,10 @@ export default function Bookings({ incoming }) {
   const load = useLoad(call, incoming ? 'bookings/incoming/' : 'bookings/', { params: filters })
   const bookings = load.data
 
+  // Another state or listing shows another list: it starts from the first page.
+  const apply = (change) =>
+    setQuery(Object.entries({ ...filters, ...change, page: '' }).filter(([, value]) => value !== ''))
+
   return (
     <section className="page">
       <h2>{incoming ? t.menu.requests : t.menu.bookings}</h2>
@@ -24,14 +28,19 @@ export default function Bookings({ incoming }) {
             key={state}
             type="button"
             className={(filters.state ?? '') === state ? 'type active' : 'type'}
-            onClick={() => setQuery(state && { state })}
+            onClick={() => apply({ state })}
           >
             {label}
           </button>
         ))}
       </div>
+      {incoming && <ListingFilter value={filters.listing ?? ''} onChange={(listing) => apply({ listing })} />}
       <LoadStatus load={load} />
-      {bookings?.count === 0 && <p className="empty">{incoming ? t.bookings.requestsEmpty : t.bookings.empty}</p>}
+      {bookings?.count === 0 && (
+        <p className="empty">
+          {!incoming ? t.bookings.empty : filters.listing ? t.bookings.listingEmpty : t.bookings.requestsEmpty}
+        </p>
+      )}
       {bookings?.count > 0 && (
         <>
           <ul className="list">
@@ -43,6 +52,30 @@ export default function Bookings({ incoming }) {
         </>
       )}
     </section>
+  )
+}
+
+// The listings of the landlord: the requests for one of them or for all.
+function ListingFilter({ value, onChange }) {
+  const { t, call } = useApp()
+  const load = useLoadAll(call, 'listings/my/')
+  if (!load.data) return <ErrorMessage error={load.error} />
+  return (
+    <Field name="listing">
+      <select value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">{t.catalog.all}</option>
+        {/* the address of the page can name a listing that was deleted since */}
+        {value && !load.data.some(({ id }) => id === value) && (
+          <option value={value}>{t.bookings.deletedListing}</option>
+        )}
+        {load.data.map(({ id, title, address }) => (
+          <option key={id} value={id}>
+            {title} · {address.street} {address.house_number}
+            {address.apartment && `/${address.apartment}`}
+          </option>
+        ))}
+      </select>
+    </Field>
   )
 }
 
