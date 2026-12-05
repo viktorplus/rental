@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ConfirmButton, Field, LoadStatus, Pages } from './controls.jsx'
 import ErrorMessage from './ErrorMessage.jsx'
-import { today } from './format.js'
 import { useAction, useApp, useLoad, useLoadAll } from './hooks.js'
 
 const RATINGS = [5, 4, 3, 2, 1]
@@ -95,9 +94,9 @@ function Booking({ booking, incoming, onChange }) {
     onChange()
   })
 
-  const isOver = booking.end_date <= today()
   const canAnswer = incoming && booking.status === 'pending'
-  const canCancel = !isOver && (booking.status === 'confirmed' || (!incoming && booking.status === 'pending'))
+  // can_cancel: the rule of the service for this side and today, the deadline included
+  const canCancel = booking.can_cancel
 
   return (
     <li className="panel">

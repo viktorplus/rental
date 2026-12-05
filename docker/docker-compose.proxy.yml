@@ -1,6 +1,6 @@
-# The site behind the Caddy that already runs on the server, on top of docker-compose.yml: web joins its network
-# (PROXY_NETWORK) as rental-web and is published nowhere else. The server turns this file on by COMPOSE_FILE in .env
-# (deploy/scripts/server_env.sh).
+# The site behind the Caddy that already runs on the server, on top of docker-compose.yml: web joins a network only for
+# itself and that Caddy (PROXY_NETWORK, rental-proxy) as rental-web and is published nowhere else. The server creates
+# the network and turns this file on by COMPOSE_FILE in .env (deploy/scripts/server_env.sh).
 services:
   db:
     # only web needs the database: it stays out of the shared network and takes no port of the server

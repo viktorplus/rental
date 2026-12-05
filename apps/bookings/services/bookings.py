@@ -1,7 +1,7 @@
 """The booking service."""
 
 import logging
-from datetime import date, timedelta
+from datetime import date
 from functools import partial
 from typing import Any
 from uuid import UUID
@@ -9,22 +9,18 @@ from uuid import UUID
 from django.db import transaction
 from django.db.models import QuerySet
 from django.utils import timezone
-from django.utils.formats import date_format
-from django.utils.translation import gettext_lazy as _
 
 from apps.bookings.choices import STATE_STATUSES, BookingStatus
-from apps.bookings.constants import CANCELLATION_DEADLINE_DAYS, MAX_PENDING_BOOKINGS
+from apps.bookings.constants import MAX_PENDING_BOOKINGS
 from apps.bookings.errors import (
     BookingExpiredError,
     BookingNotFoundError,
-    CancellationDeadlineError,
     CancellationReasonRequiredError,
     DatesUnavailableError,
-    InvalidStatusTransitionError,
     OwnListingError,
     PendingLimitError,
 )
-from apps.bookings.models import Booking, books_own_listing
+from apps.bookings.models import Booking, books_own_listing, cancellation_error, transition_error
 from apps.bookings.repositories import BookingRepository
 from apps.bookings.services.notifications import notify_booking_party
 from apps.listings.errors import ListingNotFoundError
@@ -136,10 +132,9 @@ class BookingService:
             booking = self.repository.get_for_update(booking_id)
             if booking is None:
                 raise BookingNotFoundError()
-            if not Booking.allows_transition(booking.status, status):
-                raise InvalidStatusTransitionError(_("Cannot change status from %(old)s to %(new)s")
-                                                   % {"old": booking.get_status_display(),
-                                                      "new": BookingStatus(status).label})
+            error = transition_error(booking, status)
+            if error is not None:
+                raise error
             if status == BookingStatus.CONFIRMED and booking.start_date < today:
                 raise BookingExpiredError()
             if status == BookingStatus.CANCELLED:
@@ -155,19 +150,10 @@ class BookingService:
 
     @staticmethod
     def _check_cancellation(booking: Booking, user: User, today: date, reason: str) -> None:
-        """Check a cancellation: who cancels which booking until when; a landlord gives a reason."""
-        if user.pk == booking.tenant_id:
-            # The tenant cancels a request or a confirmed booking until the deadline before check-in.
-            deadline = booking.start_date - timedelta(days=CANCELLATION_DEADLINE_DAYS)
-            if today > deadline:
-                raise CancellationDeadlineError(_("A tenant can cancel until %(deadline)s, %(days)s day(s) before "
-                                                  "check-in.") % {"deadline": date_format(deadline),
-                                                                   "days": CANCELLATION_DEADLINE_DAYS})
-            return
-        # The landlord cancels only a confirmed booking: a request he rejects.
-        if booking.status != BookingStatus.CONFIRMED:
-            raise InvalidStatusTransitionError(_("A landlord rejects a pending request instead of cancelling it."))
-        if today >= booking.start_date:
-            raise CancellationDeadlineError(_("A landlord can cancel only before the check-in day."))
-        if not reason:
+        """Check a cancellation by cancellation_error(), then the reason: a landlord gives one."""
+        error = cancellation_error(booking, user, today)
+        if error is not None:
+            raise error
+        if user.pk != booking.tenant_id and not reason:
             raise CancellationReasonRequiredError()
+

@@ -4,6 +4,7 @@ import uuid
 from typing import Any
 
 from apps.bookings.choices import BookingStatus
+from apps.bookings.constants import CANCELLATION_DEADLINE_DAYS
 from apps.bookings.models import Booking
 from apps.bookings.tests.test_api import BookingApiTestCase
 from apps.common.tests.factories import bearer, create_booking
@@ -126,6 +127,30 @@ class BookingCancelTests(BookingStatusTestCase):
         body = self.client.get(f"/api/v1/bookings/{booking.pk}/", **bearer(self.tenant)).json()
         self.assertEqual((body["status"], body["cancellation_reason"]), ("cancelled", "Water damage in the bathroom"))
         self.assertIsNotNone(body["cancelled_at"])
+
+    def test_can_cancel_says_whether_the_cancel_passes(self) -> None:
+        """can_cancel in the card of each side is true exactly when its cancel with a reason is 200."""
+        sides = {"tenant": self.tenant, "landlord": self.landlord}
+        days = (-1, 0, CANCELLATION_DEADLINE_DAYS - 1, CANCELLATION_DEADLINE_DAYS, CANCELLATION_DEADLINE_DAYS + 1, 10)
+        for status in BookingStatus.values:
+            for start_in in sorted(set(days)):
+                for who, user in sides.items():
+                    with self.subTest(status=status, start_in=start_in, who=who):
+                        booking = self.booking(status, start_in)
+                        card = self.client.get(f"/api/v1/bookings/{booking.pk}/", **bearer(user)).json()
+                        logs = (self.assertNoLogs if card["can_cancel"] else self.assertLogs)("apps.common.errors",
+                                                                                              "WARNING")
+                        with logs:
+                            response = self.act(user, booking, "cancel", reason="Water damage")
+                        self.assertEqual(response.status_code == 200, card["can_cancel"], response.json())
+
+    def test_tenant_can_cancel_until_the_deadline(self) -> None:
+        """The tenant's card: can_cancel is true CANCELLATION_DEADLINE_DAYS days before check-in, false a day later."""
+        for start_in, expected in ((CANCELLATION_DEADLINE_DAYS, True), (CANCELLATION_DEADLINE_DAYS - 1, False)):
+            with self.subTest(start_in=start_in):
+                booking = self.booking(BookingStatus.CONFIRMED, start_in)
+                card = self.client.get(f"/api/v1/bookings/{booking.pk}/", **bearer(self.tenant)).json()
+                self.assertIs(card["can_cancel"], expected)
 
     def test_reason_longer_than_limit_is_400(self) -> None:
         """A reason longer than 500 characters: 400 invalid with fields.reason."""

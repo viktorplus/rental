@@ -3,6 +3,7 @@
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.extensions import OpenApiSerializerExtension
 from drf_spectacular.openapi import AutoSchema
@@ -11,7 +12,7 @@ from rest_framework import serializers
 
 from apps.bookings.choices import BookingState
 from apps.bookings.constants import TENANT_NAME_STATUSES
-from apps.bookings.models import Booking
+from apps.bookings.models import Booking, cancellation_error
 from apps.reviews.models import new_review_error
 from apps.reviews.permissions import CanReview
 from apps.reviews.serializers import BookingReviewSerializer
@@ -63,12 +64,14 @@ class BookingSerializer(serializers.ModelSerializer):
         "Only in the answers to the tenant of the booking: the live review of the stay, or null."))
     can_review = serializers.SerializerMethodField(help_text=_(
         "Only in the answers to the tenant of the booking: whether POST reviews/ accepts a new review of it now."))
+    can_cancel = serializers.SerializerMethodField(help_text=_(
+        "Whether POST bookings/{pk}/cancel/ accepts a cancellation by you now; a landlord also gives a reason."))
 
     class Meta:
         model = Booking
         fields = ("id", "listing", "listing_title", "tenant_name", "start_date", "end_date", "guests", "status",
                   "price_per_night", "nights", "total_price", "cancelled_at", "cancellation_reason",
-                  "review", "can_review", "created_at", "updated_at")
+                  "review", "can_review", "can_cancel", "created_at", "updated_at")
         read_only_fields = fields
 
     def get_tenant_name(self, booking: Booking) -> str | None:
@@ -88,6 +91,11 @@ class BookingSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         return (request is not None and new_review_error(booking, booking.all_reviews) is None
                 and CanReview().has_permission(request, None))
+
+    def get_can_cancel(self, booking: Booking) -> bool:
+        """Tell whether the user may cancel the booking today: by cancellation_error(), the rule of the service."""
+        request = self.context.get("request")
+        return request is not None and cancellation_error(booking, request.user, timezone.localdate()) is None
 
     def to_representation(self, booking: Booking) -> dict[str, Any]:
         """Leave TENANT_FIELDS out for everyone but the tenant of the booking."""

@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Rental \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 21:29+0100\n"
+"POT-Creation-Date: 2026-12-05 21:58+0100\n"
 "PO-Revision-Date: 2026-12-03 14:44+0100\n"
 "Last-Translator: \n"
 "Language: de\n"
@@ -234,7 +234,7 @@ msgstr "Eine neue Buchung muss den Status „Wartet auf Antwort“ haben"
 msgid "This listing accepts at most %(max_guests)s guests"
 msgstr "Maximale Gästezahl dieser Unterkunft: %(max_guests)s"
 
-#: apps/bookings/models/booking.py apps/bookings/services/bookings.py
+#: apps/bookings/models/booking.py
 #, python-format
 msgid "Cannot change status from %(old)s to %(new)s"
 msgstr "Der Status „%(old)s“ kann nicht in „%(new)s“ geändert werden"
@@ -242,6 +242,21 @@ msgstr "Der Status „%(old)s“ kann nicht in „%(new)s“ geändert werden"
 #: apps/bookings/models/booking.py
 msgid "A booking is completed only once its check-out day has come"
 msgstr "Eine Buchung wird erst ab dem Abreisetag abgeschlossen"
+
+#: apps/bookings/models/booking.py
+#, python-format
+msgid "A tenant can cancel until %(deadline)s, %(days)s day(s) before check-in."
+msgstr ""
+"Mieter können bis %(deadline)s stornieren, %(days)s Tag(e) vor der "
+"Anreise."
+
+#: apps/bookings/models/booking.py
+msgid "A landlord rejects a pending request instead of cancelling it."
+msgstr "Offene Anfragen lehnt der Vermieter ab, statt sie zu stornieren."
+
+#: apps/bookings/models/booking.py
+msgid "A landlord can cancel only before the check-in day."
+msgstr "Vermieter können nur vor dem Anreisetag stornieren."
 
 #: apps/bookings/permissions/parties.py
 msgid "Only the tenant and the landlord of this booking can do this."
@@ -268,6 +283,15 @@ msgstr ""
 "eine neue Bewertung dazu annimmt."
 
 #: apps/bookings/serializers/booking.py
+#, python-brace-format
+msgid ""
+"Whether POST bookings/{pk}/cancel/ accepts a cancellation by you now; a "
+"landlord also gives a reason."
+msgstr ""
+"Ob POST bookings/{pk}/cancel/ jetzt eine Stornierung von dir annimmt; ein"
+" Vermieter gibt zudem einen Grund an."
+
+#: apps/bookings/serializers/booking.py
 msgid "active: pending and confirmed; completed: completed."
 msgstr "active: offene und bestätigte; completed: abgeschlossene."
 
@@ -278,21 +302,6 @@ msgstr "Die id eines meiner Inserate: nur dessen Buchungen."
 #: apps/bookings/serializers/booking.py
 msgid "Why the booking is cancelled; required when the landlord cancels."
 msgstr "Warum die Buchung storniert wird; Pflicht, wenn der Vermieter storniert."
-
-#: apps/bookings/services/bookings.py
-#, python-format
-msgid "A tenant can cancel until %(deadline)s, %(days)s day(s) before check-in."
-msgstr ""
-"Mieter können bis %(deadline)s stornieren, %(days)s Tag(e) vor der "
-"Anreise."
-
-#: apps/bookings/services/bookings.py
-msgid "A landlord rejects a pending request instead of cancelling it."
-msgstr "Offene Anfragen lehnt der Vermieter ab, statt sie zu stornieren."
-
-#: apps/bookings/services/bookings.py
-msgid "A landlord can cancel only before the check-in day."
-msgstr "Vermieter können nur vor dem Anreisetag stornieren."
 
 #: apps/bookings/services/notifications.py
 #, python-format
@@ -583,6 +592,10 @@ msgstr "Server prüfen"
 msgid "Reports that the server is running and the database responds."
 msgstr "Meldet, dass der Server läuft und die Datenbank antwortet."
 
+#: apps/listings/admin.py apps/listings/models/photo.py
+msgid "image"
+msgstr "Bild"
+
 #: apps/listings/admin.py
 msgid "Not restored: a live listing at this address already exists"
 msgstr ""
@@ -796,6 +809,10 @@ msgid "active"
 msgstr "aktiv"
 
 #: apps/listings/models/listing.py
+msgid "translation failed at"
+msgstr "Übersetzung fehlgeschlagen am"
+
+#: apps/listings/models/listing.py
 msgid "Listing"
 msgstr "Inserat"
 
@@ -824,10 +841,6 @@ msgid ""
 msgstr ""
 "Senden Sie ein Bild mit höchstens %(megapixels)s Megapixeln in einem der "
 "Formate: %(formats)s."
-
-#: apps/listings/models/photo.py
-msgid "image"
-msgstr "Bild"
 
 #: apps/listings/models/photo.py
 msgid "position"
@@ -1165,6 +1178,10 @@ msgstr "berücksichtigte Bewertungen"
 #: apps/reviews/models/listing_rating.py
 msgid "computed at"
 msgstr "berechnet am"
+
+#: apps/reviews/models/listing_rating.py
+msgid "failed at"
+msgstr "fehlgeschlagen am"
 
 #: apps/reviews/models/listing_rating.py
 msgid "AI rating"

@@ -1,10 +1,11 @@
 """Database queries for listings."""
 
 from collections.abc import Iterable
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from django.db.models import Count, OuterRef, QuerySet, Subquery, Value
+from django.db.models import Count, OuterRef, Q, QuerySet, Subquery, Value
 from django.db.models.functions import Coalesce, Lower
 
 from apps.common.repositories import count_people
@@ -33,9 +34,19 @@ class ListingRepository:
         """Return the public listings with the numbers of reviews and visits of each, for the catalog list."""
         return self._with_counts(self.public_listings())
 
-    def translatable(self) -> QuerySet[Listing]:
-        """Return the public listings with their translations: a text nobody else sees is not sent to the model."""
-        return self.public_listings().prefetch_related("translations")
+    def translatable(self, failed_before: datetime) -> QuerySet[Listing]:
+        """Return the public listings with their translations: a text nobody else sees is not sent to the model.
+
+        A listing the model failed on comes back only if that was before failed_before.
+        """
+        return (self.public_listings()
+                .filter(Q(translation_failed_at__isnull=True) | Q(translation_failed_at__lt=failed_before))
+                .prefetch_related("translations"))
+
+    def save_translation_failure(self, listing: Listing, failed_at: datetime) -> None:
+        """Remember when the model failed on the translation of the listing."""
+        # guard: a failure of the model is no change of the listing: neither updated_at nor the history moves
+        Listing.objects.filter(pk=listing.pk).update(translation_failed_at=failed_at)
 
     def most_viewed(self, limit: int) -> QuerySet[Listing]:
         """Return not more than limit public listings visited by the most people, then the newest."""

@@ -4,23 +4,24 @@ The model is never called: the command gets a fake client.
 """
 
 import json
+from datetime import timedelta
 from io import StringIO
 from typing import Any
 
 from django.core.management import call_command
-from django.forms import model_to_dict
 from django.test import TestCase
 from django.urls import reverse
-from django.utils import translation
+from django.utils import timezone, translation
 from rest_framework.test import APIClient
 
 from apps.common.choices import ORIGINAL_LANGUAGE
+from apps.common.constants import AI_RETRY_HOURS
 from apps.common.services.gemini import GeminiQuotaExceeded
 from apps.common.tests.factories import bearer, create_booking, create_landlord, create_listing, create_tenant
 from apps.listings.constants import DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH
 from apps.listings.models import Listing, ListingTranslation, up_to_date
 from apps.listings.services import ListingService, ListingTranslationService
-from apps.listings.tests.test_admin import create_admin
+from apps.listings.tests.test_admin import create_admin, listing_form
 
 # The title on which the fake client answers with a broken text.
 BROKEN = "BROKEN"
@@ -129,6 +130,20 @@ class TranslateListingsTests(TestCase):
         self.assertEqual((texts(broken), len(texts(self.listing))), ({}, 2))
         self.assertIn("Translated: 1, skipped: 1", output)
 
+    def test_listing_the_model_failed_on_waits_ai_retry_hours(self) -> None:
+        """A listing with a broken answer is not sent again before AI_RETRY_HOURS have passed, then it is."""
+        broken = create_listing(owner=self.landlord, title=BROKEN)
+        with self.assertLogs("apps.listings", "WARNING"):
+            translate(FakeClient())
+        client = FakeClient()
+        translate(client)
+        self.assertEqual(client.requests, [])
+        Listing.objects.filter(pk=broken.pk).update(
+            translation_failed_at=timezone.now() - timedelta(hours=AI_RETRY_HOURS, minutes=1))
+        with self.assertLogs("apps.listings", "WARNING"):
+            translate(client)
+        self.assertEqual(client.requests, [(BROKEN, ["en", "de"])])
+
     def test_long_answer_is_cut_to_the_length_of_the_fields(self) -> None:
         """A translation is longer than its original: it is cut to the limits of a listing."""
         ListingService().update_listing(self.listing, {"title": "Д" * TITLE_MAX_LENGTH,
@@ -201,9 +216,8 @@ class ListingLanguageApiTests(TestCase):
     def test_machine_translation_of_a_changed_text_is_not_shown(self) -> None:
         """After an edit in the admin the card is the original until the next run; the owner's own German stays."""
         self.client.force_login(create_admin())
-        form = {name: value for name, value in model_to_dict(self.listing).items() if value is not None}
         response = self.client.post(reverse("admin:listings_listing_change", args=[self.listing.pk]),
-                                    {**form, "title": "Большой дом"})
+                                    listing_form(self.listing, title="Большой дом"))
         self.assertEqual(response.status_code, 302)
         for language, title, is_machine in (("en", "Большой дом", False), ("de", "Haus", False)):
             with self.subTest(language=language):

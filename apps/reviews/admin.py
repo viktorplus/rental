@@ -50,7 +50,7 @@ class ListingRatingSummaryInline(admin.TabularInline):
 class ListingRatingAdmin(admin.ModelAdmin):
     """AI ratings: the rate_listings command writes them, the admin only shows them."""
 
-    list_display = ("address", "owner", "score", "reviews_count", "model_name", "computed_at")
+    list_display = ("address", "owner", "score", "reviews_count", "model_name", "computed_at", "failed_at")
     search_fields = ("address__street", "owner__email", "summaries__text")
     inlines = [ListingRatingSummaryInline]
     list_select_related = ("address", "owner")

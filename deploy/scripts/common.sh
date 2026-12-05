@@ -5,6 +5,13 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=../config.env
 source "$HERE/config.env"
+# Settings kept outside git (your own server) go on top of config.env: DEPLOY_CONFIG=<file> bash deploy/scripts/deploy.sh
+if [ -n "${DEPLOY_CONFIG:-}" ]; then
+  [ -f "$DEPLOY_CONFIG" ] || { echo "ERROR: DEPLOY_CONFIG=$DEPLOY_CONFIG is not a file" >&2; exit 1; }
+  # shellcheck source=/dev/null
+  source "$DEPLOY_CONFIG"
+  echo "settings: config.env, then $DEPLOY_CONFIG"
+fi
 TF="$HERE/terraform"
 STATE="$HERE/.state"
 KEY="$STATE/$NAME.pem"
@@ -152,9 +159,11 @@ env_and_up() {
 proxy_help() {
   cat <<EOF
 
-The containers run; the Caddy in the network $PROXY_NETWORK does not know the site yet. On the server
-(CADDYFILE - its file on the server, CADDY - its container; docker inspect CADDY shows where the file is mounted):
+The containers run; the shared Caddy does not know the site yet. On the server (CADDYFILE - its file on the server,
+CADDY - its container; docker inspect CADDY shows where the file is mounted), connect the Caddy to the network
+$PROXY_NETWORK - its other networks stay; skip the first line if docker network inspect $PROXY_NETWORK lists it:
 
+  docker network connect $PROXY_NETWORK CADDY
   cp -p CADDYFILE CADDYFILE.before-$SITE_DOMAIN
   cat >> CADDYFILE <<'SITE'
 

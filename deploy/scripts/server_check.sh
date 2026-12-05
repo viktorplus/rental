@@ -28,20 +28,21 @@ if [ -z "$NETWORK" ] && [ ! -f "$APP/.env" ]; then
   done
 fi
 
-if [ -n "$NETWORK" ]; then
-  docker network inspect "$NETWORK" >/dev/null || stop "the server has no Docker network $NETWORK"
-  # In the shared network web answers to rental-web and, as Compose always adds the name of the service, to web.
-  # A site that already has one of these names there would get half of its visitors sent to this project.
+# The network is only for web and the shared Caddy; a missing one server_env.sh creates. In a network with other
+# containers any of them would reach web past the Caddy and its request limits.
+if [ -n "$NETWORK" ] && docker network inspect "$NETWORK" >/dev/null 2>&1; then
+  others=0
   for id in $(docker network inspect "$NETWORK" --format '{{range $id, $c := .Containers}}{{$id}} {{end}}'); do
     [ "$(docker inspect "$id" --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}')" = "$APP" ] \
       && continue
+    others=$((others + 1))
+    # web answers to rental-web and, as Compose always adds the name of the service, to web
     names=" $(docker inspect "$id" --format "{{range (index .NetworkSettings.Networks \"$NETWORK\").DNSNames}}{{.}} {{end}}")"
     case "$names" in
-      *" web "*|*" rental-web "*)
-        stop "a container in $NETWORK already answers to web or rental-web:$names
-Make a network only for Caddy and this site (docker network create rental-proxy, then docker network connect
-rental-proxy and the name of the Caddy container) and set PROXY_NETWORK=rental-proxy in config.env" ;;
+      *" web "*|*" rental-web "*) stop "a container in $NETWORK already answers to web or rental-web:$names" ;;
     esac
   done
+  [ "$others" -le 1 ] || stop "the network $NETWORK has $others containers of other projects: any of them would reach
+web past the Caddy. Set PROXY_NETWORK=rental-proxy in config.env: deploy.cmd creates a network only for web and Caddy"
 fi
 echo "ready: Docker, the name $NAME${NETWORK:+, the network $NETWORK}"

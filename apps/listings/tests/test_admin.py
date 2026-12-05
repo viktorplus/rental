@@ -1,9 +1,14 @@
 """Tests of the admin of places, addresses and listings."""
 
+import shutil
+import tempfile
+from pathlib import Path
+from typing import Any
+
 from django.contrib.auth import get_user_model
 from django.forms.models import model_to_dict
 from django.http import HttpResponse
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -11,8 +16,9 @@ from apps.activity.repositories import ListingVisitRepository
 from apps.common.tests.admin_helpers import autocomplete_query_count, changelist_query_count
 from apps.common.tests.factories import create_address, create_booking, create_listing, create_staff, create_user
 from apps.listings.admin import ListingAdmin
-from apps.listings.models import Address, District, Listing
-from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
+from apps.listings.models import Address, District, Listing, ListingPhoto, ListingTranslation
+from apps.listings.tests.test_photos import stored_photo
+from apps.users.constants import LANDLORD_GROUP, MODERATOR_GROUP, TENANT_GROUP
 from apps.users.models import User
 
 
@@ -21,14 +27,25 @@ def create_admin() -> User:
     return get_user_model().objects.create_superuser(email="admin@example.com", first_name="Admin", last_name="User")
 
 
+def listing_form(listing: Listing, **fields: Any) -> dict[str, Any]:
+    """The change form of the listing with its values and these fields, as the admin page sends it.
+
+    The page sends the management form of the photo and translation inlines as well; they are view only, so it sends
+    no rows of them.
+    """
+    data = {key: value for key, value in model_to_dict(listing).items() if value is not None}
+    inlines = {f"{prefix}-{name}": 0 for prefix in ("photos", "translations")
+               for name in ("TOTAL_FORMS", "INITIAL_FORMS")}
+    return {**data, **inlines, **fields}
+
+
 class ListingOwnerAdminTests(TestCase):
     """The listing form applies the owner rule of the model: a new owner of a saved listing is a landlord."""
 
     def post_owner(self, listing: Listing, owner: User) -> HttpResponse:
         """Send the change form of the listing with its values and this owner."""
-        data = {key: value for key, value in model_to_dict(listing).items() if value is not None}
         return self.client.post(reverse("admin:listings_listing_change", args=[listing.pk]),
-                                {**data, "owner": owner.pk})
+                                listing_form(listing, owner=owner.pk))
 
     def test_tenant_is_refused_and_landlord_is_saved(self) -> None:
         """A tenant as the new owner is a form error and changes nothing; another landlord is saved."""
@@ -74,6 +91,79 @@ class ListingDeleteAdminTests(TestCase):
             self.assertContains(response, "The listing has upcoming bookings and cannot be deleted.")
         self.assertEqual([Listing.all_objects.get(pk=listing.pk).is_deleted for listing in (free, booked)],
                          [False, False])
+
+
+class ListingPhotoTranslationAdminTests(TestCase):
+    """The listing page shows its photos and translations; a moderator deletes one of them by the service, adds none."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """Send every file of these tests to a temporary folder that is removed afterwards."""
+        cls.media = tempfile.mkdtemp()
+        cls.addClassCleanup(shutil.rmtree, cls.media, ignore_errors=True)
+        cls.enterClassContext(override_settings(MEDIA_ROOT=cls.media))
+        super().setUpClass()
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        """Create a listing with two photos and a German translation, and a moderator without rights of his own."""
+        cls.listing = create_listing()
+        cls.photos = [stored_photo(cls.listing, position) for position in (0, 1)]
+        cls.translation = ListingTranslation.objects.create(listing=cls.listing, language="de", title="Altbau-Wohnung",
+                                                            description="Hell")
+        cls.moderator = create_user("moderator@example.com", MODERATOR_GROUP, is_staff=True)
+
+    def setUp(self) -> None:
+        """Log in to the admin as the moderator."""
+        self.client.force_login(self.moderator)
+
+    def test_listing_page_shows_thumbnails_and_translations(self) -> None:
+        """The page of the listing has an image of every photo and the title of the translation."""
+        page = self.client.get(reverse("admin:listings_listing_change", args=[self.listing.pk]))
+        for photo in self.photos:
+            self.assertContains(page, f'<img src="{photo.image.url}"')
+        self.assertContains(page, "Altbau-Wohnung")
+
+    def test_moderator_deletes_one_photo_and_its_file_after_the_commit(self) -> None:
+        """The delete page removes one photo through the service; its file goes once the deletion is committed."""
+        photo, kept = self.photos
+        path = Path(photo.image.path)
+        with self.assertLogs("apps.listings.services.photos", "INFO"), self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse("admin:listings_listingphoto_delete", args=[photo.pk]), {"post": "yes"})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(list(ListingPhoto.objects.filter(listing=self.listing)), [kept])
+        self.assertFalse(path.exists())
+        self.assertTrue(Path(kept.image.path).exists())
+
+    def test_moderator_deletes_one_translation(self) -> None:
+        """The delete page removes the translation through the service."""
+        with self.assertLogs("apps.listings.services.translations", "INFO"):
+            response = self.client.post(reverse("admin:listings_listingtranslation_delete", args=[self.translation.pk]),
+                                        {"post": "yes"})
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(ListingTranslation.objects.filter(pk=self.translation.pk).exists())
+
+    def test_delete_selected_goes_through_the_service(self) -> None:
+        """The "delete selected" action deletes every selected photo through the service."""
+        with self.assertLogs("apps.listings.services.photos", "INFO") as logs:
+            self.client.post(reverse("admin:listings_listingphoto_changelist"),
+                             {"action": "delete_selected", "_selected_action": [p.pk for p in self.photos],
+                              "post": "yes"})
+        self.assertEqual(len(logs.records), 2)
+        self.assertFalse(ListingPhoto.objects.filter(listing=self.listing).exists())
+
+    def test_nobody_adds_or_changes_a_photo_or_translation_there(self) -> None:
+        """Even the superuser: the add pages are closed and a change form is not saved; the API adds them."""
+        self.client.force_login(create_admin())
+        for model in ("listingphoto", "listingtranslation"):
+            with self.subTest(model=model):
+                self.assertEqual(self.client.get(reverse(f"admin:listings_{model}_add")).status_code, 403)
+        response = self.client.post(reverse("admin:listings_listingtranslation_change", args=[self.translation.pk]),
+                                    {"listing": self.listing.pk, "language": "de", "title": "Changed",
+                                     "description": "Hell"})
+        self.assertEqual(response.status_code, 403)
+        self.translation.refresh_from_db()
+        self.assertEqual(self.translation.title, "Altbau-Wohnung")
 
 
 class RestoreActionPermissionTests(TestCase):

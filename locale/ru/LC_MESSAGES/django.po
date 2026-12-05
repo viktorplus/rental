@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Rental \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 21:29+0100\n"
+"POT-Creation-Date: 2026-12-05 21:58+0100\n"
 "PO-Revision-Date: 2026-12-03 14:44+0100\n"
 "Last-Translator: \n"
 "Language: ru\n"
@@ -235,7 +235,7 @@ msgstr "Новая бронь должна быть в статусе «Ожид
 msgid "This listing accepts at most %(max_guests)s guests"
 msgstr "Максимум гостей в этом объявлении: %(max_guests)s"
 
-#: apps/bookings/models/booking.py apps/bookings/services/bookings.py
+#: apps/bookings/models/booking.py
 #, python-format
 msgid "Cannot change status from %(old)s to %(new)s"
 msgstr "Статус «%(old)s» нельзя сменить на «%(new)s»"
@@ -243,6 +243,19 @@ msgstr "Статус «%(old)s» нельзя сменить на «%(new)s»"
 #: apps/bookings/models/booking.py
 msgid "A booking is completed only once its check-out day has come"
 msgstr "Бронь завершается только после наступления дня выезда"
+
+#: apps/bookings/models/booking.py
+#, python-format
+msgid "A tenant can cancel until %(deadline)s, %(days)s day(s) before check-in."
+msgstr "Арендатор может отменить бронь до %(deadline)s: за %(days)s дн. до заезда."
+
+#: apps/bookings/models/booking.py
+msgid "A landlord rejects a pending request instead of cancelling it."
+msgstr "Заявку, которая ждёт ответа, арендодатель отклоняет, а не отменяет."
+
+#: apps/bookings/models/booking.py
+msgid "A landlord can cancel only before the check-in day."
+msgstr "Арендодатель может отменить бронь только до дня заезда."
 
 #: apps/bookings/permissions/parties.py
 msgid "Only the tenant and the landlord of this booking can do this."
@@ -269,6 +282,15 @@ msgstr ""
 "отзыв о ней сейчас."
 
 #: apps/bookings/serializers/booking.py
+#, python-brace-format
+msgid ""
+"Whether POST bookings/{pk}/cancel/ accepts a cancellation by you now; a "
+"landlord also gives a reason."
+msgstr ""
+"Примет ли POST bookings/{pk}/cancel/ отмену от тебя сейчас; арендодатель "
+"ещё указывает причину."
+
+#: apps/bookings/serializers/booking.py
 msgid "active: pending and confirmed; completed: completed."
 msgstr "active — ожидающие ответа и подтверждённые; completed — завершённые."
 
@@ -279,19 +301,6 @@ msgstr "id одного из моих объявлений: только его 
 #: apps/bookings/serializers/booking.py
 msgid "Why the booking is cancelled; required when the landlord cancels."
 msgstr "Почему отменяется бронь; обязательна, когда отменяет арендодатель."
-
-#: apps/bookings/services/bookings.py
-#, python-format
-msgid "A tenant can cancel until %(deadline)s, %(days)s day(s) before check-in."
-msgstr "Арендатор может отменить бронь до %(deadline)s: за %(days)s дн. до заезда."
-
-#: apps/bookings/services/bookings.py
-msgid "A landlord rejects a pending request instead of cancelling it."
-msgstr "Заявку, которая ждёт ответа, арендодатель отклоняет, а не отменяет."
-
-#: apps/bookings/services/bookings.py
-msgid "A landlord can cancel only before the check-in day."
-msgstr "Арендодатель может отменить бронь только до дня заезда."
 
 #: apps/bookings/services/notifications.py
 #, python-format
@@ -582,6 +591,10 @@ msgstr "Проверить сервер"
 msgid "Reports that the server is running and the database responds."
 msgstr "Сообщает, что сервер работает и база данных отвечает."
 
+#: apps/listings/admin.py apps/listings/models/photo.py
+msgid "image"
+msgstr "изображение"
+
 #: apps/listings/admin.py
 msgid "Not restored: a live listing at this address already exists"
 msgstr "Не восстановлено: по этому адресу уже есть действующее объявление"
@@ -793,6 +806,10 @@ msgid "active"
 msgstr "активно"
 
 #: apps/listings/models/listing.py
+msgid "translation failed at"
+msgstr "время ошибки перевода"
+
+#: apps/listings/models/listing.py
 msgid "Listing"
 msgstr "Объявление"
 
@@ -821,10 +838,6 @@ msgid ""
 msgstr ""
 "Отправьте картинку не больше %(megapixels)s мегапикселей в одном из "
 "форматов: %(formats)s."
-
-#: apps/listings/models/photo.py
-msgid "image"
-msgstr "изображение"
 
 #: apps/listings/models/photo.py
 msgid "position"
@@ -1155,6 +1168,10 @@ msgstr "учтено отзывов"
 #: apps/reviews/models/listing_rating.py
 msgid "computed at"
 msgstr "рассчитано"
+
+#: apps/reviews/models/listing_rating.py
+msgid "failed at"
+msgstr "время ошибки модели"
 
 #: apps/reviews/models/listing_rating.py
 msgid "AI rating"

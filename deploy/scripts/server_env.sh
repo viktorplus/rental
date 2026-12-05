@@ -31,6 +31,11 @@ setv ALLOWED_HOSTS "$IP,localhost"
 # auto-update take the same files
 setv SITE_DOMAIN "$DOMAIN"
 setv PROXY_NETWORK "$NETWORK"
+# the network only for web and the shared Caddy: created once, the Caddy is connected to it by hand (deploy.cmd prints how)
+if [ -n "$NETWORK" ] && ! docker network inspect "$NETWORK" >/dev/null 2>&1; then
+  docker network create "$NETWORK" >/dev/null
+  echo "network $NETWORK created: connect the shared Caddy to it - docker network connect $NETWORK <its container>"
+fi
 if [ -n "$NETWORK" ]; then setv COMPOSE_FILE docker-compose.yml:docker/docker-compose.proxy.yml
 elif [ -n "$DOMAIN" ]; then setv COMPOSE_FILE docker-compose.yml:docker/docker-compose.caddy.yml
 else setv COMPOSE_FILE docker-compose.yml; fi

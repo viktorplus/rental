@@ -4,7 +4,7 @@ The model is never called: the command gets a fake client.
 """
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from io import StringIO
 from typing import Any
@@ -13,11 +13,12 @@ from zoneinfo import ZoneInfo
 
 from django.core.management import call_command
 from django.test import TestCase
-from django.utils import translation
+from django.utils import timezone, translation
 from rest_framework.test import APITestCase
 
 from apps.bookings.choices import BookingStatus
 from apps.common.choices import Language
+from apps.common.constants import AI_RETRY_HOURS
 from apps.common.services.gemini import GeminiQuotaExceeded
 from apps.common.tests.factories import (
     create_address,
@@ -31,6 +32,7 @@ from apps.common.tests.test_seed import seed
 from apps.listings.models import Listing
 from apps.reviews.models import ListingRating, ListingRatingSummary, Review
 from apps.reviews.repositories import ListingRatingRepository
+from apps.reviews.services import ReviewService
 from apps.reviews.services.ai_rating import SYSTEM_PROMPT, build_payload
 from apps.users.models import User
 
@@ -117,8 +119,9 @@ class RateListingsTests(TestCase):
         self.assertIn("Rated: 1, skipped: 0", output)
 
     def test_second_run_updates_the_rating_of_the_pair(self) -> None:
-        """A new run changes the one rating of the pair instead of adding a second one."""
+        """A new run after a new review changes the one rating of the pair instead of adding a second one."""
         rate(FakeClient(7.5))
+        add_review(self.listing, create_tenant("third@example.com"), 4)
         new = {language: f"{text}!" for language, text in SUMMARIES.items()}
         rate(FakeClient(6.04, summaries=new))
         self.assertEqual(list(ListingRating.objects.values_list("score", flat=True)), [Decimal("6.0")])
@@ -132,6 +135,52 @@ class RateListingsTests(TestCase):
         rate(FakeClient())
         self.assertEqual(ListingRating.objects.get().reviews_count, 3)
 
+    def test_pair_without_changed_reviews_is_not_asked_again(self) -> None:
+        """A second run with no review created, edited or deleted since the rating sends nothing."""
+        rate(FakeClient())
+        client = FakeClient()
+        self.assertIn("Rated: 0, skipped: 0", rate(client))
+        self.assertEqual(client.payloads, [])
+
+    def test_pair_with_a_new_edited_or_deleted_review_is_rated_again(self) -> None:
+        """A review created, edited or deleted after the rating sends the pair again, with its live reviews."""
+        first, second = Review.objects.filter(booking__listing=self.listing)
+        changes = {
+            "created": lambda: add_review(self.listing, create_tenant("third@example.com"), 4),
+            "edited": lambda: ReviewService().edit_review(first, {"comment": "Laut"}),
+            "deleted": lambda: ReviewService().delete_review(second),
+        }
+        for change, run in changes.items():
+            with self.subTest(change=change):
+                rate(FakeClient())
+                run()
+                client = FakeClient()
+                rate(client)
+                self.assertEqual(len(client.payloads), 1)
+                self.assertEqual(client.payloads[0]["reviews_count"], Review.objects.filter(
+                    booking__listing=self.listing).count())
+
+    def test_pair_the_model_failed_on_waits_ai_retry_hours(self) -> None:
+        """A broken answer is not asked again before AI_RETRY_HOURS have passed, even after a new review; then it is.
+
+        A rated pair keeps its score through the failure; a pair never rated shows no ai_rating.
+        """
+        broken = self.other_listing(BROKEN)
+        save_rating(self.listing)
+        add_review(self.listing, create_tenant("third@example.com"), 1, BROKEN)
+        with self.assertLogs("apps.reviews", "WARNING"):
+            self.assertIn("Rated: 0, skipped: 2", rate(FakeClient()))
+        add_review(broken, create_tenant("fourth@example.com"), 2)
+        client = FakeClient()
+        rate(client)
+        self.assertEqual(client.payloads, [])
+        self.assertEqual(ListingRating.objects.get(address=self.listing.address).score, Decimal("8.4"))
+        self.assertIsNone(self.client.get(f"/api/v1/listings/{broken.pk}/").json()["ai_rating"])
+        ListingRating.objects.update(failed_at=timezone.now() - timedelta(hours=AI_RETRY_HOURS, minutes=1))
+        with self.assertLogs("apps.reviews", "WARNING"):
+            rate(client)
+        self.assertEqual(len(client.payloads), 2)
+
     def test_rating_of_a_pair_without_live_reviews_is_removed(self) -> None:
         """When the reviews of the pair are deleted, the next run removes its rating: the card shows ai_rating null."""
         rate(FakeClient())
@@ -141,11 +190,16 @@ class RateListingsTests(TestCase):
         self.assertIsNone(self.client.get(f"/api/v1/listings/{self.listing.pk}/").json()["ai_rating"])
 
     def test_broken_answer_skips_the_pair_with_a_warning(self) -> None:
-        """An answer that is not the expected JSON skips only its pair and leaves a WARNING in the log."""
+        """An answer that is not the expected JSON skips only its pair and leaves a WARNING in the log.
+
+        The pair gets no score, only the time of the failure.
+        """
         broken = self.other_listing(BROKEN)
         with self.assertLogs("apps.reviews", "WARNING") as logs:
             output = rate(FakeClient())
-        self.assertEqual(list(ListingRating.objects.values_list("address_id", flat=True)), [self.listing.address_id])
+        self.assertEqual(list(ListingRating.objects.filter(score__isnull=False).values_list("address_id", flat=True)),
+                         [self.listing.address_id])
+        self.assertIsNotNone(ListingRating.objects.get(address=broken.address).failed_at)
         self.assertIn(str(broken.address_id), logs.output[0])
         self.assertIn("Rated: 1, skipped: 1", output)
 
@@ -175,6 +229,8 @@ class RateListingsTests(TestCase):
         """A summary missing in one language skips the pair: the score and the summaries of the last run stay."""
         before = save_rating(self.listing)
         for language in Language.values:
+            # Each case is a new failure: the wait after the previous one is taken away.
+            ListingRating.objects.update(failed_at=None)
             with self.subTest(missing=language), self.assertLogs("apps.reviews", "WARNING"):
                 rate(FakeClient(summaries={**SUMMARIES, language: " "}))
             after = ListingRating.objects.get()

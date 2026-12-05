@@ -11,12 +11,15 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import F, Q
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.utils.functional import Promise, cached_property
 from django.utils.translation import gettext_lazy as _
 from simple_history.models import HistoricalRecords
 
 from apps.bookings.choices import STATUS_TRANSITIONS, BookingStatus
-from apps.bookings.constants import MAX_DAYS_AHEAD, MAX_NIGHTS
+from apps.bookings.constants import CANCELLATION_DEADLINE_DAYS, MAX_DAYS_AHEAD, MAX_NIGHTS
+from apps.bookings.errors import CancellationDeadlineError, InvalidStatusTransitionError
+from apps.common.errors import DomainError
 from apps.common.models import BaseModel
 from apps.listings.constants import MAX_GUESTS, MIN_GUESTS, MIN_PRICE
 from apps.listings.models import Listing
@@ -24,6 +27,7 @@ from apps.users.constants import TENANT_PERMISSION
 
 if TYPE_CHECKING:
     from apps.reviews.models import Review
+    from apps.users.models import User
 
 
 def stay_is_over(end_date: date, today: date) -> bool:
@@ -215,3 +219,37 @@ class Booking(BaseModel):
         if (self.status == BookingStatus.COMPLETED and self.end_date
                 and not stay_is_over(self.end_date, timezone.localdate())):
             raise ValidationError({"status": _("A booking is completed only once its check-out day has come")})
+
+
+def transition_error(booking: Booking, status: str) -> InvalidStatusTransitionError | None:
+    """Return why the booking cannot move to the status by the transition table, or None if it can."""
+    if Booking.allows_transition(booking.status, status):
+        return None
+    return InvalidStatusTransitionError(_("Cannot change status from %(old)s to %(new)s")
+                                        % {"old": booking.get_status_display(), "new": BookingStatus(status).label})
+
+
+def cancellation_error(booking: Booking, user: "User", today: date) -> DomainError | None:
+    """Return why the user cannot cancel the booking today, or None if he can; the reason is checked apart.
+
+    The one rule of a cancellation: the service raises the error, BookingSerializer.can_cancel shows whether there is
+    one, so the client offers the cancel exactly when the service accepts it.
+    """
+    error = transition_error(booking, BookingStatus.CANCELLED)
+    if error is not None:
+        return error
+    if user.pk == booking.tenant_id:
+        # The tenant cancels a request or a confirmed booking until the deadline before check-in.
+        deadline = booking.start_date - timedelta(days=CANCELLATION_DEADLINE_DAYS)
+        if today > deadline:
+            return CancellationDeadlineError(_("A tenant can cancel until %(deadline)s, %(days)s day(s) before "
+                                               "check-in.") % {"deadline": date_format(deadline),
+                                                                "days": CANCELLATION_DEADLINE_DAYS})
+        return None
+    # The landlord cancels only a confirmed booking: a request he rejects.
+    if booking.status != BookingStatus.CONFIRMED:
+        return InvalidStatusTransitionError(_("A landlord rejects a pending request instead of cancelling it."))
+    if today >= booking.start_date:
+        return CancellationDeadlineError(_("A landlord can cancel only before the check-in day."))
+    return None
+

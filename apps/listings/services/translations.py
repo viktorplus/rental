@@ -1,12 +1,15 @@
 """The service of listing translations: the owner's texts and the machine ones."""
 
 import logging
+from datetime import timedelta
 from typing import Any
 
 from django.db import transaction
 from django.db.models import QuerySet
+from django.utils import timezone
 
 from apps.common.choices import TRANSLATION_LANGUAGES
+from apps.common.constants import AI_RETRY_HOURS
 from apps.common.services.gemini import GeminiError, GeminiQuotaExceeded, JsonClient, read_answer, read_text
 from apps.listings.constants import DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH
 from apps.listings.errors import TranslationNotFoundError
@@ -78,11 +81,12 @@ class ListingTranslationService:
     def translate_all(self, client: JsonClient) -> tuple[int, int, int]:
         """Translate the public listings that lack a language or have an outdated machine text.
 
-        Return (translated, skipped, left for the next run). A failure on one listing is logged and the next one goes
-        on; the used up daily limit stops the run.
+        Return (translated, skipped, left for the next run). A failure on one listing is logged and remembered, and
+        the next one goes on; the listing waits AI_RETRY_HOURS. The used up daily limit stops the run.
         """
         translated = skipped = 0
-        waiting = [(listing, languages) for listing in self.listing_repository.translatable()
+        failed_before = timezone.now() - timedelta(hours=AI_RETRY_HOURS)
+        waiting = [(listing, languages) for listing in self.listing_repository.translatable(failed_before)
                    if (languages := self._missing_languages(listing))]
         for index, (listing, languages) in enumerate(waiting):
             try:
@@ -96,6 +100,7 @@ class ListingTranslationService:
             except GeminiError as exc:
                 skipped += 1
                 logger.warning("Translation skipped for listing %s: %s", listing.pk, exc)
+                self.listing_repository.save_translation_failure(listing, timezone.now())
                 continue
             self._save_machine(listing, texts)
             translated += 1

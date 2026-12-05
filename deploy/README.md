@@ -80,6 +80,8 @@
   адресов, которым их не нашли при сохранении; `NOMINATIM_USER_AGENT` в `.env` пустой — команда ничего не отправляет
   (впишите его в `~/app/.env`, затем `docker compose up -d web`)
 - `systemctl list-timers`, `journalctl -u geocode-addresses` — расписание всех таймеров и журнал одного
+- новый таймер на работающем сервере ставит повторная выкладка: таймеры описаны в `scripts/server_schedule.sh`,
+  их ставит `deploy.cmd`; после `autoupdate.cmd` тоже — `git push` код обновляет, таймеры нет
 
 `migrate` вручную не нужен: контейнер `web` применяет миграции сам при каждом запуске. `seed --clear` на сервере
 запрещён (`DEBUG=False`).
@@ -93,6 +95,34 @@
 - `TARGET=ssh` — готовый сервер с Docker: `SSH_TARGET`, `APP_HOME` и, если сайты на нём уже обслуживает общий Caddy,
   `PROXY_NETWORK`. AWS CLI и Terraform не нужны; `start.cmd`, `stop.cmd`, `destroy.cmd` не работают. Параметры —
   `README.md` проекта, раздел «Свой сервер вместо AWS».
+- `PROXY_NETWORK=rental-proxy` — сеть Docker только для `web` и общего Caddy. Её нет — выкладка создаёт её сама и
+  печатает, как подключить Caddy: `docker network connect rental-proxy <контейнер Caddy>` (другие сети Caddy
+  остаются), затем блок для `Caddyfile`. Общую сеть Caddy с другими контейнерами сюда не пишите: любой контейнер в
+  ней ходит в `web` мимо Caddy и обходит лимит входа; `scripts/server_check.sh` такую сеть не примет. Сайт уже
+  стоит в общей сети — впишите `rental-proxy` и запустите выкладку: `web` пересоздаётся только в новой сети.
+
+### Свой сервер: настройки вне git
+
+В `config.env` в git остаётся `TARGET=aws`. Настройки своего сервера держите в файле вне репозитория — в нём
+только то, что отличается от `config.env`, например `C:\Users\<вы>\rental-server.config.env`:
+
+```
+TARGET=ssh
+SSH_TARGET=<Host из ~/.ssh/config>
+SITE_DOMAIN=<домен сайта>
+PROXY_NETWORK=rental-proxy
+APP_HOME=/opt/rental
+```
+
+Выкладка этими настройками — из корня проекта в Git Bash, переменная `DEPLOY_CONFIG` называет файл:
+
+```
+DEPLOY_CONFIG=~/rental-server.config.env bash deploy/scripts/deploy.sh
+```
+
+Файл читается поверх `config.env` и действует на все сценарии (`deploy.sh`, `ssh.sh`, `autoupdate.sh`); первой
+строкой они печатают, чьи настройки взяли. Адрес сервера и домен в репозиторий не попадают; `deploy.cmd` без
+переменной выкладывает по `config.env`, то есть в AWS.
 
 ## Что создаётся в AWS
 

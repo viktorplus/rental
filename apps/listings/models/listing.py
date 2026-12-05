@@ -54,8 +54,11 @@ class Listing(BaseModel, SoftDeleteModel, OrderedModel):
                                                               MaxValueValidator(MAX_GUESTS)])
     housing_type = models.CharField(_("housing type"), max_length=20, choices=HousingType)
     is_active = models.BooleanField(_("active"), default=True)
+    # The last failure of the model on the translation of the listing: translate_listings sends it again only after
+    # AI_RETRY_HOURS. Not a change of the listing: no form shows it, the history does not keep it.
+    translation_failed_at = models.DateTimeField(_("translation failed at"), null=True, blank=True, editable=False)
 
-    history = HistoricalRecords()
+    history = HistoricalRecords(excluded_fields=["translation_failed_at"])
 
     class Meta:
         db_table = "listings"

@@ -8,6 +8,8 @@ from django.db.models.functions import Coalesce
 from django.forms import ModelForm
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.urls import reverse
+from django.utils.html import format_html
+from django.utils.safestring import SafeString
 from django.utils.translation import gettext_lazy as _
 
 from apps.activity.models import ListingVisit
@@ -15,8 +17,8 @@ from apps.common.admin import ChangeHistoryAdmin, SoftDeleteAdmin
 from apps.common.repositories import count_people
 from apps.listings.constants import GEOCODED_ADDRESS_FIELDS
 from apps.listings.errors import ListingHasBookingsError
-from apps.listings.models import Address, City, District, Land, Listing
-from apps.listings.services import ListingService
+from apps.listings.models import Address, City, District, Land, Listing, ListingPhoto, ListingTranslation
+from apps.listings.services import ListingPhotoService, ListingService, ListingTranslationService
 from apps.listings.services.geocoding import geocode_after_commit
 
 
@@ -82,6 +84,86 @@ class AddressAdmin(ChangeHistoryAdmin):
             geocode_after_commit(obj)
 
 
+class ShownAndDeletedOnly:
+    """Photos and translations come only through the API with its rules: the admin shows them and deletes one."""
+
+    def has_add_permission(self, request: HttpRequest, obj: Listing | None = None) -> bool:
+        """Nobody adds one here: the number of photos, their positions and the file checks belong to the service."""
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: object = None) -> bool:
+        """Nobody changes one here either."""
+        return False
+
+
+@admin.display(description=_("image"))
+def thumbnail(photo: ListingPhoto) -> SafeString:
+    """A small picture of the photo."""
+    return format_html('<img src="{}" alt="" height="80">', photo.image.url)
+
+
+class ListingPhotoInline(ShownAndDeletedOnly, admin.TabularInline):
+    """The photos on the listing page; the "view" link opens the photo page with its "delete" button."""
+
+    model = ListingPhoto
+    fields = (thumbnail, "position")
+    readonly_fields = fields
+    extra = 0
+    # A photo is deleted on its own page: there the service deletes the file after the commit.
+    can_delete = False
+    show_change_link = True
+
+
+class ListingTranslationInline(ShownAndDeletedOnly, admin.TabularInline):
+    """The translations on the listing page; the "view" link opens the translation page with its "delete" button."""
+
+    model = ListingTranslation
+    fields = ("language", "title", "is_machine")
+    readonly_fields = fields
+    extra = 0
+    can_delete = False
+    show_change_link = True
+
+
+@admin.register(ListingPhoto)
+class ListingPhotoAdmin(ShownAndDeletedOnly, admin.ModelAdmin):
+    """Photos: viewed and deleted one by one through ListingPhotoService, never added or changed here."""
+
+    list_display = ("__str__", thumbnail, "listing", "position")
+    list_select_related = ("listing",)
+    fields = ("listing", thumbnail, "position")
+    readonly_fields = fields
+
+    def delete_model(self, request: HttpRequest, obj: ListingPhoto) -> None:
+        """Delete the photo through the service: its file goes after the commit."""
+        ListingPhotoService().delete_photo(obj.listing, obj.pk)
+
+    def delete_queryset(self, request: HttpRequest, queryset: QuerySet[ListingPhoto]) -> None:
+        """Delete the selected photos one by one through the service, all of them or none."""
+        with transaction.atomic():
+            for photo in queryset:
+                self.delete_model(request, photo)
+
+
+@admin.register(ListingTranslation)
+class ListingTranslationAdmin(ShownAndDeletedOnly, admin.ModelAdmin):
+    """Translations: viewed and deleted one by one through ListingTranslationService, never added or changed here."""
+
+    list_display = ("listing", "language", "title", "is_machine")
+    list_filter = ("language", "is_machine")
+    list_select_related = ("listing",)
+
+    def delete_model(self, request: HttpRequest, obj: ListingTranslation) -> None:
+        """Delete the translation through the service."""
+        ListingTranslationService().delete_translation(obj.listing, obj.language)
+
+    def delete_queryset(self, request: HttpRequest, queryset: QuerySet[ListingTranslation]) -> None:
+        """Delete the selected translations one by one through the service, all of them or none."""
+        with transaction.atomic():
+            for translation in queryset:
+                self.delete_model(request, translation)
+
+
 @admin.register(Listing)
 class ListingAdmin(SoftDeleteAdmin):
     """Listings: deleted ones are visible too and come back with the "restore" action (the admin only)."""
@@ -94,6 +176,7 @@ class ListingAdmin(SoftDeleteAdmin):
     list_select_related = ("owner", "address__city")
     autocomplete_fields = ("owner", "address")
     readonly_fields = ("created_at", "updated_at", "deleted_at")
+    inlines = [ListingPhotoInline, ListingTranslationInline]
     restore_conflict_message = _("Not restored: a live listing at this address already exists")
     # Django's own "delete selected" is replaced by delete_selected() below: the same page, plus the service refusal.
     actions = [*SoftDeleteAdmin.actions, "delete_selected"]

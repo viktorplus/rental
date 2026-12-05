@@ -8,15 +8,17 @@ import logging
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
+from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.common.choices import Language
+from apps.common.constants import AI_RETRY_HOURS
 from apps.common.services.gemini import GeminiError, GeminiQuotaExceeded, JsonClient, read_answer, read_text
 from apps.listings.models import Listing
 from apps.reviews.constants import (
@@ -124,8 +126,9 @@ class AiRatingService:
         self.repository = repository or ListingRatingRepository()
 
     def rating_of(self, listing: Listing) -> ListingRating | None:
-        """Return the rating of the pair of the listing, or None when the pair was never rated."""
-        return self.repository.of_pair(listing.address_id, listing.owner_id)
+        """Return the rating of the pair of the listing, or None when the pair has no score (never rated or failed)."""
+        rating = self.repository.of_pair(listing.address_id, listing.owner_id)
+        return rating if rating is not None and rating.score is not None else None
 
     def delete_unreviewed(self) -> int:
         """Delete the ratings of pairs left without live reviews and return how many: such a pair shows no rating.
@@ -138,14 +141,16 @@ class AiRatingService:
         return deleted
 
     def rate_all(self, client: JsonClient) -> tuple[int, int, int]:
-        """Rate every pair with reviews; return (rated, skipped, left for the next run).
+        """Rate the pairs with new or changed reviews; return (rated, skipped, left for the next run).
 
-        A failure on one pair is logged and the next pair goes on; the used up daily limit stops the run.
+        A failure on one pair is logged and remembered, and the next pair goes on; the used up daily limit stops
+        the run.
         """
         rated = skipped = 0
         today = timezone.localdate()
-        pairs = self.repository.pairs_to_rate()
+        pairs = self.repository.pairs_to_rate(timezone.now() - timedelta(hours=AI_RETRY_HOURS))
         for index, (address_id, owner_id) in enumerate(pairs):
+            read_at = timezone.now()
             reviews = list(self.repository.reviews_of_pair(address_id, owner_id))
             try:
                 result = parse_rating(client.generate_json(SYSTEM_PROMPT, RESPONSE_SCHEMA,
@@ -157,11 +162,12 @@ class AiRatingService:
             except GeminiError as exc:
                 skipped += 1
                 logger.warning("AI rating skipped for address %s, owner %s: %s", address_id, owner_id, exc)
+                self._save_failure(address_id, owner_id, client.model_name)
                 continue
             rating = (self.repository.of_pair(address_id, owner_id)
                       or ListingRating(address_id=address_id, owner_id=owner_id))
             rating.score, rating.model_name = result.score, client.model_name
-            rating.reviews_count, rating.computed_at = len(reviews), timezone.now()
+            rating.reviews_count, rating.computed_at, rating.failed_at = len(reviews), read_at, None
             try:
                 self._save(rating, result.summaries)
             except (ValidationError, IntegrityError) as exc:
@@ -172,6 +178,19 @@ class AiRatingService:
             rated += 1
             logger.info("AI rating %s saved for address %s, owner %s", result.score, address_id, owner_id)
         return rated, skipped, 0
+
+    def _save_failure(self, address_id: UUID, owner_id: UUID, model_name: str) -> None:
+        """Remember the failure of the model on the pair: a stored score stays, the pair waits AI_RETRY_HOURS."""
+        rating = (self.repository.of_pair(address_id, owner_id)
+                  or ListingRating(address_id=address_id, owner_id=owner_id, model_name=model_name))
+        rating.failed_at = timezone.now()
+        try:
+            with transaction.atomic():
+                rating.full_clean()
+                self.repository.save(rating)
+        except (ValidationError, IntegrityError) as exc:
+            # Another run has saved the pair meanwhile: its row stays.
+            logger.warning("AI rating failure not saved for address %s, owner %s: %s", address_id, owner_id, exc)
 
     @transaction.atomic
     def _save(self, rating: ListingRating, summaries: dict[str, str]) -> None:
