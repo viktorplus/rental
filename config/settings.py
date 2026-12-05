@@ -152,6 +152,8 @@ SPECTACULAR_SETTINGS = {
     "SCHEMA_PATH_PREFIX": "/api/v1",
     # The schema/ address itself is not listed among the addresses.
     "SERVE_INCLUDE_SCHEMA": False,
+    # A request has a schema of its own: an image is a file (binary) there and an address (uri) in an answer.
+    "COMPONENT_SPLIT_REQUEST": True,
 }
 
 

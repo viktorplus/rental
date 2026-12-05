@@ -84,8 +84,10 @@ class BookingViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retr
         query_class = IncomingBookingQuerySerializer if incoming else BookingQuerySerializer
         query = query_class(data=self.request.query_params)
         query.is_valid(raise_exception=True)
-        list_bookings = self.service.list_incoming if incoming else self.service.list_mine
-        return list_bookings(self.request.user, **query.validated_data)
+        state = query.validated_data.get("state")
+        if incoming:
+            return self.service.list_incoming(self.request.user, state, query.validated_data.get("listing"))
+        return self.service.list_mine(self.request.user, state)
 
     def get_object(self) -> Booking:
         """Take the booking from the service (an unknown one is 404), then check that the user is its side."""
