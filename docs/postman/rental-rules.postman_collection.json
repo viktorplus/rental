@@ -1361,6 +1361,10 @@
                   "    pm.test(\"Регистрация принята: 202\", () => {",
                   "        pm.response.to.have.status(202);",
                   "    });",
+                  "    if (pm.response.code !== 202) {",
+                  "        // Nobody to log in at 3.10, which would come back here without end: stop the run.",
+                  "        pm.execution.setNextRequest(null);",
+                  "    }",
                   "}"
                 ]
               }
