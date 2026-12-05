@@ -196,7 +196,7 @@ form.search {
   display: flex;
   flex: none;
   flex-direction: column;
-  padding: 0 24px;
+  padding: 0 clamp(12px, 2vw, 24px);
   border-right: 1px solid var(--line);
 }
 
@@ -229,6 +229,11 @@ form.search {
 
 .segment input[type='number'] {
   width: 5em;
+}
+
+/* Safari makes an empty date wider than its text and leaves no place for the city */
+.segment input[type='date'] {
+  width: 8em;
 }
 
 .search-button {
@@ -896,6 +901,13 @@ form.booking {
 
 /* narrow screens: one column, the panel below the details */
 @media (max-width: 800px) {
+  /* a text below 16px in a field makes an iPhone zoom the page */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
   main,
   .top {
     padding-left: 16px;
@@ -953,8 +965,8 @@ form.booking {
     justify-content: center;
   }
 
-  /* Every search field is a box of its own. A text below 16px makes an iPhone zoom the page. Safari draws a select and a
-     date in its own way, an empty date even without a height: appearance: none leaves only the look from here. */
+  /* Every search field is a box of its own. Safari draws a select and a date in its own way, an empty date even
+     without a height: appearance: none leaves only the look from here. */
   :is(.search .segment, .more-filters) :is(input, select) {
     width: 100%;
     min-height: 44px;
@@ -963,7 +975,6 @@ form.booking {
     border-radius: 10px;
     background-color: #fff;
     color: var(--text);
-    font-size: 16px;
     appearance: none;
   }
 
@@ -1014,8 +1025,10 @@ form.booking {
     scroll-snap-type: x mandatory;
   }
 
+  /* the width is there before the photo loads: otherwise Safari opens the row at another photo */
   .gallery .photo {
     flex: none;
+    width: 100%;
     scroll-snap-align: start;
   }
 
