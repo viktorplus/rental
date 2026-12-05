@@ -41,6 +41,7 @@ export default {
     apartment: 'Wohnung',
     postal_code: 'Postleitzahl',
     image: 'Foto',
+    listing: 'Inserat',
     start_date: 'Anreise',
     end_date: 'Abreise',
     guests: 'Gäste',
@@ -89,6 +90,7 @@ export default {
     found: (count) => `Gefunden: ${count}`,
   },
   pages: { previous: '← zurück', next: 'weiter →', page: (page) => `Seite ${page}` },
+  photos: { number: (number, count) => `${number} von ${count}`, previous: 'Vorheriges Foto', next: 'Nächstes Foto' },
   listing: {
     reviews: (count) => `Bewertungen: ${count}`,
     views: (count) => `Aufrufe: ${count}`,
@@ -130,6 +132,8 @@ export default {
     states: { '': 'Alle', active: 'Aktive', completed: 'Abgeschlossene' },
     empty: 'Hier gibt es keine Buchungen.',
     requestsEmpty: 'Hier gibt es keine Anfragen.',
+    listingEmpty: 'Keine solchen Anfragen für dieses Inserat.',
+    deletedListing: 'Gelöschtes Inserat',
     status: {
       pending: 'wartet auf Antwort',
       confirmed: 'bestätigt',

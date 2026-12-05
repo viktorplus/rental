@@ -41,6 +41,7 @@ export default {
     apartment: 'Квартира',
     postal_code: 'Индекс',
     image: 'Фото',
+    listing: 'Объявление',
     start_date: 'Заезд',
     end_date: 'Выезд',
     guests: 'Гости',
@@ -89,6 +90,7 @@ export default {
     found: (count) => `Найдено: ${count}`,
   },
   pages: { previous: '← назад', next: 'дальше →', page: (page) => `страница ${page}` },
+  photos: { number: (number, count) => `${number} из ${count}`, previous: 'Предыдущее фото', next: 'Следующее фото' },
   listing: {
     reviews: (count) => `отзывов: ${count}`,
     views: (count) => `просмотров: ${count}`,
@@ -130,6 +132,8 @@ export default {
     states: { '': 'Все', active: 'Активные', completed: 'Завершённые' },
     empty: 'Броней здесь нет.',
     requestsEmpty: 'Заявок здесь нет.',
+    listingEmpty: 'По этому объявлению таких заявок нет.',
+    deletedListing: 'Удалённое объявление',
     status: {
       pending: 'ждёт ответа',
       confirmed: 'подтверждена',

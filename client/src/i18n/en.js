@@ -41,6 +41,7 @@ export default {
     apartment: 'Apartment',
     postal_code: 'Postal code',
     image: 'Photo',
+    listing: 'Listing',
     start_date: 'Check-in',
     end_date: 'Check-out',
     guests: 'Guests',
@@ -89,6 +90,7 @@ export default {
     found: (count) => `Found: ${count}`,
   },
   pages: { previous: '← back', next: 'next →', page: (page) => `page ${page}` },
+  photos: { number: (number, count) => `${number} of ${count}`, previous: 'Previous photo', next: 'Next photo' },
   listing: {
     reviews: (count) => `reviews: ${count}`,
     views: (count) => `views: ${count}`,
@@ -130,6 +132,8 @@ export default {
     states: { '': 'All', active: 'Active', completed: 'Completed' },
     empty: 'There are no bookings here.',
     requestsEmpty: 'There are no requests here.',
+    listingEmpty: 'No such requests for this listing.',
+    deletedListing: 'Deleted listing',
     status: {
       pending: 'waiting for an answer',
       confirmed: 'confirmed',

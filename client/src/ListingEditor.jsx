@@ -6,6 +6,7 @@ import { HOUSING_TYPES } from './format.js'
 import { useAction, useApp, useLoad } from './hooks.js'
 import { DICTIONARIES, ORIGINAL_LANGUAGE } from './i18n/index.js'
 import Icon from './Icon.jsx'
+import PhotoViewer, { PhotoButton } from './PhotoViewer.jsx'
 
 const TRANSLATIONS = Object.keys(DICTIONARIES).filter((language) => language !== ORIGINAL_LANGUAGE)
 
@@ -149,6 +150,8 @@ function AddressFields() {
 // The photos listings/{pk}/photos/: the first one is the cover in the catalog.
 function Photos({ listing, onChange }) {
   const { t, call } = useApp()
+  // the number of the photo on the whole screen
+  const [opened, setOpened] = useState(null)
   const upload = useAction(async (files) => {
     try {
       // The API takes one photo per request; a refused one stops the rest.
@@ -177,15 +180,21 @@ function Photos({ listing, onChange }) {
       <h3>{t.myListings.photos}</h3>
       {listing.photos.length === 0 && <p className="muted">{t.myListings.photosEmpty}</p>}
       <ul className="photos">
-        {listing.photos.map((photo) => (
+        {listing.photos.map((photo, index) => (
           <li key={photo.id}>
-            <img src={photo.url} alt="" />
+            <PhotoButton
+              photo={photo}
+              number={index + 1}
+              count={listing.photos.length}
+              onOpen={() => setOpened(index)}
+            />
             <ConfirmButton disabled={remove.busy} onConfirm={() => remove.run(photo)}>
               {t.delete}
             </ConfirmButton>
           </li>
         ))}
       </ul>
+      {opened !== null && <PhotoViewer photos={listing.photos} index={opened} onClose={() => setOpened(null)} />}
       <ErrorMessage error={upload.error ?? remove.error} />
       <label className="outline upload">
         {upload.busy ? t.loading : t.myListings.addPhotos}

@@ -328,7 +328,7 @@ form.more-filters input {
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 40px 24px;
+  gap: 24px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -340,8 +340,15 @@ form.more-filters input {
   gap: 3px;
   width: 100%;
   height: 100%;
-  padding: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--soft);
   text-align: left;
+}
+
+.card:hover {
+  border-color: var(--text);
 }
 
 .cover {
@@ -538,13 +545,82 @@ form.more-filters input {
   list-style: none;
 }
 
-.photos img {
-  display: block;
+.photos .photo {
   width: 100%;
   aspect-ratio: 4 / 3;
   margin-bottom: 8px;
   border-radius: 10px;
+  overflow: hidden;
+}
+
+/* a photo that opens on the whole screen */
+.photo {
+  padding: 0;
+  cursor: zoom-in;
+}
+
+.photo:focus-visible {
+  outline-offset: -2px;
+}
+
+.photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
+}
+
+.viewer {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  border: none;
+  background: #161616;
+  color: #fff;
+}
+
+.viewer[open] {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 64px;
+  place-items: center;
+}
+
+/* the page under the photo does not scroll, a swipe does not go back to the previous page */
+html:has(.viewer[open]) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.viewer img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.viewer button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 24px;
+  background: #161616b3;
+}
+
+.viewer button:hover {
+  background: #555;
+}
+
+.viewer-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
 }
 
 /* the label is the button; the file input stays reachable from the keyboard */
@@ -604,31 +680,25 @@ form.more-filters input {
   overflow: hidden;
 }
 
-.gallery img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.gallery img:first-child {
+.gallery .photo:first-child {
   grid-row: span 2;
 }
 
 /* fewer photos than the five places: the first one takes the whole width or the left half */
-.gallery:has(img:only-child) {
+.gallery:has(.photo:only-child) {
   grid-template-columns: 1fr;
 }
 
-.gallery:has(img:nth-child(2)):not(:has(img:nth-child(4))) {
+.gallery:has(.photo:nth-child(2)):not(:has(.photo:nth-child(4))) {
   grid-template-columns: 2fr 1fr;
 }
 
-.gallery:not(:has(img:nth-child(3))) img:nth-child(2) {
+.gallery:not(:has(.photo:nth-child(3))) .photo:nth-child(2) {
   grid-row: span 2;
 }
 
 @media (min-width: 801px) {
-  .gallery:not(:has(img:nth-child(5))) img:nth-child(4) {
+  .gallery:not(:has(.photo:nth-child(5))) .photo:nth-child(4) {
     grid-column: span 2;
   }
 }
@@ -869,8 +939,43 @@ form.booking {
   }
 
   .segment {
+    min-width: 0;
     padding: 0;
     border-right: none;
+  }
+
+  form.more-filters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .more-filters .outline {
+    justify-content: center;
+  }
+
+  /* Every search field is a box of its own. A text below 16px makes an iPhone zoom the page. Safari draws a select and a
+     date in its own way, an empty date even without a height: appearance: none leaves only the look from here. */
+  :is(.search .segment, .more-filters) :is(input, select) {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid #868b90;
+    border-radius: 10px;
+    background-color: #fff;
+    color: var(--text);
+    font-size: 16px;
+    appearance: none;
+  }
+
+  /* the arrow of the select, gone with its appearance */
+  :is(.search .segment, .more-filters) select {
+    padding-right: 36px;
+    background: #fff no-repeat right 12px center
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%231f2328' stroke-width='2'%3E%3Cpath d='M2 5l5 5l5-5'/%3E%3C/svg%3E");
+  }
+
+  :is(.search, .more-filters) ::-webkit-date-and-time-value {
+    text-align: left;
   }
 
   .segment:first-child {
@@ -909,7 +1014,7 @@ form.booking {
     scroll-snap-type: x mandatory;
   }
 
-  .gallery img {
+  .gallery .photo {
     flex: none;
     scroll-snap-align: start;
   }

@@ -4,6 +4,7 @@ import { Field, LoadStatus, Pages } from './controls.jsx'
 import ErrorMessage from './ErrorMessage.jsx'
 import { useAction, useApp, useLoad } from './hooks.js'
 import Icon from './Icon.jsx'
+import PhotoViewer, { PhotoButton } from './PhotoViewer.jsx'
 
 // How many photos the gallery shows: one large and four small; the rest open with "all photos".
 const GALLERY_SIZE = 5
@@ -16,6 +17,8 @@ export default function Listing() {
   const { t, call, money } = useApp()
   const load = useLoad(call, `listings/${id}/`)
   const [allPhotos, setAllPhotos] = useState(false)
+  // the number of the photo on the whole screen
+  const [opened, setOpened] = useState(null)
 
   const listing = load.data
   const address = listing?.address
@@ -39,8 +42,14 @@ export default function Listing() {
 
           {photos.length > 0 ? (
             <div className={allPhotos ? 'gallery all' : 'gallery'}>
-              {photos.map((photo) => (
-                <img key={photo.id} src={photo.url} alt="" />
+              {photos.map((photo, index) => (
+                <PhotoButton
+                  key={photo.id}
+                  photo={photo}
+                  number={index + 1}
+                  count={listing.photos.length}
+                  onOpen={() => setOpened(index)}
+                />
               ))}
               {!allPhotos && listing.photos.length > GALLERY_SIZE && (
                 <button type="button" className="all-photos" onClick={() => setAllPhotos(true)}>
@@ -53,6 +62,9 @@ export default function Listing() {
               <Icon name={listing.housing_type} size={48} />
               <span>{t.listing.noPhotos}</span>
             </div>
+          )}
+          {opened !== null && (
+            <PhotoViewer photos={listing.photos} index={opened} onClose={() => setOpened(null)} />
           )}
 
           <div className="columns">
