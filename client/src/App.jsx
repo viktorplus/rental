@@ -159,14 +159,18 @@ function LoggedIn() {
   return me.data ? <Outlet /> : <LoadStatus load={me} />
 }
 
+// The way to the landlord role is offered only to whom auth/become-landlord/ lets in (is_tenant); a moderator has none.
 function LandlordOnly() {
   const { t, me } = useApp()
   if (me.data.is_landlord) return <Outlet />
   return (
     <section className="page">
-      <p className="notice">{t.profile.landlordOnly}</p>
-      <Link to="/profile" className="outline">
-        {t.menu.profile}
+      <p className="notice">
+        {t.profile.landlordOnly}
+        {me.data.is_tenant && ` ${t.profile.becomeInProfile}`}
+      </p>
+      <Link to={me.data.is_tenant ? '/profile' : '/'} className="outline">
+        {me.data.is_tenant ? t.menu.profile : t.toCatalog}
       </Link>
     </section>
   )

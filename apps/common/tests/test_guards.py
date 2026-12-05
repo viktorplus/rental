@@ -29,6 +29,7 @@ from rest_framework.settings import api_settings
 from rest_framework.throttling import ScopedRateThrottle
 
 from apps.common.models.soft_delete import UPDATED_AT
+from apps.users.constants import LANDLORD_PERMISSION, TENANT_PERMISSION
 
 APPS_DIR = Path(settings.BASE_DIR) / "apps"
 SKIPPED_DIRS = {"tests", "migrations"}
@@ -447,6 +448,16 @@ class GuardTests(SimpleTestCase):
             for path, text in code_files() if not {"choices", "constants"} & set(path.relative_to(APPS_DIR).parts)
             for number in status_sets(ast.parse(text))
             if not GUARD_MARK.search(text.splitlines()[number - 1])
+        ]
+        self.assertEqual(written, [])
+
+    def test_role_permission_is_written_only_in_its_constant(self) -> None:
+        """A role permission ("listings.add_listing") is a string only in users/constants: the code uses its name."""
+        roles = {LANDLORD_PERMISSION, TENANT_PERMISSION}
+        written = [
+            f"{path.relative_to(APPS_DIR)}:{node.lineno}"
+            for path, text in code_files() if path.relative_to(APPS_DIR).parts[:2] != ("users", "constants")
+            for node in ast.walk(ast.parse(text)) if isinstance(node, ast.Constant) and node.value in roles
         ]
         self.assertEqual(written, [])
 

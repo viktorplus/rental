@@ -20,6 +20,7 @@ from apps.bookings.constants import MAX_DAYS_AHEAD, MAX_NIGHTS
 from apps.common.models import BaseModel
 from apps.listings.constants import MAX_GUESTS, MIN_GUESTS, MIN_PRICE
 from apps.listings.models import Listing
+from apps.users.constants import TENANT_PERMISSION
 
 if TYPE_CHECKING:
     from apps.reviews.models import Review
@@ -185,7 +186,7 @@ class Booking(BaseModel):
         # Roles are checked by permission, not by group name; each check runs only when its field is set.
         if self.listing_id and books_own_listing(self.tenant_id, self.listing):
             raise ValidationError({"listing": _("You cannot book your own listing")})
-        if self.tenant_id and not self.tenant.has_perm("bookings.add_booking"):
+        if self.tenant_id and not self.tenant.has_perm(TENANT_PERMISSION):
             raise ValidationError({"tenant": _("Only a tenant can book a listing")})
         if self.status != BookingStatus.PENDING:
             raise ValidationError({"status": _("A new booking must be pending")})

@@ -125,7 +125,8 @@ export default {
     role: { tenant: 'tenant', landlord: 'landlord' },
     becomeLandlord: 'Become a landlord',
     becomeLandlordHint: 'Rent out your housing: create listings and answer guest requests.',
-    landlordOnly: 'This section is for landlords. You can become a landlord in your profile.',
+    landlordOnly: 'This section is for landlords.',
+    becomeInProfile: 'You can become a landlord in your profile.',
     verification: 'Listings appear in the catalog after the administrator has confirmed the landlord.',
   },
   bookings: {

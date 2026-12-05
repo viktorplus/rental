@@ -9,10 +9,11 @@ from django.conf import settings
 from django.contrib.auth.models import Group, Permission
 from django.core.cache import cache
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework.throttling import ScopedRateThrottle
 
-from apps.common.tests.factories import bearer, create_landlord, create_user
+from apps.common.tests.factories import bearer, create_landlord, create_listing, create_user
 from apps.users.constants import LANDLORD_GROUP, MODERATOR_GROUP, TENANT_GROUP
 from apps.users.models import User
 
@@ -342,6 +343,17 @@ class ProfileTests(AuthApiTestCase):
         shown = [self.client.get("/api/v1/auth/me/", **bearer(user)).json()["landlord_verified"]
                  for user in (create_user("new@example.com", LANDLORD_GROUP), create_landlord())]
         self.assertEqual(shown, [False, True])
+
+    def test_landlord_verified_tells_whether_own_listings_are_in_the_catalog(self) -> None:
+        """The warning of the site follows landlord_verified: a superuser's listing waits for the date as any other."""
+        root = create_user("root@example.com", is_superuser=True)
+        listing = create_listing(owner=root)
+        for verified_at in (None, timezone.now()):
+            with self.subTest(verified=verified_at is not None):
+                User.objects.filter(pk=root.pk).update(landlord_verified_at=verified_at)
+                verified = self.client.get("/api/v1/auth/me/", **bearer(root)).json()["landlord_verified"]
+                catalog = [row["id"] for row in self.client.get("/api/v1/listings/").json()["results"]]
+                self.assertEqual((verified, str(listing.pk) in catalog), (verified_at is not None,) * 2)
 
     def test_patch_changes_only_names(self) -> None:
         """The email, groups and staff flag in the body are ignored; the response is the new profile."""

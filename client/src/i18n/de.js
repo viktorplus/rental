@@ -125,7 +125,8 @@ export default {
     role: { tenant: 'Mieter', landlord: 'Vermieter' },
     becomeLandlord: 'Vermieter werden',
     becomeLandlordHint: 'Vermiete deine Unterkunft: erstelle Inserate und beantworte Anfragen von Gästen.',
-    landlordOnly: 'Dieser Bereich ist für Vermieter. Vermieter wirst du in deinem Profil.',
+    landlordOnly: 'Dieser Bereich ist für Vermieter.',
+    becomeInProfile: 'Vermieter wirst du in deinem Profil.',
     verification: 'Inserate erscheinen im Katalog, sobald der Administrator den Vermieter bestätigt hat.',
   },
   bookings: {
