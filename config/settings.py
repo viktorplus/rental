@@ -7,6 +7,8 @@ from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 from environ import Env
 
+from apps.common.constants import ANON_REQUESTS_PER_MINUTE
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -116,7 +118,7 @@ REST_FRAMEWORK = {
     # have stricter ones of their own and count apart; every open address that writes has a scope. Both addresses of
     # a new password share "password_reset".
     "DEFAULT_THROTTLE_RATES": {
-        "anon": "30/min",
+        "anon": f"{ANON_REQUESTS_PER_MINUTE}/min",
         "user": "120/min",
         "login": "10/min",
         "register": "10/min",

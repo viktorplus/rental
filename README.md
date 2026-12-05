@@ -290,13 +290,14 @@ Docker не нужен. Любая команда `manage.py` запускает
 | `EMAIL_CONFIRMATION_HOURS` | сколько живёт ссылка подтверждения почты | `apps/users/constants/` |
 | `PASSWORD_RESET_MINUTES` | сколько живёт ссылка на новый пароль | `apps/users/constants/` |
 | `AI_RETRY_HOURS` | когда повторить перевод или ИИ-оценку, на которой модель ошиблась | `apps/common/constants/` |
+| `ANON_REQUESTS_PER_MINUTE` | запросов в минуту без входа с одного адреса, ставка `anon` | `apps/common/constants/` |
 | `DEFAULT_THROTTLE_RATES` | запросов в минуту, ставки ниже | `config/settings.py` |
 
 Ставки `DEFAULT_THROTTLE_RATES`: запрос сверх ставки получает 429 `throttled` и заголовок `Retry-After`.
 
 | Ставка | Что считает |
 |---|---|
-| `anon` | запросы без входа с одного адреса к любому адресу API, кроме форм входа, регистрации и ссылок из писем |
+| `anon` | запросы без входа с одного адреса к любому адресу API, кроме форм входа, регистрации и ссылок из писем; число — `ANON_REQUESTS_PER_MINUTE` |
 | `user` | запросы вошедшего пользователя, без входа — с одного адреса; строже для гостя — `anon` |
 | `login` | попытки входа с одного адреса: `auth/login/` |
 | `register` | регистрации с одного адреса: `auth/register/` |

@@ -22,6 +22,7 @@ from rest_framework.test import APIClient
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
 from apps.bookings.choices import BookingStatus
+from apps.common.constants import ANON_REQUESTS_PER_MINUTE
 from apps.common.tests.factories import (
     bearer,
     create_booking,
@@ -227,6 +228,13 @@ class RequestLimitTests(TestCase):
             logged_in = self.client.get("/api/v1/health/", **bearer(create_tenant())).status_code
         self.assertEqual((codes, response.status_code, response.json()["code"]), ({200}, 429, "throttled"))
         self.assertEqual(logged_in, 200)
+
+    def test_anon_rate_is_the_constant_and_stricter_than_user(self) -> None:
+        """The "anon" rate is ANON_REQUESTS_PER_MINUTE a minute and allows fewer requests than the "user" rate."""
+        rates = settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
+        self.assertEqual(rates["anon"], f"{ANON_REQUESTS_PER_MINUTE}/min")
+        # Both rates count a minute: another unit of "user" fails here instead of comparing different periods.
+        self.assertLess(ANON_REQUESTS_PER_MINUTE, int(rates["user"].removesuffix("/min")))
 
 
 class AccessTableTests(TestCase):
