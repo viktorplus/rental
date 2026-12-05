@@ -53,8 +53,8 @@ python manage.py runserver
 
 | Роль | Email |
 |---|---|
-| Арендодатель | `landlord1@example.com` … `landlord6@example.com` |
-| Арендатор | `tenant1@example.com` … `tenant12@example.com` |
+| Арендодатель | `l1@x.xx` … `l6@x.xx`; `l1` и `l2` ещё и арендаторы |
+| Арендатор | `t1@x.xx` … `t12@x.xx` |
 
 ### Настройки в `.env`
 
@@ -108,7 +108,7 @@ Docker не нужен. Любая команда `manage.py` запускает
 | `listings/{pk}/translations/` | GET | переводы объявления |
 | `listings/{pk}/translations/{language}/` | PUT, DELETE | свой перевод |
 | `bookings/` | GET, POST | свои брони, `can_review` — можно ли оставить отзыв; новая заявка |
-| `bookings/incoming/` | GET | брони своих объявлений |
+| `bookings/incoming/` | GET | брони своих объявлений, `?listing=` — одного из них |
 | `bookings/{pk}/` | GET | карточка брони |
 | `bookings/{pk}/confirm/`, `bookings/{pk}/reject/`, `bookings/{pk}/cancel/` | POST | подтвердить, отклонить, отменить |
 | `reviews/` | POST | новый отзыв |

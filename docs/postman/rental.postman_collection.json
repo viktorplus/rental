@@ -67,10 +67,10 @@
                 ""
               ]
             },
-            "description": "Login as the demo tenant tenant1@example.com. The test script saves the tokens: tenant_access and tenant_refresh for the scenario, access and refresh for the reference requests. Wrong password or unknown email: 401 no_active_account; more attempts in a minute than the login rate of DEFAULT_THROTTLE_RATES allows: 429.",
+            "description": "Login as the demo tenant t1@x.xx. The test script saves the tokens: tenant_access and tenant_refresh for the scenario, access and refresh for the reference requests. Wrong password or unknown email: 401 no_active_account; more attempts in a minute than the login rate of DEFAULT_THROTTLE_RATES allows: 429.",
             "body": {
               "mode": "raw",
-              "raw": "{\"email\": \"tenant1@example.com\", \"password\": \"{{password}}\"}",
+              "raw": "{\"email\": \"t1@x.xx\", \"password\": \"{{password}}\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -117,10 +117,10 @@
                 ""
               ]
             },
-            "description": "Login as the demo landlord landlord1@example.com. The test script saves landlord_access and landlord_refresh for the scenario, access and refresh for the reference requests.",
+            "description": "Login as the demo landlord l1@x.xx. The test script saves landlord_access and landlord_refresh for the scenario, access and refresh for the reference requests.",
             "body": {
               "mode": "raw",
-              "raw": "{\"email\": \"landlord1@example.com\", \"password\": \"{{password}}\"}",
+              "raw": "{\"email\": \"l1@x.xx\", \"password\": \"{{password}}\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -952,9 +952,17 @@
                 "bookings",
                 "incoming",
                 ""
+              ],
+              "query": [
+                {
+                  "key": "listing",
+                  "value": "{{listing_pk}}",
+                  "description": "The id of one of my listings; untick for all.",
+                  "disabled": true
+                }
               ]
             },
-            "description": "Bookings of my listings (after login (landlord)) in pages; ?state= as in bookings mine. A tenant without the landlord role: 403."
+            "description": "Bookings of my listings (after login (landlord)) in pages; ?state= as in bookings mine, ?listing= leaves one listing. A tenant without the landlord role: 403."
           },
           "response": []
         },

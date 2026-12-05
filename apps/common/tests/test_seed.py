@@ -9,6 +9,7 @@ from io import StringIO
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.management import CommandError, call_command
 from django.db.models import Count, Exists, F, OuterRef, Q
 from django.test import TestCase, override_settings
@@ -27,15 +28,17 @@ from apps.reviews.models import Review
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 
 User = get_user_model()
+# The password of the demo users, a new one in every run.
+PASSWORD = secrets.token_urlsafe(16)
 
 
 def seed(*args: str, debug: bool = True) -> None:
-    """Run seed with a random password in the environment; debug turns DEBUG on or off.
+    """Run seed with PASSWORD in the environment; debug turns DEBUG on or off.
 
     The photos go to a temporary media folder that is removed afterwards.
     """
     with (tempfile.TemporaryDirectory() as media, override_settings(DEBUG=debug, MEDIA_ROOT=media),
-          mock.patch.dict(os.environ, {"SEED_USER_PASSWORD": secrets.token_urlsafe(16)})):
+          mock.patch.dict(os.environ, {"SEED_USER_PASSWORD": PASSWORD})):
         call_command("seed", *args, stdout=StringIO())
 
 
@@ -67,6 +70,20 @@ class SeedCommandTests(TestCase):
         self.assertFalse(landlords.filter(landlord_verified_at__isnull=True).exists())
         others = User.objects.exclude(groups__name=LANDLORD_GROUP)
         self.assertEqual((others.count(), others.filter(landlord_verified_at__isnull=False).count()), (12, 0))
+
+    def test_demo_users_log_in_by_short_emails(self) -> None:
+        """The tenants are t1@x.xx - t12@x.xx, the landlords l1@x.xx - l6@x.xx; the password of seed lets them in."""
+        seed("--clear")
+        self.assertEqual(set(User.objects.values_list("email", flat=True)),
+                         {*(f"t{i}@x.xx" for i in range(1, 13)), *(f"l{i}@x.xx" for i in range(1, 7))})
+        # the login limit keeps its counters in the cache: attempts of other tests do not count
+        cache.clear()
+        for email, is_landlord in (("t1@x.xx", False), ("l1@x.xx", True)):
+            with self.subTest(email=email):
+                response = self.client.post("/api/v1/auth/login/", {"email": email, "password": PASSWORD})
+                self.assertEqual(response.status_code, 200, response.content)
+                bearer = {"HTTP_AUTHORIZATION": f"Bearer {response.json()['access']}"}
+                self.assertEqual(self.client.get("/api/v1/auth/me/", **bearer).json()["is_landlord"], is_landlord)
 
     def test_demo_texts_are_russian_and_found_by_the_demo_searches(self) -> None:
         """Listings and reviews are in the original language, without translations; every demo search finds a text."""
@@ -120,15 +137,15 @@ class SeedCommandTests(TestCase):
                          .exists())
         self.assertFalse(Review.objects.filter(booking__end_date__gt=today).exists())
 
-    def test_tenant1_can_write_edit_and_delete_a_review(self) -> None:
-        """tenant1 has an own review open to edit and delete and a completed stay without a review.
+    def test_t1_can_write_edit_and_delete_a_review(self) -> None:
+        """t1@x.xx has an own review open to edit and delete and a completed stay without a review.
 
         The stay without a review ended in the first half of the window: it stays open for a review for weeks after
         seed, not only on the day of the run.
         """
         seed("--clear")
         today = timezone.localdate()
-        stays = Booking.objects.filter(tenant__email="tenant1@example.com", status=BookingStatus.COMPLETED,
+        stays = Booking.objects.filter(tenant__email="t1@x.xx", status=BookingStatus.COMPLETED,
                                        end_date__range=(today - timedelta(days=REVIEW_WINDOW_DAYS), today))
         fresh_start = today - timedelta(days=REVIEW_WINDOW_DAYS // 2)
         self.assertTrue(stays.filter(reviews__isnull=True, end_date__gte=fresh_start).exists())

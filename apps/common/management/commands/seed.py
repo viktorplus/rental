@@ -139,8 +139,8 @@ class Command(BaseCommand):
             })
             return obj
 
-        landlords = [user(f"landlord{i}@example.com", verified=True) for i in range(1, LANDLORDS + 1)]
-        tenants = [user(f"tenant{i}@example.com") for i in range(1, TENANTS + 1)]
+        landlords = [user(f"l{i}@x.xx", verified=True) for i in range(1, LANDLORDS + 1)]
+        tenants = [user(f"t{i}@x.xx") for i in range(1, TENANTS + 1)]
         landlord_group.user_set.add(*landlords)
         tenant_group.user_set.add(*tenants, *landlords[:BOTH_ROLES])
         tenants += landlords[:BOTH_ROLES]
@@ -225,7 +225,7 @@ class Command(BaseCommand):
                     else "",
                 ))
                 start = end + timedelta(days=random.randint(3, 25))
-        # tenant1, the tenant of the demo scenarios, gets two completed stays inside the review window, one of them
+        # t1@x.xx, the tenant of the demo scenarios, gets two completed stays inside the review window, one of them
         # ended in its first half: create_reviews() leaves the latest one for a review written by hand, and the window
         # of that stay stays open for weeks after seed.
         recent = [b for b in bookings
