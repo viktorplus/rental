@@ -54,9 +54,16 @@ class RegisterSerializer(PasswordPairSerializer):
 
 
 class TokenSerializer(serializers.Serializer):
-    """Input of auth/confirm-email/: the token of the link in the mail."""
+    """The token of the link in the mail: the start of the inputs of the mail links."""
 
     token = serializers.CharField(help_text=_("The part of the mail link after token=."))
+
+
+class ConfirmEmailSerializer(TokenSerializer):
+    """Input of auth/confirm-email/: the token of the link and the password given at the registration."""
+
+    password = serializers.CharField(write_only=True, trim_whitespace=False, style={"input_type": "password"},
+                                     help_text=_("The password given at the registration."))
 
 
 class PasswordResetRequestSerializer(serializers.Serializer):

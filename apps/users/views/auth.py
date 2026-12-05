@@ -21,10 +21,10 @@ from rest_framework_simplejwt.views import TokenBlacklistView, TokenObtainPairVi
 from apps.common.schema import error_responses
 from apps.users.models import User
 from apps.users.serializers import (
+    ConfirmEmailSerializer,
     PasswordResetRequestSerializer,
     PasswordResetSerializer,
     RegisterSerializer,
-    TokenSerializer,
 )
 from apps.users.services import UserService
 
@@ -100,26 +100,28 @@ class RegisterView(OpenFormView):
 
 
 class ConfirmEmailView(OpenFormView):
-    """POST auth/confirm-email/: the token of the confirmation link confirms the email; then login works."""
+    """POST auth/confirm-email/: the token of the mail link and the password confirm the email; then login works."""
 
     throttle_scope = "confirm_email"
 
     @extend_schema(
         summary=_("Confirm the email"),
         description=_("The token comes from the link of the confirmation mail, "
-                      "https://<site>/#/confirm-email?token=<token>: the part after token=. The page of the site sends "
-                      "it here itself; from Swagger or Postman copy it from the link. A link works once and for "
-                      "EMAIL_CONFIRMATION_HOURS. A used, broken, foreign or expired token gets 400 invalid_token; an "
-                      "attempt over the limit in a minute gets 429."),
-        request=TokenSerializer,
+                      "https://<site>/#/confirm-email?token=<token>: the part after token=; the page of the site sends "
+                      "it here itself, from Swagger or Postman copy it from the link. With it goes the password given "
+                      "at the registration: the link proves the mailbox, the password proves the registration. A link "
+                      "works once and for EMAIL_CONFIRMATION_HOURS. A used, broken, foreign or expired token and a "
+                      "wrong password get the same 400 invalid_token; an attempt over the limit in a minute gets "
+                      "429."),
+        request=ConfirmEmailSerializer,
         responses={200: inline_serializer("EmailConfirmed", {"detail": serializers.CharField()}),
                    **error_responses(400, 429)},
     )
     def post(self, request: Request) -> Response:
         """Confirm the email of the token's user."""
-        serializer = TokenSerializer(data=request.data)
+        serializer = ConfirmEmailSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        self.service.confirm_email(serializer.validated_data["token"])
+        self.service.confirm_email(serializer.validated_data["token"], serializer.validated_data["password"])
         return Response({"detail": EMAIL_CONFIRMED})
 
 

@@ -4,6 +4,7 @@ A mail carries only a link to a page of the site; the page sends the token of th
 """
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 
 from django.conf import settings
 from django.core.mail import send_mail
@@ -16,6 +17,11 @@ from apps.users.models import User
 from apps.users.tokens import make_token
 
 logger = logging.getLogger(__name__)
+
+# One worker thread sends the mails, off the request: the answer never waits for the mail server, so its time does not
+# tell whether a mail went (and so whether someone has the email). One thread, not one per mail: a burst of requests
+# queues mails instead of starting threads.
+MAILER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="users-mail")
 
 # The pages of the client (HashRouter) that read the token of the link.
 CONFIRM_PAGE = "confirm-email"
@@ -34,9 +40,14 @@ RESET_BODY = _("Open the link to set a new password:\n%(link)s\n\nThe link works
 
 
 def _send(user: User, subject: Promise, body: Promise, page: str, purpose: str, site_url: str) -> None:
+    """Hand the mail to the mail thread and return at once; called after the commit."""
+    MAILER.submit(_deliver, user, subject, body, page, purpose, site_url)
+
+
+def _deliver(user: User, subject: Promise, body: Promise, page: str, purpose: str, site_url: str) -> None:
     """Mail the user a link to the page of the site with a token of the purpose; a failure is only logged.
 
-    Called after the commit: the answer of the request is decided already, an exception here would turn it into a 500.
+    Runs in the mail thread, after the answer: nobody is there to receive an exception, the log keeps it.
     """
     try:
         # The language of the site, as the booking mails. Not a decorator: it would share one language between threads.

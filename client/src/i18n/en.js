@@ -126,6 +126,8 @@ export default {
     newPassword: 'New password',
     passwordChanged: 'The password is changed. Log in with the new password.',
     confirmEmail: 'Email confirmation',
+    confirmHint: 'Enter the password you chose when you signed up: this shows the link was opened by you.',
+    confirm: 'Confirm the email',
     emailConfirmed: 'Email confirmed. You can log in now.',
     noToken: 'The link has no code. Open the whole link from the mail.',
     checkMail: 'Check your mail',

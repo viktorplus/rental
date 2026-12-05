@@ -1,7 +1,9 @@
 """Tokens of the mail links: a signed user id with a fingerprint of the account, valid for the time of its purpose.
 
-The fingerprint is made of the password hash, the confirmation date and the last login: a new password, a confirmed
-email or a login after the mail change it, so a token works once, and a second registration voids the old links.
+The fingerprint is made of the password hash, the confirmation date and the last login. A new password (a reset, a
+second registration before the confirmation) and the confirmation itself change it, so a token works once and a second
+registration voids the old links. last_login changes only with a login to the admin: the API login (simplejwt) does not
+record it.
 """
 
 from datetime import timedelta
@@ -35,11 +37,16 @@ def make_token(user: User, purpose: str) -> str:
     return signing.dumps({"user": str(user.pk), "state": _fingerprint(user)}, salt=_salt(purpose))
 
 
-def read_token(token: str, purpose: str) -> User:
-    """Return the active user of a valid token of the purpose; anything else raises InvalidTokenError."""
+def read_token(token: str, purpose: str, lock: bool = False) -> User:
+    """Return the active user of a valid token of the purpose; anything else raises InvalidTokenError.
+
+    With lock the row of the user stays locked to the end of the caller's transaction: nobody changes the account
+    between this check and the caller's write.
+    """
+    users = User.objects.select_for_update() if lock else User.objects
     try:
         data = signing.loads(token, salt=_salt(purpose), max_age=LIFETIMES[purpose])
-        user = User.objects.get(pk=data["user"], is_active=True)
+        user = users.get(pk=data["user"], is_active=True)
     except (signing.BadSignature, User.DoesNotExist) as exc:
         raise InvalidTokenError from exc
     if data["state"] != _fingerprint(user):

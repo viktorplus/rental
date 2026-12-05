@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from apps.users.auth import can_log_in
 from apps.users.constants import EMAIL_CONFIRMATION, LANDLORD_GROUP, PASSWORD_RESET, ROLE_GROUPS, TENANT_GROUP
+from apps.users.errors import InvalidTokenError
 from apps.users.models import User
 from apps.users.repositories import UserRepository
 from apps.users.services.mails import send_confirmation, send_password_reset, send_taken_email_notice
@@ -45,10 +46,15 @@ class UserService:
         existing = self.repository.find_by_email(data["email"])
         if existing is None:
             self._create(user, groups, site_url)
-        elif can_log_in(existing):
-            transaction.on_commit(partial(send_taken_email_notice, existing, site_url))
-        elif existing.is_active and not (existing.is_staff or existing.is_superuser):
-            self._take_over(existing, user, groups, site_url)
+            return
+        # The account is read again under a lock: a confirmation that comes at the same moment either ends before
+        # this decision (the account is confirmed, nothing is taken over) or waits for it (and the new password).
+        with transaction.atomic():
+            existing = self.repository.get(existing.pk, lock=True)
+            if can_log_in(existing):
+                transaction.on_commit(partial(send_taken_email_notice, existing, site_url))
+            elif existing.is_active and not (existing.is_staff or existing.is_superuser):
+                self._take_over(existing, user, groups, site_url)
 
     def _create(self, user: User, groups: list[str], site_url: str) -> None:
         """Insert the new user with the groups and mail the confirmation link after the commit."""
@@ -80,11 +86,20 @@ class UserService:
             transaction.on_commit(partial(send_confirmation, existing, site_url))
         logger.info("User %s registered again before the confirmation, groups: %s", existing.pk, ", ".join(groups))
 
-    def confirm_email(self, token: str) -> None:
-        """Confirm the email of the user of a confirmation token; a bad one raises InvalidTokenError."""
-        user = read_token(token, EMAIL_CONFIRMATION)
-        user.email_verified_at = timezone.now()
-        self.repository.update(user, ["email_verified_at", "updated_at"])
+    def confirm_email(self, token: str, password: str) -> None:
+        """Confirm the email of the user of a confirmation token, if the password is the one of the account.
+
+        The link proves the mailbox, the password proves the registration: a stranger who registered the email last
+        put a password into the link that its owner does not know, so the owner's click does not let the stranger in.
+        A bad token and a wrong password raise the same InvalidTokenError. The account stays locked from the check to
+        the write: a second registration cannot change the password in between.
+        """
+        with transaction.atomic():
+            user = read_token(token, EMAIL_CONFIRMATION, lock=True)
+            if not user.check_password(password):
+                raise InvalidTokenError
+            user.email_verified_at = timezone.now()
+            self.repository.update(user, ["email_verified_at", "updated_at"])
         logger.info("User %s confirmed the email", user.pk)
 
     def request_password_reset(self, email: str, site_url: str) -> None:

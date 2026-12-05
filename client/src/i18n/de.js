@@ -126,6 +126,8 @@ export default {
     newPassword: 'Neues Passwort',
     passwordChanged: 'Das Passwort wurde geändert. Melde dich mit dem neuen Passwort an.',
     confirmEmail: 'E-Mail bestätigen',
+    confirmHint: 'Gib das Passwort ein, das du bei der Registrierung gewählt hast: So sehen wir, dass du den Link geöffnet hast.',
+    confirm: 'E-Mail bestätigen',
     emailConfirmed: 'E-Mail bestätigt. Du kannst dich jetzt anmelden.',
     noToken: 'Im Link fehlt der Code. Öffne den ganzen Link aus der E-Mail.',
     checkMail: 'Prüfe dein Postfach',

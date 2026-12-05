@@ -3,6 +3,7 @@
 import importlib
 import os
 import re
+import threading
 import time
 from typing import Any
 from unittest import mock
@@ -22,12 +23,18 @@ from apps.users.constants import (
     TENANT_GROUP,
 )
 from apps.users.models import User
+from apps.users.services.mails import MAILER
 from apps.users.tests.test_auth_api import PASSWORD, AuthApiTestCase, limit
 
 NEW_PASSWORD = "Qw7!otherStrong-pass"
 # The only thing a mail of this app carries for the person: a link to a page of the site with the token.
 LINK = re.compile(r"(?P<site>https?://\S+/)#/(?P<page>confirm-email|new-password)\?token=(?P<token>\S+)")
 INVALID_TOKEN = {"detail": "The link is invalid or has expired.", "code": "invalid_token"}
+
+
+def wait_for_mails() -> None:
+    """Wait until the mail thread has sent every mail handed to it so far: it takes them one by one, in order."""
+    MAILER.submit(int).result()
 
 
 class MailLinkTestCase(AuthApiTestCase):
@@ -39,16 +46,20 @@ class MailLinkTestCase(AuthApiTestCase):
     def register(self, **data: Any) -> Any:
         """Register with the default data and these changes; the mails of the commit are sent."""
         with self.captureOnCommitCallbacks(execute=True):
-            return self.client.post("/api/v1/auth/register/", {**self.DATA, **data}, format="json")
+            response = self.client.post("/api/v1/auth/register/", {**self.DATA, **data}, format="json")
+        wait_for_mails()
+        return response
 
     def request_reset(self, email: str) -> Any:
         """Ask for a new password for this email; the mails of the commit are sent."""
         with self.captureOnCommitCallbacks(execute=True):
-            return self.client.post("/api/v1/auth/password-reset/", {"email": email}, format="json")
+            response = self.client.post("/api/v1/auth/password-reset/", {"email": email}, format="json")
+        wait_for_mails()
+        return response
 
-    def confirm(self, token: str) -> Any:
-        """Send the token of a confirmation link."""
-        return self.client.post("/api/v1/auth/confirm-email/", {"token": token}, format="json")
+    def confirm(self, token: str, password: str = PASSWORD) -> Any:
+        """Send the token of a confirmation link with the password of the registration."""
+        return self.client.post("/api/v1/auth/confirm-email/", {"token": token, "password": password}, format="json")
 
     def reset(self, token: str, password: str = NEW_PASSWORD, password2: str | None = None) -> Any:
         """Send the token of a reset link with the new password twice."""
@@ -96,6 +107,15 @@ class ConfirmEmailTests(MailLinkTestCase):
             with self.subTest(token=name):
                 self.assertEqual((response.status_code, response.json()), (400, INVALID_TOKEN))
 
+    def test_wrong_password_gets_the_400_of_a_bad_token(self) -> None:
+        """The link with another password than the one of the registration: 400 invalid_token, the email waits."""
+        self.register()
+        token = self.link(mail.outbox[0], "confirm-email")
+        response = self.confirm(token, NEW_PASSWORD)
+        self.assertEqual((response.status_code, response.json()), (400, INVALID_TOKEN))
+        self.assertIsNone(User.objects.get().email_verified_at)
+        self.assertEqual(self.confirm(token).status_code, 200)
+
     def test_no_mail_before_the_commit(self) -> None:
         """The mail waits for the commit: a rolled back registration sends nothing."""
         with self.captureOnCommitCallbacks() as callbacks:
@@ -133,7 +153,23 @@ class RegisterAgainTests(MailLinkTestCase):
         self.assertEqual(list(user.groups.values_list("name", flat=True)), [TENANT_GROUP])
         first, second = (self.link(message, "confirm-email") for message in mail.outbox[:2])
         self.assertEqual(self.confirm(first).json(), INVALID_TOKEN)
-        self.assertEqual(self.confirm(second).status_code, 200)
+        self.assertEqual(self.confirm(second, NEW_PASSWORD).status_code, 200)
+
+    def test_last_registration_of_a_stranger_does_not_get_into_the_account_of_the_owner(self) -> None:
+        """A stranger registers the owner's email before and after the owner: the stranger never gets in.
+
+        The latest link in the owner's mailbox carries the stranger's password: the owner's password does not open it.
+        """
+        stranger = {"password": "Str4nger!pass-2026", "password2": "Str4nger!pass-2026"}
+        self.register(**stranger)
+        self.register()
+        self.register(**stranger)
+        latest = self.link(mail.outbox[-1], "confirm-email")
+        self.assertEqual(self.confirm(latest).json(), INVALID_TOKEN)
+        self.register()
+        self.assertEqual(self.confirm(self.link(mail.outbox[-1], "confirm-email")).status_code, 200)
+        self.assertEqual(self.login("anna@example.com", stranger["password"]).status_code, 401)
+        self.assertEqual(self.login("anna@example.com").status_code, 200)
 
     def test_verified_email_changes_nothing_and_the_owner_gets_a_reset_link(self) -> None:
         """The owner keeps the data and the password and gets a mail with the link to a new password."""
@@ -259,8 +295,34 @@ class MailTests(MailLinkTestCase):
         with self.captureOnCommitCallbacks(execute=True):
             response = self.client.post("/api/v1/auth/register/", self.DATA, format="json",
                                         headers={"accept-language": "de"})
+        wait_for_mails()
         self.assertEqual(response["Content-Language"], "de")
         self.assertEqual(mail.outbox[0].subject, "Confirm your email")
+
+    def test_answer_does_not_wait_for_the_mail(self) -> None:
+        """The mail server is slow: the registration and the reset request answer before their mail is sent.
+
+        Whether a mail goes or not, the request does the same work: the response time does not tell who exists.
+        """
+        create_user("taken@example.com")
+        release, senders, sent = threading.Event(), [], []
+
+        def slow_send(*args: Any, **kwargs: Any) -> None:
+            """Hold the mail until the test lets it go; the timeout only keeps a broken test from hanging."""
+            senders.append(threading.current_thread())
+            release.wait(timeout=10)
+            sent.append(args[3])
+
+        with mock.patch("apps.users.services.mails.send_mail", side_effect=slow_send):
+            for url, body in (("/api/v1/auth/register/", self.DATA),
+                              ("/api/v1/auth/password-reset/", {"email": "taken@example.com"})):
+                with self.subTest(url=url), self.captureOnCommitCallbacks(execute=True):
+                    self.assertEqual(self.client.post(url, body, format="json").status_code, 202)
+                self.assertEqual(sent, [])
+            release.set()
+            wait_for_mails()
+        self.assertEqual(sent, [["anna@example.com"], ["taken@example.com"]])
+        self.assertNotIn(threading.current_thread(), senders)
 
     def test_failing_mail_server_does_not_change_the_answer(self) -> None:
         """The mail server refuses: the registration and the reset request still get their 202, the log has it."""

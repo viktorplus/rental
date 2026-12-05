@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Rental \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 20:55+0100\n"
+"POT-Creation-Date: 2026-12-05 21:29+0100\n"
 "PO-Revision-Date: 2026-12-03 14:44+0100\n"
 "Last-Translator: \n"
 "Language: de\n"
@@ -14,14 +14,26 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
-#: apps/activity/models/listing_visit.py apps/bookings/models/booking.py
-#: apps/listings/models/photo.py apps/listings/models/translation.py
+#: apps/activity/models/listing_visit.py
+#: apps/activity/models/listing_visit_archive.py
+#: apps/bookings/models/booking.py apps/listings/models/photo.py
+#: apps/listings/models/translation.py
 msgid "listing"
 msgstr "Inserat"
 
-#: apps/activity/models/listing_visit.py apps/activity/models/search_record.py
+#: apps/activity/models/listing_visit.py
+#: apps/activity/models/listing_visit_archive.py
+#: apps/activity/models/search_record.py
 msgid "user"
 msgstr "Benutzer"
+
+#: apps/activity/models/listing_visit.py
+msgid "first viewed at"
+msgstr ""
+
+#: apps/activity/models/listing_visit.py
+msgid "last viewed at"
+msgstr ""
 
 #: apps/activity/models/listing_visit.py
 msgid "Listing visit"
@@ -30,6 +42,14 @@ msgstr "Aufruf eines Inserats"
 #: apps/activity/models/listing_visit.py
 msgid "Listing visits"
 msgstr "Aufrufe von Inseraten"
+
+#: apps/activity/models/listing_visit_archive.py
+msgid "Archived listing visit"
+msgstr ""
+
+#: apps/activity/models/listing_visit_archive.py
+msgid "Archived listing visits"
+msgstr ""
 
 #: apps/activity/models/search_record.py
 msgid "keyword"
@@ -1404,6 +1424,10 @@ msgid "The part of the mail link after token=."
 msgstr "Der Teil des Links aus der E-Mail nach token=."
 
 #: apps/users/serializers/auth.py
+msgid "The password given at the registration."
+msgstr "Das bei der Registrierung angegebene Passwort."
+
+#: apps/users/serializers/auth.py
 msgid ""
 "Whether the user may add listings: as a landlord, by a permission of "
 "their own or as a superuser."
@@ -1540,18 +1564,23 @@ msgstr "E-Mail-Adresse bestätigen"
 #: apps/users/views/auth.py
 msgid ""
 "The token comes from the link of the confirmation mail, https://<site"
-">/#/confirm-email?token=<token>: the part after token=. The page of the "
-"site sends it here itself; from Swagger or Postman copy it from the link."
-" A link works once and for EMAIL_CONFIRMATION_HOURS. A used, broken, "
-"foreign or expired token gets 400 invalid_token; an attempt over the "
-"limit in a minute gets 429."
+">/#/confirm-email?token=<token>: the part after token=; the page of the "
+"site sends it here itself, from Swagger or Postman copy it from the link."
+" With it goes the password given at the registration: the link proves the"
+" mailbox, the password proves the registration. A link works once and for"
+" EMAIL_CONFIRMATION_HOURS. A used, broken, foreign or expired token and a"
+" wrong password get the same 400 invalid_token; an attempt over the limit"
+" in a minute gets 429."
 msgstr ""
 "Das Token stammt aus dem Link der Bestätigungs-E-Mail, https://<site"
-">/#/confirm-email?token=<token>: der Teil nach token=. Die Seite der "
-"Website sendet es selbst hierher; für Swagger oder Postman kopieren Sie "
-"es aus dem Link. Ein Link gilt einmal und EMAIL_CONFIRMATION_HOURS lang. "
-"Ein benutztes, beschädigtes, fremdes oder abgelaufenes Token erhält 400 "
-"invalid_token; ein Versuch über dem Limit pro Minute erhält 429."
+">/#/confirm-email?token=<token>: der Teil nach token=; die Seite der "
+"Website sendet es selbst hierher, für Swagger oder Postman kopieren Sie "
+"es aus dem Link. Dazu kommt das bei der Registrierung angegebene "
+"Passwort: Der Link beweist das Postfach, das Passwort die Registrierung. "
+"Ein Link gilt einmal und EMAIL_CONFIRMATION_HOURS lang. Ein benutztes, "
+"beschädigtes, fremdes oder abgelaufenes Token und ein falsches Passwort "
+"erhalten dasselbe 400 invalid_token; ein Versuch über dem Limit pro "
+"Minute erhält 429."
 
 #: apps/users/views/auth.py
 msgid "Ask for a new password"

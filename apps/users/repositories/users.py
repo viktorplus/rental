@@ -16,9 +16,9 @@ class UserRepository:
         """Return the user with this email, in any case of letters, or None."""
         return User.objects.filter(email__iexact=email).first()
 
-    def get(self, user_id: UUID) -> User:
-        """Return the user with this pk."""
-        return User.objects.get(pk=user_id)
+    def get(self, user_id: UUID, lock: bool = False) -> User:
+        """Return the user with this pk; with lock the row stays locked to the end of the transaction."""
+        return (User.objects.select_for_update() if lock else User.objects).get(pk=user_id)
 
     def create(self, user: User) -> User:
         """Insert a new user that the service has built and checked."""
