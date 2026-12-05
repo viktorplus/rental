@@ -5,8 +5,9 @@ from django.forms.models import model_to_dict
 from django.http import HttpResponse
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
-from apps.activity.models import ListingVisit
+from apps.activity.repositories import ListingVisitRepository
 from apps.common.tests.admin_helpers import autocomplete_query_count, changelist_query_count
 from apps.common.tests.factories import create_address, create_booking, create_listing, create_staff, create_user
 from apps.listings.admin import ListingAdmin
@@ -196,11 +197,12 @@ class ListingChangelistTests(TestCase):
         self.assertContains(response, f'<td class="field-max_guests">{self.listing_a.max_guests}</td>', html=False)
 
     def test_listing_list_shows_and_sorts_by_views(self) -> None:
-        """The views column counts people, not visits, and sorts; a listing nobody opened has 0."""
+        """The views column counts the people of the visit pairs and sorts; a listing nobody opened has 0."""
         guest, other = create_user("guest@example.com"), create_user("other@example.com")
+        repository = ListingVisitRepository()
         for listing, user in ((self.listing_a, guest), (self.listing_b, guest), (self.listing_b, other),
                               (self.listing_a, guest), (self.listing_a, guest)):
-            ListingVisit.objects.create(listing=listing, user=user)
+            repository.touch(user, listing, timezone.now())
         column = ListingAdmin.list_display.index("views_count") + 1
         found = self.found("listings_listing", f"?o=-{column}")
         self.assertEqual([(listing, listing.views_count) for listing in found],

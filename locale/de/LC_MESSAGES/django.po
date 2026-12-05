@@ -29,11 +29,11 @@ msgstr "Benutzer"
 
 #: apps/activity/models/listing_visit.py
 msgid "first viewed at"
-msgstr ""
+msgstr "erster Aufruf"
 
 #: apps/activity/models/listing_visit.py
 msgid "last viewed at"
-msgstr ""
+msgstr "letzter Aufruf"
 
 #: apps/activity/models/listing_visit.py
 msgid "Listing visit"
@@ -45,11 +45,11 @@ msgstr "Aufrufe von Inseraten"
 
 #: apps/activity/models/listing_visit_archive.py
 msgid "Archived listing visit"
-msgstr ""
+msgstr "Aufruf eines Inserats (Archiv)"
 
 #: apps/activity/models/listing_visit_archive.py
 msgid "Archived listing visits"
-msgstr ""
+msgstr "Aufrufe von Inseraten (Archiv)"
 
 #: apps/activity/models/search_record.py
 msgid "keyword"

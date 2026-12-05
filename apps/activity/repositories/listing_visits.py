@@ -10,11 +10,13 @@ from apps.users.models import User
 class ListingVisitRepository:
     """Queries for listing visits: it knows the ORM, but neither HTTP nor the rules of the project."""
 
-    def create(self, visit: ListingVisit) -> ListingVisit:
-        """Save a new listing visit."""
-        visit.save()
+    def touch(self, user: User, listing: Listing, now: datetime) -> ListingVisit:
+        """Store the visit at now: a new pair gets both dates, a known one only a new last_viewed_at."""
+        # get_or_create inserts in a savepoint: when another request has inserted the same pair after the lookup, the
+        # unique constraint refuses the second row and get_or_create reads the pair that won, no error and no duplicate.
+        visit, created = ListingVisit.objects.get_or_create(
+            listing=listing, user=user, defaults={"first_viewed_at": now, "last_viewed_at": now})
+        if not created:
+            visit.last_viewed_at = now
+            visit.save(update_fields=["last_viewed_at", "updated_at"])
         return visit
-
-    def exists_since(self, user: User, listing: Listing, since: datetime) -> bool:
-        """Answer whether a visit of the listing by this user has been recorded since this time."""
-        return ListingVisit.objects.filter(user=user, listing=listing, created_at__gt=since).exists()

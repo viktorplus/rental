@@ -30,11 +30,11 @@ msgstr "пользователь"
 
 #: apps/activity/models/listing_visit.py
 msgid "first viewed at"
-msgstr ""
+msgstr "первый просмотр"
 
 #: apps/activity/models/listing_visit.py
 msgid "last viewed at"
-msgstr ""
+msgstr "последний просмотр"
 
 #: apps/activity/models/listing_visit.py
 msgid "Listing visit"
@@ -46,11 +46,11 @@ msgstr "Просмотры объявлений"
 
 #: apps/activity/models/listing_visit_archive.py
 msgid "Archived listing visit"
-msgstr ""
+msgstr "Просмотр объявления (архив)"
 
 #: apps/activity/models/listing_visit_archive.py
 msgid "Archived listing visits"
-msgstr ""
+msgstr "Просмотры объявлений (архив)"
 
 #: apps/activity/models/search_record.py
 msgid "keyword"

@@ -1,4 +1,4 @@
-"""Numbers of the Gemini client."""
+"""Numbers of the Gemini client and the domain of the demo emails."""
 
 # The model used when GEMINI_MODEL is empty in .env.
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
@@ -9,3 +9,5 @@ AI_REQUEST_TIMEOUT_MS = 60_000
 AI_REQUEST_ATTEMPTS = 3
 AI_RETRY_DELAY = 2
 AI_RETRY_BACKOFF = 2
+# The domain of the demo emails (t1@x.xx, l1@x.xx): seed builds the demo people with it, clear_demo finds them by it.
+DEMO_EMAIL_DOMAIN = "x.xx"

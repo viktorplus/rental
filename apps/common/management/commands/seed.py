@@ -23,7 +23,9 @@ from apps.bookings.constants import MAX_PENDING_BOOKINGS
 from apps.bookings.models import Booking, books_own_listing, stay_is_over
 from apps.bookings.repositories.bookings import stale_pending
 from apps.common import demo
+from apps.common.constants import DEMO_EMAIL_DOMAIN
 from apps.common.demo.addresses import ADDRESSES
+from apps.common.demo.people import demo_users
 from apps.common.demo.texts import CANCELLATION_REASONS, DESCRIPTIONS, KEYWORDS, REVIEWS, TITLES
 from apps.listings.choices import HousingType
 from apps.listings.constants import MAX_GUESTS
@@ -142,14 +144,15 @@ class Command(BaseCommand):
             })
             return obj
 
-        landlords = [user(f"l{i}@x.xx", verified=True) for i in range(1, LANDLORDS + 1)]
-        tenants = [user(f"t{i}@x.xx") for i in range(1, TENANTS + 1)]
+        landlords = [user(f"l{i}@{DEMO_EMAIL_DOMAIN}", verified=True) for i in range(1, LANDLORDS + 1)]
+        tenants = [user(f"t{i}@{DEMO_EMAIL_DOMAIN}") for i in range(1, TENANTS + 1)]
         landlord_group.user_set.add(*landlords)
         tenant_group.user_set.add(*tenants, *landlords[:BOTH_ROLES])
         tenants += landlords[:BOTH_ROLES]
         self.stdout.write(self.style.SUCCESS(
             f"Users: {LANDLORDS} landlords (all verified), {TENANTS} tenants, {BOTH_ROLES} in both groups "
-            f"(password from SEED_USER_PASSWORD)"))
+            f"(password from SEED_USER_PASSWORD); demo users in the database: {demo_users().count()} "
+            f"(clear_demo deletes them)"))
         return landlords, tenants
 
     def create_listings(self, cities: list[City], landlords: list[User]) -> list[Listing]:
@@ -273,12 +276,16 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(f"Reviews: {len(reviews)} created"))
 
     def create_history(self, listings: list[Listing], users: list[User]) -> None:
-        """Create visits and searches of demo users as the API records them: not by the owner, one visit per person."""
+        """Create visits and searches of demo users as the API records them: not by the owner, one pair per person."""
+        now = timezone.now()
         visits = []
         for listing in listings:
-            visitors = [user for user in users if ListingVisit.counts(user, listing)]
-            visits += [ListingVisit(listing=listing, user=user)
-                       for user in random.sample(visitors, random.randint(0, len(visitors)))]
+            # dict.fromkeys: a landlord who is a tenant too comes twice in users, but makes one pair
+            visitors = [user for user in dict.fromkeys(users) if ListingVisit.counts(user, listing)]
+            for user in random.sample(visitors, random.randint(0, len(visitors))):
+                first = now - timedelta(days=random.randint(1, 60))
+                visits.append(ListingVisit(listing=listing, user=user, first_viewed_at=first,
+                                           last_viewed_at=first + (now - first) * random.random()))
         ListingVisit.objects.bulk_create(visits)
         searches = [SearchRecord(keyword=random.choice(KEYWORDS), user=random.choice(users)) for _ in range(SEARCHES)]
         SearchRecord.objects.bulk_create(searches)

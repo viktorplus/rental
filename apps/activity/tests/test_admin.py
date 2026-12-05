@@ -3,8 +3,9 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
-from apps.activity.models import ListingVisit, SearchRecord
+from apps.activity.models import ListingVisit, ListingVisitArchive, SearchRecord
 from apps.common.tests.admin_helpers import changelist_query_count
 from apps.common.tests.factories import create_listing, create_user
 from apps.users.constants import LANDLORD_GROUP
@@ -30,7 +31,9 @@ class HistoryAdminTests(TestCase):
             """Add visits of new listings by new users."""
             for i in range(count):
                 guest = create_user(f"guest{ListingVisit.objects.count()}-{i}@example.com")
-                ListingVisit.objects.create(listing=create_listing(owner=self.owner), user=guest)
+                now = timezone.now()
+                ListingVisit.objects.create(listing=create_listing(owner=self.owner), user=guest,
+                                            first_viewed_at=now, last_viewed_at=now)
 
         add_visits(2)
         few = changelist_query_count(self.client, "activity_listingvisit")
@@ -54,6 +57,18 @@ class HistoryAdminTests(TestCase):
 
     def test_history_cannot_be_added_by_hand(self) -> None:
         """The add pages of history records are closed even for a superuser."""
-        for name in ("activity_listingvisit_add", "activity_searchrecord_add"):
+        for name in ("activity_listingvisit_add", "activity_listingvisitarchive_add", "activity_searchrecord_add"):
             with self.subTest(page=name):
                 self.assertEqual(self.client.get(reverse(f"admin:{name}")).status_code, 403)
+
+    def test_archive_is_only_viewed(self) -> None:
+        """The archive of the old visits opens and shows its rows; it is not changed and not deleted, even by hand."""
+        old = ListingVisitArchive.objects.create(listing=create_listing(owner=self.owner))
+        page = reverse("admin:activity_listingvisitarchive_change", args=[old.pk])
+        self.assertContains(self.client.get(reverse("admin:activity_listingvisitarchive_changelist")), page)
+        change = self.client.get(page)
+        self.assertEqual(change.status_code, 200)
+        self.assertFalse(change.context["has_change_permission"])
+        self.assertEqual(self.client.post(reverse("admin:activity_listingvisitarchive_delete", args=[old.pk]),
+                                          {"post": "yes"}).status_code, 403)
+        self.assertTrue(ListingVisitArchive.objects.filter(pk=old.pk).exists())

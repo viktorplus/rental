@@ -7,13 +7,15 @@ from typing import Any
 from unittest import mock
 
 from django.db import connection
+from django.db.models import QuerySet
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.activity.constants import KEYWORD_MAX_LENGTH, POPULAR_LIMIT, VISIT_INTERVAL_HOURS
+from apps.activity.constants import KEYWORD_MAX_LENGTH, POPULAR_LIMIT
 from apps.activity.models import ListingVisit, SearchRecord
+from apps.activity.repositories import ListingVisitRepository
 from apps.common.management.commands.seed import Command as SeedCommand
 from apps.common.tests.factories import (
     bearer,
@@ -30,12 +32,16 @@ from apps.users.models import User
 _visitors = itertools.count(1)
 
 
+def visit(listing: Listing, user: User | None = None) -> ListingVisit:
+    """Store the pair of this person and this listing as first and last seen now."""
+    now = timezone.now()
+    return ListingVisit.objects.create(listing=listing, user=user, first_viewed_at=now, last_viewed_at=now)
+
+
 def add_visitors(listing: Listing, people: int) -> None:
-    """Add one visit of the listing by each of this many new people."""
-    ListingVisit.objects.bulk_create([
-        ListingVisit(listing=listing, user=create_user(f"visitor{next(_visitors)}@example.com"))
-        for _ in range(people)
-    ])
+    """Add the pair of the listing with each of this many new people."""
+    for _ in range(people):
+        visit(listing, create_user(f"visitor{next(_visitors)}@example.com"))
 
 
 class HistoryTestCase(TestCase):
@@ -85,22 +91,45 @@ class VisitHistoryTests(HistoryTestCase):
     """GET listings/{pk}/: a visit of a logged-in user who is not the owner is recorded."""
 
     def test_visit_is_recorded(self) -> None:
-        """A tenant opens the card: one visit with the listing and the user."""
+        """A tenant opens the card: one pair with the listing and the user, first seen = last seen."""
         self.assertEqual(self.get(f"/api/v1/listings/{self.listing.pk}/", self.tenant).status_code, 200)
-        visit = ListingVisit.objects.get()
-        self.assertEqual((visit.listing, visit.user), (self.listing, self.tenant))
+        pair = ListingVisit.objects.get()
+        self.assertEqual((pair.listing, pair.user), (self.listing, self.tenant))
+        self.assertEqual(pair.first_viewed_at, pair.last_viewed_at)
 
-    def test_repeated_visit_is_recorded_once_in_the_interval(self) -> None:
-        """Reloading the card adds nothing; another listing and a visit after VISIT_INTERVAL_HOURS are recorded."""
+    def test_repeated_visit_moves_only_the_last_date(self) -> None:
+        """The card opened again: still one row of the pair, the first date stays, the last one is newer."""
         url = f"/api/v1/listings/{self.listing.pk}/"
-        for _ in range(3):
+        self.get(url, self.tenant)
+        earlier = timezone.now() - timedelta(days=2)
+        ListingVisit.objects.update(first_viewed_at=earlier, last_viewed_at=earlier)
+        for _ in range(2):
             self.get(url, self.tenant)
-        self.assertEqual(ListingVisit.objects.count(), 1)
+        pair = ListingVisit.objects.get()
+        self.assertEqual(pair.first_viewed_at, earlier)
+        self.assertGreater(pair.last_viewed_at, earlier)
         self.get(f"/api/v1/listings/{create_listing(owner=self.landlord).pk}/", self.tenant)
         self.assertEqual(ListingVisit.objects.count(), 2)
-        ListingVisit.objects.update(created_at=timezone.now() - timedelta(hours=VISIT_INTERVAL_HOURS, minutes=1))
-        self.get(url, self.tenant)
-        self.assertEqual(ListingVisit.objects.filter(listing=self.listing).count(), 2)
+
+    def test_second_first_visit_at_the_same_time_makes_no_duplicate(self) -> None:
+        """Another request stores the pair between the lookup and the insert: still one row, no error, date moved."""
+        repository = ListingVisitRepository()
+        earlier = timezone.now() - timedelta(days=1)
+        repository.touch(self.tenant, self.listing, earlier)
+        real_get, missed = QuerySet.get, []
+
+        def get_missing_once(queryset: QuerySet, *args: Any, **kwargs: Any) -> Any:
+            """The first lookup does not see the pair yet, as in a request that started a moment earlier."""
+            if not missed:
+                missed.append(True)
+                raise ListingVisit.DoesNotExist
+            return real_get(queryset, *args, **kwargs)
+
+        now = timezone.now()
+        with mock.patch.object(QuerySet, "get", get_missing_once):
+            repository.touch(self.tenant, self.listing, now)
+        self.assertEqual(missed, [True])
+        self.assertEqual(list(ListingVisit.objects.values_list("first_viewed_at", "last_viewed_at")), [(earlier, now)])
 
     def test_what_is_not_recorded(self) -> None:
         """No login, the owner, an unknown or another's hidden listing (404): no visit."""
@@ -168,7 +197,7 @@ class PopularTests(HistoryTestCase):
         def add(count: int) -> None:
             for _ in range(count):
                 listing = create_listing(owner=self.landlord)
-                ListingVisit.objects.create(listing=listing)
+                visit(listing)
                 SearchRecord.objects.create(keyword=f"word{SearchRecord.objects.count()}")
 
         for url in ("/api/v1/activity/popular-searches/", "/api/v1/activity/popular-listings/"):
@@ -208,14 +237,15 @@ class ViewsCountTests(HistoryTestCase):
     def test_one_person_repeating_a_visit_counts_once(self) -> None:
         """Three visits of one tenant and one of another: views_count 2, as popular searches count."""
         other = create_tenant("other.tenant@example.com")
-        ListingVisit.objects.bulk_create([ListingVisit(listing=self.listing, user=user)
-                                          for user in (self.tenant, self.tenant, self.tenant, other)])
-        self.assertEqual(self.get(f"/api/v1/listings/{self.listing.pk}/").json()["views_count"], 2)
+        url = f"/api/v1/listings/{self.listing.pk}/"
+        for user in (self.tenant, self.tenant, self.tenant, other):
+            self.get(url, user)
+        self.assertEqual(self.get(url).json()["views_count"], 2)
 
     def test_visits_of_a_deleted_user_count_nobody(self) -> None:
         """A deleted user's visits stay with user NULL and count nobody, as his searches do."""
         gone = create_user("gone@example.com")
-        ListingVisit.objects.create(listing=self.listing, user=gone)
+        visit(self.listing, gone)
         gone.delete()
         self.assertEqual(self.get(f"/api/v1/listings/{self.listing.pk}/").json()["views_count"], 0)
 

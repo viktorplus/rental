@@ -19,6 +19,8 @@ from apps.activity.models import ListingVisit, SearchRecord
 from apps.bookings.choices import BookingStatus
 from apps.bookings.constants import MAX_PENDING_BOOKINGS
 from apps.bookings.models import Booking
+from apps.common.constants import DEMO_EMAIL_DOMAIN
+from apps.common.demo.people import demo_users
 from apps.common.demo.texts import DESCRIPTIONS, KEYWORDS, TITLES
 from apps.listings.choices import HousingType
 from apps.listings.constants import MAX_GUESTS
@@ -84,6 +86,13 @@ class SeedCommandTests(TestCase):
                 self.assertEqual(response.status_code, 200, response.content)
                 bearer = {"HTTP_AUTHORIZATION": f"Bearer {response.json()['access']}"}
                 self.assertEqual(self.client.get("/api/v1/auth/me/", **bearer).json()["is_landlord"], is_landlord)
+
+    def test_seed_creates_exactly_the_demo_users(self) -> None:
+        """Every user seed creates has an email of DEMO_EMAIL_DOMAIN and is in demo_users(), whom clear_demo deletes."""
+        seed("--clear")
+        emails = set(User.objects.values_list("email", flat=True))
+        self.assertEqual({email.rpartition("@")[2] for email in emails}, {DEMO_EMAIL_DOMAIN})
+        self.assertEqual(set(demo_users().values_list("email", flat=True)), emails)
 
     def test_demo_texts_are_russian_and_found_by_the_demo_searches(self) -> None:
         """Listings and reviews are in the original language, without translations; every demo search finds a text."""
@@ -189,9 +198,13 @@ class SeedCommandTests(TestCase):
         self.assertTrue(cancelled.filter(cancellation_reason="").exists())
 
     def test_history_comes_from_logged_in_users_and_not_from_owners(self) -> None:
-        """Visits and searches all have a demo user, as the API records them; no owner visits his own listing."""
+        """Visits and searches all have a demo user, as the API records them; no owner visits his own listing.
+
+        A visit is a pair: the person opened the listing first and last at two moments in this order.
+        """
         seed("--clear")
         self.assertTrue(ListingVisit.objects.exists())
+        self.assertFalse(ListingVisit.objects.filter(first_viewed_at__gt=F("last_viewed_at")).exists())
         self.assertTrue(SearchRecord.objects.exists())
         self.assertFalse(ListingVisit.objects.filter(user__isnull=True).exists())
         self.assertFalse(SearchRecord.objects.filter(user__isnull=True).exists())
