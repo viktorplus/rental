@@ -21,7 +21,6 @@ from apps.activity.models import ListingVisit, SearchRecord
 from apps.bookings.choices import BookingStatus
 from apps.bookings.constants import MAX_PENDING_BOOKINGS
 from apps.bookings.models import Booking, books_own_listing, stay_is_over
-from apps.bookings.repositories.bookings import stale_pending
 from apps.common import demo
 from apps.common.constants import DEMO_EMAIL_DOMAIN
 from apps.common.demo.addresses import ADDRESSES
@@ -84,9 +83,17 @@ class Command(BaseCommand):
             raise CommandError("Set SEED_USER_PASSWORD in .env")
         if options["clear"]:
             self.clear()
+        # A second run on the same database would double the listings, bookings and history: it only adds what is
+        # missing of the places and the demo people.
+        filled = demo_users().exists()
 
         cities = self.create_places()
         landlords, tenants = self.create_users(password)
+        if filled:
+            self.stdout.write(self.style.WARNING(
+                "Demo data is already there: no listings, photos, bookings, reviews, visits or searches created. "
+                "To fill it anew: clear_demo --yes, then seed (or seed --clear on your own computer)."))
+            return
         listings = self.create_listings(cities, landlords)
         self.create_photos(listings)
         bookings = self.create_bookings(listings, tenants)
@@ -203,10 +210,9 @@ class Command(BaseCommand):
         """Create chains of bookings without overlaps: from 150-180 days ago up to 120 days ahead."""
         today = timezone.localdate()
         bookings = []
-        # Waiting requests per tenant, the ones of an earlier run too: each tenant stays below the limit,
-        # so a demo booking of any tenant is not 409 pending_limit_reached.
-        waiting = Counter(Booking.objects.filter(status=BookingStatus.PENDING).exclude(stale_pending(today))
-                          .values_list("tenant_id", flat=True))
+        # Waiting requests per tenant: each tenant stays below the limit, so a demo booking of any tenant is not
+        # 409 pending_limit_reached. The demo people are new here (handle() stops when they were there), with none yet.
+        waiting: Counter[int] = Counter()
         for listing in listings:
             start = today - timedelta(days=random.randint(150, 180))
             while start < today + timedelta(days=120):

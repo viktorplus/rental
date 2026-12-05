@@ -140,3 +140,21 @@ class ClearDemoTests(TestCase):
         self.assertEqual(clear_demo().splitlines(), ["No demo data."])
         seed()
         self.assertEqual(demo_users().count(), LANDLORDS + TENANTS)
+
+
+class DemoUsersTests(TestCase):
+    """Who demo_users() counts: the short demo emails and those of earlier seed versions, never staff."""
+
+    def test_old_demo_emails_are_demo_and_real_people_and_staff_are_not(self) -> None:
+        """landlord1@example.com and tenant12@example.com are demo; anna@example.com, a superuser and staff are not.
+
+        The superuser and the staff member have old demo emails: the role still keeps them out.
+        """
+        create_user("landlord1@example.com", LANDLORD_GROUP)
+        create_tenant("tenant12@example.com")
+        create_tenant("anna@example.com")
+        create_tenant("my.landlord1@example.com")
+        User.objects.create_superuser(email="landlord2@example.com", first_name="Root", last_name="User")
+        create_staff("tenant3@example.com")
+        self.assertEqual(set(demo_users().values_list("email", flat=True)),
+                         {"landlord1@example.com", "tenant12@example.com"})

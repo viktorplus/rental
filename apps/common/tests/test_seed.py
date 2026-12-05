@@ -22,9 +22,11 @@ from apps.bookings.models import Booking
 from apps.common.constants import DEMO_EMAIL_DOMAIN
 from apps.common.demo.people import demo_users
 from apps.common.demo.texts import DESCRIPTIONS, KEYWORDS, TITLES
+from apps.common.management.commands.seed import LANDLORDS, TENANTS
+from apps.common.tests.factories import create_user
 from apps.listings.choices import HousingType
 from apps.listings.constants import MAX_GUESTS
-from apps.listings.models import Address, City, District, Land, Listing, ListingTranslation
+from apps.listings.models import Address, City, District, Land, Listing, ListingPhoto, ListingTranslation
 from apps.reviews.constants import REVIEW_WINDOW_DAYS
 from apps.reviews.models import Review
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
@@ -34,25 +36,34 @@ User = get_user_model()
 PASSWORD = secrets.token_urlsafe(16)
 
 
-def seed(*args: str, debug: bool = True) -> None:
-    """Run seed with PASSWORD in the environment; debug turns DEBUG on or off.
+def seed(*args: str, debug: bool = True) -> str:
+    """Run seed with PASSWORD in the environment and return what it printed; debug turns DEBUG on or off.
 
     The photos go to a temporary media folder that is removed afterwards.
     """
+    out = StringIO()
     with (tempfile.TemporaryDirectory() as media, override_settings(DEBUG=debug, MEDIA_ROOT=media),
           mock.patch.dict(os.environ, {"SEED_USER_PASSWORD": PASSWORD})):
-        call_command("seed", *args, stdout=StringIO())
+        call_command("seed", *args, stdout=out)
+    return out.getvalue()
+
+
+# Every table a second seed must leave as it was.
+DEMO_MODELS = (Listing, ListingPhoto, Booking, Review, ListingVisit, SearchRecord)
 
 
 class SeedCommandTests(TestCase):
     """What the command creates and how it protects itself."""
 
     def test_seed_twice_then_clear(self) -> None:
-        """A second seed adds listings, --clear starts from scratch; bookings do not overlap."""
+        """A second seed creates nothing and says so, --clear starts from scratch; bookings do not overlap."""
         seed()
-        seed()
+        before = {model.__name__: model._base_manager.count() for model in DEMO_MODELS}
+        out = seed()
         self.assertEqual(Land.objects.count(), 7)
-        self.assertEqual(Listing.objects.count(), 80)
+        self.assertEqual(Listing.objects.count(), 40)
+        self.assertEqual({model.__name__: model._base_manager.count() for model in DEMO_MODELS}, before)
+        self.assertIn("Demo data is already there", out)
 
         seed("--clear")
         self.assertEqual(Listing.objects.count(), 40)
@@ -63,6 +74,17 @@ class SeedCommandTests(TestCase):
         self.assertFalse(Booking.objects.filter(Exists(overlap)).exists())
         self.assertTrue(Review.objects.exists())
         self.assertFalse(Review.objects.exclude(booking__status="completed").exists())
+
+    def test_seed_over_the_old_demo_set_adds_only_the_missing_people(self) -> None:
+        """A database with a demo person of an earlier seed (landlord1@example.com): places and people, no listings."""
+        create_user("landlord1@example.com", LANDLORD_GROUP)
+        out = seed()
+        self.assertIn("Demo data is already there", out)
+        self.assertEqual(Land.objects.count(), 7)
+        self.assertEqual(demo_users().filter(email__endswith=f"@{DEMO_EMAIL_DOMAIN}").count(), LANDLORDS + TENANTS)
+        for model in DEMO_MODELS:
+            with self.subTest(model=model.__name__):
+                self.assertFalse(model._base_manager.exists())
 
     def test_seed_makes_every_landlord_verified(self) -> None:
         """Every demo landlord is verified and in the landlord group; the others have no mark."""

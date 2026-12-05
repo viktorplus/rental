@@ -16,6 +16,3 @@ export function formats(language) {
     day: (value) => date.format(new Date(value.slice(0, 10))),
   }
 }
-
-// Today as the API writes dates: "2026-12-03".
-export const today = () => new Date().toLocaleDateString('sv')
