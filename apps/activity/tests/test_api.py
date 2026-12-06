@@ -1,14 +1,15 @@
 """Tests of the history and the popular lists: what is recorded, popular searches and listings, views_count."""
 
 import itertools
+import threading
 from datetime import timedelta
 from io import StringIO
 from typing import Any
-from unittest import mock
+from unittest import mock, skipUnless
 
-from django.db import connection
+from django.db import connection, transaction
 from django.db.models import QuerySet
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -16,6 +17,7 @@ from rest_framework.test import APIClient
 from apps.activity.constants import KEYWORD_MAX_LENGTH, POPULAR_LIMIT
 from apps.activity.models import ListingVisit, SearchRecord
 from apps.activity.repositories import ListingVisitRepository
+from apps.activity.services import ActivityService
 from apps.common.management.commands.seed import Command as SeedCommand
 from apps.common.tests.factories import (
     bearer,
@@ -139,6 +141,43 @@ class VisitHistoryTests(HistoryTestCase):
         with self.assertLogs("apps.common.errors", "WARNING"):
             self.assertEqual(self.get(f"/api/v1/listings/{hidden.pk}/", self.tenant).status_code, 404)
         self.assertEqual(ListingVisit.objects.count(), 0)
+
+
+@skipUnless(connection.vendor == "mysql", "SQLite writes one at a time: two requests at once are a MySQL test")
+class ConcurrentFirstVisitTests(TransactionTestCase):
+    """Two first visits of one person at the same moment, each in its own connection and transaction."""
+
+    # The test clears the tables after itself; the groups and permissions of the data migrations come back.
+    serialized_rollback = True
+
+    def test_two_first_visits_at_once_make_one_pair(self) -> None:
+        """Both requests miss the pair and insert it at once: one row, no error in either request."""
+        tenant, listing = create_tenant(), create_listing(owner=create_landlord())
+        barrier, results, real_create = threading.Barrier(2, timeout=10), [], QuerySet.create
+
+        def create_after_both_looked(queryset: QuerySet, **kwargs: Any) -> Any:
+            """Insert only when both requests have looked for the pair and found none."""
+            barrier.wait()
+            return real_create(queryset, **kwargs)
+
+        def open_card() -> None:
+            try:
+                with transaction.atomic():
+                    ActivityService().record_visit(tenant, listing)
+                results.append("ok")
+            except Exception as error:  # noqa: BLE001 - the test reports any error of a request
+                results.append(repr(error))
+            finally:
+                connection.close()  # every thread has its own connection to the database
+
+        with mock.patch.object(QuerySet, "create", create_after_both_looked):
+            threads = [threading.Thread(target=open_card) for _ in range(2)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual(results, ["ok", "ok"])
+        self.assertEqual(ListingVisit.objects.filter(listing=listing, user=tenant).count(), 1)
 
 
 class PopularTests(HistoryTestCase):

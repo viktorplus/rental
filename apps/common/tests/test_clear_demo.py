@@ -27,14 +27,17 @@ from apps.common.tests.factories import (
     create_tenant,
     create_user,
 )
-from apps.listings.models import Listing, ListingPhoto
+from apps.listings.models import Address, Listing, ListingPhoto
 from apps.reviews.models import ListingRating, Review
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 from apps.users.models import User
 
 PASSWORD = secrets.token_urlsafe(16)
+# The models with a history (django-simple-history) whose rows clear_demo deletes.
+HISTORY_MODELS = (User, Listing, Booking, Review, Address)
 # Every table the command may touch: a run without --yes leaves each of them as it was.
-MODELS = (User, Listing, ListingPhoto, Booking, Review, ListingRating, ListingVisit, ListingVisitArchive, SearchRecord)
+MODELS = (User, Listing, ListingPhoto, Booking, Review, ListingRating, ListingVisit, ListingVisitArchive, SearchRecord,
+          Address, *(model.history.model for model in HISTORY_MODELS))
 
 
 def clear_demo(*args: str) -> str:
@@ -96,6 +99,12 @@ class ClearDemoTests(TestCase):
         # The AI rating of a demo landlord protects the landlord: it has to go first.
         ListingRating.objects.create(address=demo_listing.address, owner=demo_listing.owner, score="8.0",
                                      model_name="fake-model", reviews_count=1, computed_at=now)
+        # Two demo addresses that real data still uses: a deleted listing of the real landlord and his AI rating.
+        others = Listing.objects.filter(owner__in=demo_users()).exclude(pk=demo_listing.pk)
+        self.deleted_own = create_listing(owner=self.landlord, address=others[0].address, deleted_at=now)
+        ListingRating.objects.create(address=others[1].address, owner=self.landlord, score="7.0",
+                                     model_name="fake-model", reviews_count=1, computed_at=now)
+        self.kept_addresses = {self.own.address_id, others[0].address_id, others[1].address_id}
 
     def files(self) -> set[str]:
         """Return the names of the files in the media folder as the storage writes them."""
@@ -110,6 +119,7 @@ class ClearDemoTests(TestCase):
         self.assertIn(f"demo users: {LANDLORDS + TENANTS}", lines)
         self.assertIn("  of them other people's bookings of demo listings: 2", lines)
         self.assertIn("  of them other people's reviews of demo listings: 1", lines)
+        self.assertIn("  of them demo tenants' bookings of other people's listings: 1", lines)
         self.assertEqual(lines[-1], "Nothing deleted. Run with --yes to delete.")
 
     def test_yes_deletes_only_the_demo_data_and_nothing_breaks(self) -> None:
@@ -118,11 +128,17 @@ class ClearDemoTests(TestCase):
             clear_demo("--yes")
         self.assertEqual(set(User.objects.values_list("email", flat=True)),
                          {self.root.email, self.staff.email, self.landlord.email, self.tenant.email})
-        self.assertEqual(list(Listing.all_objects.all()), [self.own])
+        self.assertEqual(set(Listing.all_objects.all()), {self.own, self.deleted_own})
         self.assertEqual(set(Booking.objects.all()), self.own_bookings)
         self.assertEqual(list(Review.all_objects.all()), [self.own_review])
         self.assertEqual(self.files(), {self.own_photo.image.name})
-        self.assertFalse(ListingRating.objects.exists())
+        self.assertEqual(list(ListingRating.objects.values_list("owner", flat=True)), [self.landlord.pk])
+        # Only the addresses real data uses stay; the history keeps only the rows of what stays.
+        self.assertEqual(set(Address.objects.values_list("pk", flat=True)), self.kept_addresses)
+        live = {model: set(model._base_manager.values_list("pk", flat=True)) for model in HISTORY_MODELS}
+        for model in HISTORY_MODELS:
+            with self.subTest(history=model.__name__):
+                self.assertEqual(set(model.history.values_list("id", flat=True)), live[model])
         self.assertEqual(list(ListingVisit.objects.values_list("listing", "user")), [(self.own.pk, self.tenant.pk)])
         self.assertEqual(list(ListingVisitArchive.objects.values_list("listing", "user")),
                          [(self.own.pk, self.tenant.pk)])

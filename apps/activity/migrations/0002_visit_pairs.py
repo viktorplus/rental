@@ -25,6 +25,35 @@ def fill_pairs(apps, schema_editor) -> None:
     )
 
 
+def pairs_to_archive(apps, schema_editor) -> None:
+    """Way back: give the archive a row for each date of a pair it lacks, so the way forward makes the same pair.
+
+    A pair of the way forward finds both its dates in the archive and adds nothing; a pair made or moved later adds
+    its first and last date. The archive keeps every row it had.
+    """
+    archive = apps.get_model("activity", "ListingVisitArchive")
+    visit = apps.get_model("activity", "ListingVisit")
+    known = {(row["listing_id"], row["user_id"]): (row["first"], row["last"])
+             for row in archive.objects.order_by().values("listing_id", "user_id")
+             .annotate(first=Min("created_at"), last=Max("created_at"))}
+    dates = []
+    for pair in visit.objects.order_by().iterator(chunk_size=BATCH):
+        first, last = known.get((pair.listing_id, pair.user_id), (None, None))
+        # A set: a pair seen once has two equal dates and needs one row.
+        missing = set()
+        if first is None or pair.first_viewed_at < first:
+            missing.add(pair.first_viewed_at)
+        if last is None or pair.last_viewed_at > last:
+            missing.add(pair.last_viewed_at)
+        dates += [(pair, date) for date in missing]
+    rows = archive.objects.bulk_create(
+        [archive(listing_id=pair.listing_id, user_id=pair.user_id) for pair, _ in dates], batch_size=BATCH)
+    # created_at is auto_now_add: bulk_create sets it to now, bulk_update writes the date of the visit without save().
+    for row, (_, date) in zip(rows, dates, strict=True):
+        row.created_at = date
+    archive.objects.bulk_update(rows, ["created_at"], batch_size=BATCH)
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -75,6 +104,6 @@ class Migration(migrations.Migration):
                 "constraints": [models.UniqueConstraint(fields=("listing", "user"), name="unique_listing_visit_pair")],
             },
         ),
-        # Back: the pairs table is dropped by the step above, the archive was never changed.
-        migrations.RunPython(fill_pairs, migrations.RunPython.noop),
+        # Back: the pairs go to the archive before the step above drops their table.
+        migrations.RunPython(fill_pairs, pairs_to_archive),
     ]

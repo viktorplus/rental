@@ -21,14 +21,15 @@ from apps.activity.models import ListingVisit, SearchRecord
 from apps.bookings.choices import BookingStatus
 from apps.bookings.constants import MAX_PENDING_BOOKINGS
 from apps.bookings.models import Booking, books_own_listing, stay_is_over
+from apps.bookings.repositories import BookingRepository
 from apps.common import demo
 from apps.common.constants import DEMO_EMAIL_DOMAIN
 from apps.common.demo.addresses import ADDRESSES
 from apps.common.demo.people import demo_users
-from apps.common.demo.texts import CANCELLATION_REASONS, DESCRIPTIONS, KEYWORDS, REVIEWS, TITLES
+from apps.common.demo.texts import CANCELLATION_REASONS, DESCRIPTIONS, KEYWORDS, REVIEWS, TITLES, TRANSLATED
 from apps.listings.choices import HousingType
 from apps.listings.constants import MAX_GUESTS
-from apps.listings.models import Address, City, District, Land, Listing, ListingPhoto
+from apps.listings.models import Address, City, District, Land, Listing, ListingPhoto, ListingTranslation
 from apps.listings.repositories import ListingPhotoRepository
 from apps.reviews.constants import REVIEW_WINDOW_DAYS
 from apps.reviews.models import ListingRating, Review, review_window_closed
@@ -84,17 +85,19 @@ class Command(BaseCommand):
         if options["clear"]:
             self.clear()
         # A second run on the same database would double the listings, bookings and history: it only adds what is
-        # missing of the places and the demo people.
+        # missing of the places, the demo people and the translations of the demo listings.
         filled = demo_users().exists()
 
         cities = self.create_places()
         landlords, tenants = self.create_users(password)
         if filled:
+            self.create_translations()
             self.stdout.write(self.style.WARNING(
                 "Demo data is already there: no listings, photos, bookings, reviews, visits or searches created. "
                 "To fill it anew: clear_demo --yes, then seed (or seed --clear on your own computer)."))
             return
         listings = self.create_listings(cities, landlords)
+        self.create_translations()
         self.create_photos(listings)
         bookings = self.create_bookings(listings, tenants)
         self.create_reviews(bookings, tenants[0])
@@ -195,6 +198,30 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(f"Listings: {len(listings)} created"))
         return listings
 
+    def create_translations(self) -> None:
+        """Give the demo listings the machine translations of TRANSLATED they lack: the model is not asked for them.
+
+        A listing whose text is not the demo text any more (its owner has changed it) is left to translate_listings.
+        """
+        translations = []
+        listings = (Listing.objects.filter(owner__in=demo_users())
+                    .select_related("address__city", "address__district__city").prefetch_related("translations"))
+        for listing in listings:
+            kind, place = listing.housing_type, listing.address.district or listing.address.city
+            descriptions = DESCRIPTIONS[kind]
+            if (listing.title != TITLES[kind].format(rooms=listing.rooms, place=place)
+                    or listing.description not in descriptions):
+                continue
+            index = descriptions.index(listing.description)
+            stored = {item.language for item in listing.translations.all()}
+            translations += [
+                ListingTranslation(listing=listing, language=language, is_machine=True, source_hash=listing.text_hash(),
+                                   title=texts["titles"][kind].format(rooms=listing.rooms, place=place),
+                                   description=texts["descriptions"][kind][index])
+                for language, texts in TRANSLATED.items() if language not in stored]
+        ListingTranslation.objects.bulk_create(translations)
+        self.stdout.write(self.style.SUCCESS(f"Listing translations: {len(translations)} created"))
+
     def create_photos(self, listings: list[Listing]) -> None:
         """Give every listing the photos of its housing type (PHOTO_KINDS) as files in the media folder."""
         count = 0
@@ -211,8 +238,10 @@ class Command(BaseCommand):
         today = timezone.localdate()
         bookings = []
         # Waiting requests per tenant: each tenant stays below the limit, so a demo booking of any tenant is not
-        # 409 pending_limit_reached. The demo people are new here (handle() stops when they were there), with none yet.
-        waiting: Counter[int] = Counter()
+        # 409 pending_limit_reached. The count starts from the requests already there, counted as the service counts
+        # them: a staff member on a demo email is not a demo person, so seed goes on and takes them as a tenant.
+        repository = BookingRepository()
+        waiting = Counter({tenant.pk: repository.count_pending(tenant, today) for tenant in tenants})
         for listing in listings:
             start = today - timedelta(days=random.randint(150, 180))
             while start < today + timedelta(days=120):

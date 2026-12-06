@@ -19,11 +19,12 @@ from apps.activity.models import ListingVisit, SearchRecord
 from apps.bookings.choices import BookingStatus
 from apps.bookings.constants import MAX_PENDING_BOOKINGS
 from apps.bookings.models import Booking
+from apps.bookings.repositories import BookingRepository
 from apps.common.constants import DEMO_EMAIL_DOMAIN
 from apps.common.demo.people import demo_users
 from apps.common.demo.texts import DESCRIPTIONS, KEYWORDS, TITLES
 from apps.common.management.commands.seed import LANDLORDS, TENANTS
-from apps.common.tests.factories import create_user
+from apps.common.tests.factories import create_booking, create_landlord, create_listing, create_staff, create_user
 from apps.listings.choices import HousingType
 from apps.listings.constants import MAX_GUESTS
 from apps.listings.models import Address, City, District, Land, Listing, ListingPhoto, ListingTranslation
@@ -49,7 +50,7 @@ def seed(*args: str, debug: bool = True) -> str:
 
 
 # Every table a second seed must leave as it was.
-DEMO_MODELS = (Listing, ListingPhoto, Booking, Review, ListingVisit, SearchRecord)
+DEMO_MODELS = (Listing, ListingTranslation, ListingPhoto, Booking, Review, ListingVisit, SearchRecord)
 
 
 class SeedCommandTests(TestCase):
@@ -117,14 +118,14 @@ class SeedCommandTests(TestCase):
         self.assertEqual(set(demo_users().values_list("email", flat=True)), emails)
 
     def test_demo_texts_are_russian_and_found_by_the_demo_searches(self) -> None:
-        """Listings and reviews are in the original language, without translations; every demo search finds a text."""
+        """Listings and reviews are in the original language, translations are machine ones; every search finds text."""
         seed("--clear")
         russian = re.compile("[а-яё]{3}")
         texts = [*Listing.objects.values_list("title", flat=True),
                  *Listing.objects.values_list("description", flat=True),
                  *Review.objects.exclude(comment="").values_list("comment", flat=True)]
         self.assertEqual([text for text in texts if not russian.search(text)], [])
-        self.assertFalse(ListingTranslation.objects.exists())
+        self.assertFalse(ListingTranslation.objects.filter(is_machine=False).exists())
         written = " ".join([*TITLES.values(), *(text for group in DESCRIPTIONS.values() for text in group)]).lower()
         self.assertEqual([word for word in KEYWORDS if word not in written], [])
 
@@ -209,6 +210,18 @@ class SeedCommandTests(TestCase):
         self.assertTrue(any(counts))
         self.assertLess(max(counts), MAX_PENDING_BOOKINGS)
 
+    def test_requests_a_tenant_already_has_count_towards_the_limit(self) -> None:
+        """A staff member on a demo tenant's email (not a demo person) already waits on MAX - 1 requests.
+
+        seed takes them as that tenant and gives no more requests: the limit counts the ones already there.
+        """
+        staff = create_staff(f"t3@{DEMO_EMAIL_DOMAIN}")
+        listing = create_listing(owner=create_landlord())
+        for week in range(MAX_PENDING_BOOKINGS - 1):
+            create_booking(listing, staff, start_in=10 + week * 7)
+        seed()
+        self.assertEqual(BookingRepository().count_pending(staff, timezone.localdate()), MAX_PENDING_BOOKINGS - 1)
+
     def test_past_requests_expired_and_landlord_cancellations_have_reasons(self) -> None:
         """No request is left with a past check-in day: such ones are expired; some cancellations carry a reason."""
         seed("--clear")
@@ -235,7 +248,8 @@ class SeedCommandTests(TestCase):
     def test_seed_data_passes_full_clean(self) -> None:
         """Every object the command creates passes the full model check: fields, clean() and constraints."""
         seed("--clear")
-        for model in (Land, City, District, Address, User, Listing, Booking, Review, ListingVisit, SearchRecord):
+        for model in (Land, City, District, Address, User, Listing, ListingTranslation, Booking, Review, ListingVisit,
+                      SearchRecord):
             objects = list(model._default_manager.all())
             self.assertTrue(objects, model.__name__)
             for obj in objects:

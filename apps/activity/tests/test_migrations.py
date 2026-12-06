@@ -61,3 +61,34 @@ class VisitPairsMigrationTests(TransactionTestCase):
                                  (house.pk, anna.pk, DAY_3, DAY_3)]))
         self.assertEqual(people_per_listing(pairs.model), before)
         self.assertEqual(before, {flat.pk: 2, house.pk: 1})
+
+    def test_back_and_forth_keeps_the_pairs_made_after_the_migration(self) -> None:
+        """A pair moved and a new pair after the migration go to the archive on the way back and come back as they were.
+
+        The archive rows of before the migration stay; nothing is added for a date the archive already holds.
+        """
+        self.addCleanup(migrate_to_the_last)
+        anna, ben = create_user("anna@example.com"), create_user("ben@example.com")
+        flat = create_listing()
+        house = create_listing(owner=flat.owner, title="House")
+        archive = migrate(OLD).get_model("activity", "ListingVisit").objects
+        for user, day in ((anna, DAY_1), (ben, DAY_1), (ben, DAY_2)):
+            row = archive.create(listing_id=flat.pk, user_id=user.pk)
+            archive.filter(pk=row.pk).update(created_at=day)
+
+        pairs = migrate(NEW).get_model("activity", "ListingVisit").objects
+        # After the migration: anna opens the flat again, ben opens the house twice, anna once.
+        pairs.filter(listing_id=flat.pk, user_id=anna.pk).update(last_viewed_at=DAY_3)
+        pairs.create(listing_id=house.pk, user_id=ben.pk, first_viewed_at=DAY_2, last_viewed_at=DAY_3)
+        pairs.create(listing_id=house.pk, user_id=anna.pk, first_viewed_at=DAY_2, last_viewed_at=DAY_2)
+        expected = sorted(pairs.values_list("listing", "user", "first_viewed_at", "last_viewed_at"))
+
+        rows = migrate(OLD).get_model("activity", "ListingVisit").objects
+        self.assertEqual(sorted(rows.values_list("listing", "user", "created_at")),
+                         sorted([(flat.pk, anna.pk, DAY_1), (flat.pk, anna.pk, DAY_3), (flat.pk, ben.pk, DAY_1),
+                                 (flat.pk, ben.pk, DAY_2), (house.pk, ben.pk, DAY_2), (house.pk, ben.pk, DAY_3),
+                                 (house.pk, anna.pk, DAY_2)]))
+        self.assertEqual(people_per_listing(rows.model), {flat.pk: 2, house.pk: 2})
+
+        pairs = migrate(NEW).get_model("activity", "ListingVisit").objects
+        self.assertEqual(sorted(pairs.values_list("listing", "user", "first_viewed_at", "last_viewed_at")), expected)
