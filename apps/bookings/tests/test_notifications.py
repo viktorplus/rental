@@ -252,8 +252,17 @@ class MailSettingsTests(TestCase):
         """SMTP_HOST set: the SMTP backend with the host, the user and the password in OPTIONS."""
         # A real server needs a sender: without DEFAULT_FROM_EMAIL the settings refuse to load.
         variables = {"SMTP_HOST": "smtp.example.com", "SMTP_USER": "user", "SMTP_PASSWORD": "pass",
-                     "DEFAULT_FROM_EMAIL": "Rental <noreply@example.com>"}
+                     "DEFAULT_FROM_EMAIL": "Rental <noreply@example.com>", "SMTP_PORT": "587"}
         default = self.mailers(variables)["default"]
         self.assertEqual(default["BACKEND"], "django.core.mail.backends.smtp.EmailBackend")
-        self.assertEqual({key: default["OPTIONS"][key] for key in ("host", "username", "password", "use_tls")},
-                         {"host": "smtp.example.com", "username": "user", "password": "pass", "use_tls": True})
+        keys = ("host", "port", "username", "password", "use_tls", "use_ssl")
+        self.assertEqual({key: default["OPTIONS"][key] for key in keys},
+                         {"host": "smtp.example.com", "port": 587, "username": "user", "password": "pass",
+                          "use_tls": True, "use_ssl": False})
+
+    def test_smtp_port_465_by_default_with_ssl(self) -> None:
+        """An empty SMTP_PORT, as in .env.example, reaches the server on port 465 over SSL, not STARTTLS."""
+        variables = {"SMTP_HOST": "smtp.example.com", "DEFAULT_FROM_EMAIL": "Rental <noreply@example.com>",
+                     "SMTP_PORT": ""}
+        options = self.mailers(variables)["default"]["OPTIONS"]
+        self.assertEqual((options["port"], options["use_ssl"], options["use_tls"]), (465, True, False))

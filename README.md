@@ -73,7 +73,8 @@ python manage.py runserver
 
 | Переменная | Что вписать |
 |---|---|
-| `SMTP_HOST` | почтовый сервер, например `smtp.gmail.com`; порт 587, STARTTLS |
+| `SMTP_HOST` | почтовый сервер, например `smtp.gmail.com` |
+| `SMTP_PORT` | порт почтового сервера; пусто — 465 с SSL, любой другой порт (обычно 587) — со STARTTLS |
 | `SMTP_USER`, `SMTP_PASSWORD` | вход на почтовый сервер |
 | `DEFAULT_FROM_EMAIL` | отправитель, `Rental <noreply@ваш-домен>`: адрес, который почтовый сервер принимает как отправителя |
 

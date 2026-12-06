@@ -275,10 +275,12 @@ MAILERS = {
 }
 
 # Mails (bookings, email confirmation, new password): printed to the console while SMTP_HOST is empty; with
-# SMTP_HOST in .env they go to that server (port 587 with STARTTLS). The timeout keeps a silent server from holding
-# the request. The sender is DEFAULT_FROM_EMAIL of .env: a real server needs an address it accepts as the sender.
+# SMTP_HOST in .env they go to that server: on SMTP_PORT, 465 over SSL by default, any other port with STARTTLS
+# (587 for most servers). The timeout keeps a silent server from holding the request. The sender is
+# DEFAULT_FROM_EMAIL of .env: a real server needs an address it accepts as the sender.
 DEFAULT_FROM_EMAIL = env.str("DEFAULT_FROM_EMAIL", default="")
 SMTP_HOST = env.str("SMTP_HOST", default="")
+SMTP_PORT = int(env.str("SMTP_PORT", default="") or 465)
 if SMTP_HOST and not DEFAULT_FROM_EMAIL:
     raise ImproperlyConfigured("SMTP_HOST is set, DEFAULT_FROM_EMAIL is empty: write the sender address to .env")
 if not DEFAULT_FROM_EMAIL:
@@ -288,8 +290,9 @@ if SMTP_HOST:
         "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
         "OPTIONS": {
             "host": SMTP_HOST,
-            "port": 587,
-            "use_tls": True,
+            "port": SMTP_PORT,
+            "use_ssl": SMTP_PORT == 465,
+            "use_tls": SMTP_PORT != 465,
             "username": env.str("SMTP_USER", default=""),
             "password": env.str("SMTP_PASSWORD", default=""),
             "timeout": 10,
