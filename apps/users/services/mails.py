@@ -1,15 +1,18 @@
 """The mails of the project: the queue that sends them and the mails of the users app.
 
 Every mail is a row of OutboxMail first (queue_mail), written in the transaction of the change it tells about; after
-the commit the mail thread sends it, and send_mails sends whatever stayed behind. This module alone hands mails to
-Django's mail functions.
+the commit the mail thread sends it, and send_mails sends whatever stayed behind. A request whose work must not tell
+who exists (the reset request) hands the mail thread the lookup of the user too (in_mail_thread). This module alone
+hands mails to Django's mail functions.
 
 The users app mails the confirmation link, the notice about a taken email and the link to a new password. Such a mail
 carries only a link to a page of the site; the page sends the token of the link to the API.
 """
 
 import logging
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from uuid import UUID
 
 from django.conf import settings
@@ -70,8 +73,17 @@ def queue_mail(to: str, subject: str, body: str) -> None:
     A rolled back transaction leaves no mail. If the process stops before the mail is sent, send_mails sends it.
     """
     mail = OutboxMail.objects.create(to=to, subject=subject, body=body)
-    # robust: a mail thread that cannot take the mail (the process is stopping) is logged; send_mails sends it later.
-    transaction.on_commit(lambda: MAILER.submit(_deliver, mail.pk), robust=True)
+    in_mail_thread(partial(_deliver, mail.pk))
+
+
+def in_mail_thread(job: Callable[[], None]) -> None:
+    """Run the job in the mail thread, off the request, after the commit of the current transaction.
+
+    Outside a transaction the job is handed over at once. It runs after the answer: its failure is only logged.
+    """
+    # robust: a mail thread that cannot take the job (the process is stopping) is logged; a queued mail waits for
+    # send_mails.
+    transaction.on_commit(lambda: MAILER.submit(_run, job), robust=True)
 
 
 def send_pending(limit: int) -> tuple[int, int]:
@@ -100,20 +112,25 @@ def _waiting() -> QuerySet[OutboxMail]:
     return OutboxMail.objects.filter(sent_at__isnull=True, attempts__lt=MAIL_ATTEMPTS)
 
 
-def _deliver(pk: UUID) -> None:
-    """Send one queued mail; runs in the mail thread, after the answer, so a failure is only logged."""
+def _run(job: Callable[[], None]) -> None:
+    """Do one job of the mail thread; the answer has gone, so a failure is only logged."""
     try:
-        with transaction.atomic():
-            # The row stays locked while the mail goes: send_mails skips it instead of sending it a second time.
-            mail = _waiting().filter(pk=pk).select_for_update(skip_locked=True).first()
-            if mail is not None:
-                _send(mail)
+        job()
     except Exception:
-        # The database is out of reach: the mail waits in the queue for send_mails.
-        logger.exception("The mail %s was not sent", pk)
+        # The database is out of reach: a queued mail waits for send_mails.
+        logger.exception("The mail work %s failed", job)
     finally:
-        # The thread lives as long as the process: a connection kept between mails would go stale.
+        # The thread lives as long as the process: a connection kept between jobs would go stale.
         connection.close()
+
+
+def _deliver(pk: UUID) -> None:
+    """Send one queued mail; runs in the mail thread."""
+    with transaction.atomic():
+        # The row stays locked while the mail goes: send_mails skips it instead of sending it a second time.
+        mail = _waiting().filter(pk=pk).select_for_update(skip_locked=True).first()
+        if mail is not None:
+            _send(mail)
 
 
 def _send(mail: OutboxMail) -> bool:

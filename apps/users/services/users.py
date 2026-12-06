@@ -1,6 +1,7 @@
 """The user service: registration with the email confirmation, a new password, profile edit and the landlord role."""
 
 import logging
+from functools import partial
 from typing import Any
 
 from django.db import IntegrityError, transaction
@@ -11,7 +12,12 @@ from apps.users.constants import EMAIL_CONFIRMATION, LANDLORD_GROUP, PASSWORD_RE
 from apps.users.errors import InvalidTokenError
 from apps.users.models import User
 from apps.users.repositories import UserRepository
-from apps.users.services.mails import send_confirmation, send_password_reset, send_taken_email_notice
+from apps.users.services.mails import (
+    in_mail_thread,
+    send_confirmation,
+    send_password_reset,
+    send_taken_email_notice,
+)
 from apps.users.tokens import read_token
 
 logger = logging.getLogger(__name__)
@@ -104,8 +110,14 @@ class UserService:
     def request_password_reset(self, email: str) -> None:
         """Mail a link to a new password to an active user with this email, confirmed or not; others get nothing.
 
-        Nothing is raised for an unknown email: the caller answers alike, so the answer does not tell who exists.
+        Nothing is raised for an unknown email: the caller answers alike, so the answer does not tell who exists. The
+        request only hands the email to the mail thread, which looks for the user and queues the mail after the answer:
+        the request does the same work for any email, so its time does not tell who exists either.
         """
+        in_mail_thread(partial(self._queue_password_reset, email))
+
+    def _queue_password_reset(self, email: str) -> None:
+        """Queue the link to a new password for an active user with this email; runs in the mail thread."""
         user = self.repository.find_by_email(email)
         if user is not None and user.is_active:
             send_password_reset(user)
