@@ -7,9 +7,10 @@ const flatten = (fields) =>
   )
 
 // An error for a person: the detail of the API and the errors of the fields, or that there was no answer.
+// An expired login is not shown here: the login dialog over the screen says it.
 export default function ErrorMessage({ error }) {
   const { t } = useApp()
-  if (!error) return null
+  if (!error || error.expired) return null
   return (
     <div className="error" role="alert">
       <p>{error.detail ?? (error.status ? t.errors.server(error.status) : t.errors.network)}</p>

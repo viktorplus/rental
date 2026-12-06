@@ -23,7 +23,7 @@ function refresh() {
 }
 
 // api() with the token of the session. An expired token is refreshed and the request is sent once more; when the API
-// refuses the refresh, the session is over: it is cleared, onExpired() is called.
+// refuses the refresh, the session is over: it is cleared, onExpired() is called and the error is marked `expired`.
 export async function sessionApi(path, options, onExpired) {
   const access = readSession()?.access
   try {
@@ -37,6 +37,8 @@ export async function sessionApi(path, options, onExpired) {
     if (err.status === 401) {
       clearSession()
       onExpired()
+      // the login dialog tells about it: the screen under the dialog shows no error of its own
+      err.expired = true
     }
     throw err
   }

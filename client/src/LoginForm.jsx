@@ -26,7 +26,10 @@ export default function LoginForm({ inDialog = false }) {
         {t.menu.login}
       </button>
       <p className="muted">
-        <Link to="/forgot-password">{t.auth.forgot}</Link>
+        {/* in the dialog a new tab: the screen under it keeps what was typed */}
+        <Link to="/forgot-password" {...(inDialog && { target: '_blank', rel: 'noreferrer' })}>
+          {t.auth.forgot}
+        </Link>
       </p>
       {!inDialog && (
         <p className="muted">

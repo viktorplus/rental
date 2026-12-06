@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Rental API",
-    "description": "Requests to the housing rental API. The base_url variable holds the server address with the /api/v1 prefix. Send the folders 1 to 5 in order (or run the collection): login, a new listing, a booking, its confirmation, a review. The reference folder holds the other requests.",
+    "description": "Requests to the housing rental API. The base_url variable holds the server address with the /api/v1 prefix. Send the folders 1 to 5 in order (or run the collection): login, a new listing, a booking, its confirmation, a review. The reference folder holds the other requests. Mails of the confirmation and the password reset go through a queue (the OutboxMail table); without SMTP_HOST the Django console prints them, the ones left behind go out with `python manage.py send_mails`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {

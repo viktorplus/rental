@@ -189,6 +189,28 @@ class DocsMatchCodeTests(SimpleTestCase):
                 self.assertIn("pm.response.to.have.status(",
                               "".join(line for event in tests for line in event["script"]["exec"]))
 
+    def test_collection_scripts_do_not_steer_the_run_from_a_callback(self) -> None:
+        """A script that sends a request itself does not choose the next request: the callback runs after the script."""
+        for collection in (COLLECTION, RULES_COLLECTION):
+            pending = json.loads(collection.read_text(encoding="utf-8"))["item"]
+            while pending:
+                item = pending.pop()
+                pending += item.get("item", [])
+                for event in item.get("event", []):
+                    script = " ".join(event["script"]["exec"])
+                    with self.subTest(request=item["name"]):
+                        self.assertFalse("pm.sendRequest" in script and "setNextRequest" in script)
+
+    def test_readme_commands_table_names_every_management_command(self) -> None:
+        """Each command of apps/*/management/commands/ has a row in the README table of the commands."""
+        text = README.read_text(encoding="utf-8")
+        section = text.split("\n### Команды `manage.py`\n", 1)[1].split("\n### ", 1)[0]
+        named = {name for line in section.splitlines() if line.startswith("| `")
+                 for name in re.findall(r"`(\w+)", line.split("|")[1])}
+        commands = {path.stem for path in settings.BASE_DIR.glob("apps/*/management/commands/*.py")
+                    if path.stem != "__init__"}
+        self.assertEqual(commands - named, set(), "commands without a row in the README")
+
 
 class SchemaDescriptionTests(SimpleTestCase):
     """The schema describes every action, every query parameter and the errors an address answers with."""

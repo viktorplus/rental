@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Rental: права и ограничения",
-    "description": "Проверяет права и ограничения сайта на демо-данных команды seed.\n\n1. Впишите в переменные коллекции base_url и password.\n2. Нажмите Run: папки идут по порядку, номера запросов — порядок показа.\n\nПроверка работает на своём объявлении и убирает его за собой. Новых людей и отзывов повторный запуск не оставляет: регистрация n1@x.xx заменяет ту же неподтверждённую запись, отзыв пишется один раз на базу, дальше проверяется он же. Арендатор t12 один раз становится арендодателем без подтверждения. Папка 11 запускается отдельно.",
+    "description": "Проверяет права и ограничения сайта на демо-данных команды seed.\n\n1. Впишите в переменные коллекции base_url и password.\n2. Нажмите Run: папки идут по порядку, номера запросов — порядок показа.\n\nПроверка работает на своём объявлении и убирает его за собой. Новых людей и отзывов повторный запуск не оставляет: регистрация n1@x.xx заменяет ту же неподтверждённую запись, отзыв пишется один раз на базу, дальше проверяется он же. Арендатор t12 один раз становится арендодателем без подтверждения. Папка 11 запускается отдельно.\n\nПисьма (подтверждение почты, сброс пароля) идут через очередь `OutboxMail`: без почтового сервера (`SMTP_HOST` пуст) их печатает консоль Django, не ушедшие отправляет команда `python manage.py send_mails`. Данные коллекции — демо-данные: `clear_demo --yes` удаляет их вместе с остальными.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -5564,16 +5564,20 @@
                   "});",
                   "const stays = pm.response.json().results;",
                   "const fresh = stays.find((item) => item.can_review);",
-                  "// Never edited live reviews: one of them may be the final review an earlier run left (9.9).",
-                  "const reviewed = stays.filter((item) => item.review && !item.review.edited_at);",
-                  "const tried = Number(pm.variables.get(\"tried\") || 0) + 1;",
-                  "pm.variables.set(\"tried\", tried);",
-                  "const takeFresh = () => {",
-                  "    if (fresh) {",
-                  "        pm.collectionVariables.set(\"review_booking_pk\", fresh.id);",
-                  "        return;",
-                  "    }",
+                  "// The review an earlier run left: written after the deletion (9.9), so it is final. It is found by its text and",
+                  "// handed to 9.10 at once: setNextRequest before the end of the script, no request inside it.",
+                  "const left = stays.find((item) => item.review && !item.review.edited_at && item.review.comment === \"Тихо и чисто, второй отзыв.\");",
+                  "pm.collectionVariables.set(\"leftover_review\", left ? \"1\" : \"\");",
+                  "if (left) {",
+                  "    pm.collectionVariables.set(\"review_booking_pk\", left.id);",
+                  "    pm.collectionVariables.set(\"review_pk\", left.review.id);",
+                  "    pm.execution.setNextRequest(\"9.10 Исправить новый отзыв\");",
+                  "} else if (fresh) {",
+                  "    pm.collectionVariables.set(\"review_booking_pk\", fresh.id);",
+                  "} else {",
                   "    // Nothing to review here: the next tenant of t2-t12; t1 is left for a show by hand.",
+                  "    const tried = Number(pm.variables.get(\"tried\") || 0) + 1;",
+                  "    pm.variables.set(\"tried\", tried);",
                   "    const next = Number(pm.collectionVariables.get(\"review_number\")) + 1;",
                   "    pm.collectionVariables.set(\"review_number\", next > 12 ? 2 : next);",
                   "    if (tried < 11) {",
@@ -5582,32 +5586,7 @@
                   "        pm.test.skip(\"Ни у кого из t2–t12 нет проживания без отзыва: папка 9 пропущена\", () => {});",
                   "        pm.execution.setNextRequest(\"10.1 Объявление проверки ещё есть?\");",
                   "    }",
-                  "};",
-                  "// PATCH without fields changes nothing: 200 for a review that may still be edited, 409 for a final one.",
-                  "const probe = (index) => {",
-                  "    if (index >= reviewed.length) {",
-                  "        takeFresh();",
-                  "        return;",
-                  "    }",
-                  "    pm.sendRequest({",
-                  "        url: pm.variables.replaceIn(\"{{base_url}}/reviews/\") + reviewed[index].review.id + \"/\",",
-                  "        method: \"PATCH\",",
-                  "        header: {",
-                  "            \"Authorization\": pm.variables.replaceIn(\"Bearer {{review_token}}\"),",
-                  "            \"Content-Type\": \"application/json\",",
-                  "        },",
-                  "        body: { mode: \"raw\", raw: \"{}\" },",
-                  "    }, (error, response) => {",
-                  "        if (response && response.code === 409 && response.json().code === \"review_edit_not_allowed\") {",
-                  "            pm.collectionVariables.set(\"review_booking_pk\", reviewed[index].id);",
-                  "            pm.collectionVariables.set(\"review_pk\", reviewed[index].review.id);",
-                  "            pm.execution.setNextRequest(\"9.10 Исправить новый отзыв\");",
-                  "        } else {",
-                  "            probe(index + 1);",
-                  "        }",
-                  "    });",
-                  "};",
-                  "probe(0);"
+                  "}"
                 ]
               }
             }
@@ -5635,7 +5614,7 @@
                 }
               ]
             },
-            "description": "Сначала ищется отзыв, оставленный прошлым запуском: написан после удаления и уже окончательный. Запрос PATCH без полей ничего не меняет и отвечает на такой отзыв 409. Нашёлся — проверки идут на нём (9.10, 9.11), и новый отзыв не пишется. Нет — берётся проживание с can_review: true.\n\nОтвет сайта: 200.",
+            "description": "Сначала ищется отзыв, оставленный прошлым запуском: он написан после удаления (9.9), поэтому окончательный, и узнаётся по тексту «Тихо и чисто, второй отзыв.». Нашёлся — проверки идут на нём (9.10, 9.11), и новый отзыв не пишется. Нет — берётся проживание с can_review: true.\n\nОтвет сайта: 200.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -5997,7 +5976,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"booking\": \"{{review_booking_pk}}\",\n  \"rating\": 5,\n  \"comment\": \"Тихо и чисто.\"\n}",
+              "raw": "{\n  \"booking\": \"{{review_booking_pk}}\",\n  \"rating\": 5,\n  \"comment\": \"Тихо и чисто, второй отзыв.\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6017,7 +5996,9 @@
                 "exec": [
                   "pm.test(\"Новый отзыв уже не исправить: 409\", () => {",
                   "    pm.response.to.have.status(409);",
-                  "    pm.expect(pm.response.json().code).to.eql(\"review_edit_not_allowed\");",
+                  "    // A review left by an earlier run may be past its window: the site then says so, and the review stays final.",
+                  "    const codes = pm.collectionVariables.get(\"leftover_review\") ? [\"review_edit_not_allowed\", \"review_window_closed\"] : [\"review_edit_not_allowed\"];",
+                  "    pm.expect(codes).to.include(pm.response.json().code);",
                   "});"
                 ]
               }
@@ -6070,7 +6051,9 @@
                 "exec": [
                   "pm.test(\"Новый отзыв уже не удалить: 409\", () => {",
                   "    pm.response.to.have.status(409);",
-                  "    pm.expect(pm.response.json().code).to.eql(\"review_delete_not_allowed\");",
+                  "    // A review left by an earlier run may be past its window: the site then says so, and the review stays final.",
+                  "    const codes = pm.collectionVariables.get(\"leftover_review\") ? [\"review_delete_not_allowed\", \"review_window_closed\"] : [\"review_delete_not_allowed\"];",
+                  "    pm.expect(codes).to.include(pm.response.json().code);",
                   "});"
                 ]
               }
