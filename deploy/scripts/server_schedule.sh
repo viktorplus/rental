@@ -5,7 +5,8 @@
 set -euo pipefail
 APP="$1"
 
-# timer NAME WHEN COMMAND DESCRIPTION: WHEN is hourly or daily, COMMAND is a command of manage.py
+# timer NAME WHEN COMMAND DESCRIPTION: WHEN is an OnCalendar value (hourly, daily, *:0/10), COMMAND is a command of
+# manage.py
 timer() {
   # on a shared server the name may be taken by another project: its timer stays as it is
   if [ -f "/etc/systemd/system/$1.service" ] && ! grep -qxF "WorkingDirectory=$APP" "/etc/systemd/system/$1.service"; then
@@ -52,3 +53,6 @@ timer translate-listings hourly translate_listings "Translate new and changed li
 timer rate-listings daily rate_listings "Rate listings by their reviews"
 # Every login and refresh leaves a row in the token tables: the expired ones are deleted
 timer flush-expired-tokens daily flushexpiredtokens "Delete expired refresh tokens"
+# Mails left in the queue by a stopped process or a mail server that was down; every ten minutes, while a link of a
+# mail still works
+timer send-mails "*:0/10" send_mails "Send the mails that wait in the queue"

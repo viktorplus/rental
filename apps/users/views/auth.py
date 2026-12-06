@@ -34,14 +34,6 @@ PASSWORD_RESET_ACCEPTED = _("If an active account has this email, a link to set 
 PASSWORD_CHANGED = _("Password changed. Log in with the new password.")
 
 
-def site_url(request: Request) -> str:
-    """The root of the site the request came to, "https://rental.example.com/": the mail links lead there.
-
-    ALLOWED_HOSTS decides which host names are accepted, so a request cannot make the link point to another site.
-    """
-    return request.build_absolute_uri("/")
-
-
 class AttemptThrottle(ScopedRateThrottle):
     """ScopedRateThrottle for a process with several threads (gunicorn): one attempt is counted at a time.
 
@@ -94,7 +86,7 @@ class RegisterView(OpenFormView):
         """Check the form and register the user; the answer does not depend on whether the email is taken."""
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        self.service.register(serializer.validated_data, site_url(request))
+        self.service.register(serializer.validated_data)
         # 202, not 201: for a taken email nothing is created, and the answer must be the same for both.
         return Response({"detail": REGISTRATION_ACCEPTED}, status=status.HTTP_202_ACCEPTED)
 
@@ -147,7 +139,7 @@ class PasswordResetView(OpenFormView):
         """Mail the link if there is someone to mail it to; the answer is the same in every case."""
         serializer = PasswordResetRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        self.service.request_password_reset(serializer.validated_data["email"], site_url(request))
+        self.service.request_password_reset(serializer.validated_data["email"])
         return Response({"detail": PASSWORD_RESET_ACCEPTED}, status=status.HTTP_202_ACCEPTED)
 
 

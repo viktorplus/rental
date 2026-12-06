@@ -4,12 +4,13 @@ import importlib
 import os
 from concurrent.futures import ThreadPoolExecutor
 from smtplib import SMTPException
-from threading import Barrier
+from threading import Barrier, Event, current_thread
 from typing import Any
 from unittest import mock
 
 from django.core import mail
-from django.test import TestCase
+from django.core.cache import cache
+from django.test import TestCase, TransactionTestCase
 from django.utils import translation
 
 import config.settings
@@ -26,6 +27,9 @@ from apps.common.tests.factories import (
     create_listing,
     create_tenant,
 )
+from apps.users.tests.test_confirmation import deliver_mails, wait_for_mails
+
+LOCMEM_SEND = "django.core.mail.backends.locmem.EmailBackend.send_messages"
 
 
 class BookingMailTestCase(TestCase):
@@ -42,10 +46,15 @@ class BookingMailTestCase(TestCase):
         cls.tenant.first_name, cls.tenant.last_name = "Tom", "Guest"
         cls.tenant.save()
 
+    def setUp(self) -> None:
+        """The mail thread gets nothing: the tests send the queue themselves with deliver_mails()."""
+        self.enterContext(mock.patch("apps.users.services.mails.MAILER"))
+
     def send(self, action: str, *args: Any) -> list[mail.EmailMessage]:
         """Run a BookingService method, let the transaction commit and return the mails it sent."""
         with self.captureOnCommitCallbacks(execute=True):
             getattr(BookingService(), action)(*args)
+        deliver_mails()
         return mail.outbox
 
 
@@ -102,6 +111,7 @@ class BookingMailRecipientTests(BookingMailTestCase):
         with self.captureOnCommitCallbacks(execute=True):
             response = self.client.post(f"/api/v1/bookings/{booking.pk}/confirm/", headers={"accept-language": "de"},
                                         **bearer(self.landlord))
+        deliver_mails()
         self.assertEqual((response.json()["listing_title"], response["Content-Language"]), ("Wohnung in Mitte", "de"))
         self.assertEqual(mail.outbox[0].subject, "Booking confirmed: Flat in Mitte")
         self.assertIn("Listing: Flat in Mitte\n", mail.outbox[0].body)
@@ -121,7 +131,7 @@ class BookingMailRecipientTests(BookingMailTestCase):
 
         # No database in the threads: they would not see the rows of the test transaction.
         with (mock.patch("apps.bookings.services.notifications.BookingSerializer", return_value=mock.Mock(data=data)),
-              mock.patch("apps.bookings.services.notifications.send_mail", side_effect=lambda *_: both_inside.wait()),
+              mock.patch("apps.bookings.services.notifications.queue_mail", side_effect=lambda *_: both_inside.wait()),
               self.assertNoLogs("apps", "ERROR"), ThreadPoolExecutor(2) as pool):
             self.assertEqual(list(pool.map(notify, ("ru", "de"))), ["ru", "de"])
 
@@ -164,9 +174,11 @@ class BookingMailFailureTests(BookingMailTestCase):
                 body = {"listing": str(self.listing.pk), "start_date": str(data["start_date"]),
                         "end_date": str(data["end_date"]), "guests": 1}
                 backend = mock.patch("django.core.mail.backends.locmem.EmailBackend.send_messages", side_effect=error)
-                with backend, self.assertLogs("apps", "ERROR") as logs, self.captureOnCommitCallbacks(execute=True):
-                    response = self.client.post("/api/v1/bookings/", body, content_type="application/json",
-                                                **bearer(self.tenant))
+                with backend, self.assertLogs("apps", "ERROR") as logs:
+                    with self.captureOnCommitCallbacks(execute=True):
+                        response = self.client.post("/api/v1/bookings/", body, content_type="application/json",
+                                                    **bearer(self.tenant))
+                    deliver_mails()
                 self.assertEqual(response.status_code, 201)
                 self.assertTrue(Booking.objects.filter(pk=response.json()["id"]).exists())
                 self.assertIn("mail", logs.output[0])
@@ -182,6 +194,41 @@ class BookingMailFailureTests(BookingMailTestCase):
                                         **bearer(self.tenant))
         self.assertEqual(response.status_code, 201)
         self.assertIn("mail", logs.output[0])
+
+
+class BookingMailThreadTests(TransactionTestCase):
+    """A booking commits its mail to the queue; the mail thread sends it after the answer."""
+
+    # The test clears the tables after itself; the groups and permissions of the data migrations come back.
+    serialized_rollback = True
+
+    def setUp(self) -> None:
+        """Clear the cache: the request limits keep their counters there."""
+        cache.clear()
+
+    def test_booking_answer_does_not_wait_for_the_mail(self) -> None:
+        """POST /bookings/ with a slow mail server: the 201 comes first, the mail goes after it from another thread."""
+        listing = create_listing(owner=create_landlord("landlord@example.com"))
+        tenant = create_tenant()
+        release, senders = Event(), []
+
+        def slow_send(backend: Any, messages: list[mail.EmailMessage]) -> int:
+            """Hold the mail until the test lets it go; the timeout only keeps a broken test from hanging."""
+            senders.append(current_thread())
+            release.wait(timeout=5)
+            mail.outbox.extend(messages)
+            return len(messages)
+
+        data = booking_data(listing, tenant)
+        body = {"listing": str(listing.pk), "start_date": str(data["start_date"]), "end_date": str(data["end_date"]),
+                "guests": 1}
+        with mock.patch(LOCMEM_SEND, autospec=True, side_effect=slow_send):
+            response = self.client.post("/api/v1/bookings/", body, content_type="application/json", **bearer(tenant))
+            self.assertEqual((response.status_code, mail.outbox), (201, []))
+            release.set()
+            wait_for_mails()
+        self.assertEqual([message.to for message in mail.outbox], [["landlord@example.com"]])
+        self.assertNotIn(current_thread(), senders)
 
 
 class MailSettingsTests(TestCase):

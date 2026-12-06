@@ -1,19 +1,33 @@
-"""Mails of the users app: the confirmation link, the notice about a taken email and the link to a new password.
+"""The mails of the project: the queue that sends them and the mails of the users app.
 
-A mail carries only a link to a page of the site; the page sends the token of the link to the API.
+Every mail is a row of OutboxMail first (queue_mail), written in the transaction of the change it tells about; after
+the commit the mail thread sends it, and send_mails sends whatever stayed behind. This module alone hands mails to
+Django's mail functions.
+
+The users app mails the confirmation link, the notice about a taken email and the link to a new password. Such a mail
+carries only a link to a page of the site; the page sends the token of the link to the API.
 """
 
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from uuid import UUID
 
 from django.conf import settings
 from django.core.mail import send_mail
-from django.utils import translation
+from django.db import connection, transaction
+from django.db.models import QuerySet
+from django.utils import timezone, translation
 from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
 
-from apps.users.constants import EMAIL_CONFIRMATION, EMAIL_CONFIRMATION_HOURS, PASSWORD_RESET, PASSWORD_RESET_MINUTES
-from apps.users.models import User
+from apps.users.constants import (
+    EMAIL_CONFIRMATION,
+    EMAIL_CONFIRMATION_HOURS,
+    MAIL_ATTEMPTS,
+    PASSWORD_RESET,
+    PASSWORD_RESET_MINUTES,
+)
+from apps.users.models import OutboxMail, User
 from apps.users.tokens import make_token
 
 logger = logging.getLogger(__name__)
@@ -39,37 +53,107 @@ RESET_BODY = _("Open the link to set a new password:\n%(link)s\n\nThe link works
                "you did not ask for it, ignore this mail: the password stays as it was.\n")
 
 
-def _send(user: User, subject: Promise, body: Promise, page: str, purpose: str, site_url: str) -> None:
-    """Hand the mail to the mail thread and return at once; called after the commit."""
-    MAILER.submit(_deliver, user, subject, body, page, purpose, site_url)
+def site_url() -> str:
+    """The root of the site the mail links lead to, from the settings, never from the Host of a request.
 
-
-def _deliver(user: User, subject: Promise, body: Promise, page: str, purpose: str, site_url: str) -> None:
-    """Mail the user a link to the page of the site with a token of the purpose; a failure is only logged.
-
-    Runs in the mail thread, after the answer: nobody is there to receive an exception, the log keeps it.
+    With SITE_DOMAIN it is https://<domain>/; without it http://<the first name of ALLOWED_HOSTS>/ (the address of
+    the server). An empty ALLOWED_HOSTS is what Django lets a computer with DEBUG answer as localhost.
     """
+    if settings.SITE_DOMAIN:
+        return f"https://{settings.SITE_DOMAIN}/"
+    return f"http://{(settings.ALLOWED_HOSTS or ['localhost'])[0]}/"
+
+
+def queue_mail(to: str, subject: str, body: str) -> None:
+    """Write the mail into the queue in the current transaction; after the commit the mail thread sends it.
+
+    A rolled back transaction leaves no mail. If the process stops before the mail is sent, send_mails sends it.
+    """
+    mail = OutboxMail.objects.create(to=to, subject=subject, body=body)
+    # robust: a mail thread that cannot take the mail (the process is stopping) is logged; send_mails sends it later.
+    transaction.on_commit(lambda: MAILER.submit(_deliver, mail.pk), robust=True)
+
+
+def send_pending(limit: int) -> tuple[int, int]:
+    """Send up to limit mails that wait in the queue, the oldest first; return how many were sent and how many failed.
+
+    Each mail is taken under the lock of its row and sent in its own transaction: a mail the mail thread or another
+    run is sending now is skipped, and one sent before a crash stays sent.
+    """
+    sent = failed = 0
+    tried: list[UUID] = []
+    for _attempt in range(limit):
+        with transaction.atomic():
+            mail = _waiting().exclude(pk__in=tried).select_for_update(skip_locked=True).first()
+            if mail is None:
+                break
+            tried.append(mail.pk)
+            if _send(mail):
+                sent += 1
+            else:
+                failed += 1
+    return sent, failed
+
+
+def _waiting() -> QuerySet[OutboxMail]:
+    """The mails not sent yet that still have attempts left."""
+    return OutboxMail.objects.filter(sent_at__isnull=True, attempts__lt=MAIL_ATTEMPTS)
+
+
+def _deliver(pk: UUID) -> None:
+    """Send one queued mail; runs in the mail thread, after the answer, so a failure is only logged."""
     try:
-        # The language of the site, as the booking mails. Not a decorator: it would share one language between threads.
-        with translation.override(settings.LANGUAGE_CODE):
-            link = f"{site_url}#/{page}?token={make_token(user, purpose)}"
-            values = {"link": link, "hours": EMAIL_CONFIRMATION_HOURS, "minutes": PASSWORD_RESET_MINUTES}
-            send_mail(str(subject), body % values, None, [user.email])
+        with transaction.atomic():
+            # The row stays locked while the mail goes: send_mails skips it instead of sending it a second time.
+            mail = _waiting().filter(pk=pk).select_for_update(skip_locked=True).first()
+            if mail is not None:
+                _send(mail)
     except Exception:
-        # A refused connection, a timeout, an SMTP error answer: all end here.
-        logger.exception("User %s: the %s mail was not sent", user.pk, page)
+        # The database is out of reach: the mail waits in the queue for send_mails.
+        logger.exception("The mail %s was not sent", pk)
+    finally:
+        # The thread lives as long as the process: a connection kept between mails would go stale.
+        connection.close()
 
 
-def send_confirmation(user: User, site_url: str) -> None:
+def _send(mail: OutboxMail) -> bool:
+    """Hand the mail to the mail server and write the outcome into its row; a failure is logged, not raised."""
+    mail.attempts += 1
+    try:
+        send_mail(mail.subject, mail.body, None, [mail.to])
+    except Exception as exc:
+        # A refused connection, a timeout, an SMTP error answer: all end here, the mail waits for the next run.
+        mail.last_error = f"{type(exc).__name__}: {exc}"
+        mail.save(update_fields=["attempts", "last_error"])
+        logger.exception("The mail %s was not sent", mail.pk)
+        return False
+    mail.sent_at, mail.body = timezone.now(), ""
+    mail.save(update_fields=["attempts", "sent_at", "body"])
+    return True
+
+
+def _queue_link(user: User, subject: Promise, body: Promise, page: str, purpose: str) -> None:
+    """Queue a mail to the user with a link to the page of the site and a token of the purpose.
+
+    Called inside the transaction of the change: the token carries the account as it is committed.
+    """
+    # The language of the site, as the booking mails. Not a decorator: it would share one language between threads.
+    with translation.override(settings.LANGUAGE_CODE):
+        link = f"{site_url()}#/{page}?token={make_token(user, purpose)}"
+        values = {"link": link, "hours": EMAIL_CONFIRMATION_HOURS, "minutes": PASSWORD_RESET_MINUTES}
+        queue_mail(user.email, str(subject), body % values)
+
+
+def send_confirmation(user: User) -> None:
     """Mail a new user the link that confirms the email."""
-    _send(user, CONFIRMATION_SUBJECT, CONFIRMATION_BODY, CONFIRM_PAGE, EMAIL_CONFIRMATION, site_url)
+    _queue_link(user, CONFIRMATION_SUBJECT, CONFIRMATION_BODY, CONFIRM_PAGE, EMAIL_CONFIRMATION)
 
 
-def send_taken_email_notice(user: User, site_url: str) -> None:
+def send_taken_email_notice(user: User) -> None:
     """Tell the owner of a confirmed email that someone registered with it; the link sets a new password."""
-    _send(user, TAKEN_EMAIL_SUBJECT, TAKEN_EMAIL_BODY, NEW_PASSWORD_PAGE, PASSWORD_RESET, site_url)
+    _queue_link(user, TAKEN_EMAIL_SUBJECT, TAKEN_EMAIL_BODY, NEW_PASSWORD_PAGE, PASSWORD_RESET)
 
 
-def send_password_reset(user: User, site_url: str) -> None:
+def send_password_reset(user: User) -> None:
     """Mail the link that sets a new password."""
-    _send(user, RESET_SUBJECT, RESET_BODY, NEW_PASSWORD_PAGE, PASSWORD_RESET, site_url)
+    _queue_link(user, RESET_SUBJECT, RESET_BODY, NEW_PASSWORD_PAGE, PASSWORD_RESET)

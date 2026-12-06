@@ -3,7 +3,6 @@
 import logging
 
 from django.conf import settings
-from django.core.mail import send_mail
 from django.utils import translation
 from django.utils.translation import gettext_lazy as _
 
@@ -11,6 +10,7 @@ from apps.bookings.choices import BookingStatus
 from apps.bookings.models import Booking
 from apps.bookings.serializers import BookingSerializer
 from apps.users.models import User
+from apps.users.services.mails import queue_mail
 
 logger = logging.getLogger(__name__)
 
@@ -27,10 +27,11 @@ BODY = _("Listing: %(listing_title)s\nDates: %(start_date)s - %(end_date)s\nGues
 
 
 def notify_booking_party(booking: Booking, actor: User) -> None:
-    """Mail the side of the booking that did not act.
+    """Queue a mail to the side of the booking that did not act; called inside the transaction of the change.
 
     The landlord learns about a request or a tenant's cancellation, the tenant about the landlord's answer or
-    cancellation. Any failure of the mail is written to the log: the booking is already saved, its answer stays.
+    cancellation. The mail is committed with the booking and sent after the commit by the mail thread, never during
+    the request. A mail that cannot be built is written to the log: the booking and its answer stay.
     """
     try:
         # The mail goes to another person than the one whose request is answered now: it is in the language of the
@@ -44,8 +45,10 @@ def notify_booking_party(booking: Booking, actor: User) -> None:
                       "cancellation_reason": data["cancellation_reason"] or "-"}
             # A subject is one line: a line break in the title of the listing becomes a space.
             subject = " ".join((SUBJECTS[booking.status] % values).split())
-            send_mail(subject, BODY % values, None, [recipient.email])
+            body = BODY % values
     except Exception:
-        # Any failure ends here: a refused connection, a timeout, an SMTP error answer (all OSError). The booking is
-        # committed already: an exception raised here would turn its answer into a 500.
+        # The data of the mail could not be built: the booking does not depend on its mail.
         logger.exception("Booking %s: the %s mail was not sent", booking.pk, booking.status)
+        return
+    # A failure to write the queue is a database failure: the booking is rolled back with it.
+    queue_mail(recipient.email, subject, body)

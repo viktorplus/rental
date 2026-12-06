@@ -3,7 +3,6 @@
 import importlib
 import os
 import re
-import threading
 import time
 from typing import Any
 from unittest import mock
@@ -11,7 +10,7 @@ from unittest import mock
 from django.conf import settings
 from django.core import mail
 from django.core.exceptions import ImproperlyConfigured
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import translation
 
 import config.settings
@@ -20,10 +19,11 @@ from apps.users.constants import (
     EMAIL_CONFIRMATION_HOURS,
     LANDLORD_GROUP,
     PASSWORD_RESET_MINUTES,
+    SEND_MAILS_LIMIT,
     TENANT_GROUP,
 )
-from apps.users.models import User
-from apps.users.services.mails import MAILER
+from apps.users.models import OutboxMail, User
+from apps.users.services.mails import MAILER, send_pending
 from apps.users.tests.test_auth_api import PASSWORD, AuthApiTestCase, limit
 
 NEW_PASSWORD = "Qw7!otherStrong-pass"
@@ -37,24 +37,39 @@ def wait_for_mails() -> None:
     MAILER.submit(int).result()
 
 
+def deliver_mails() -> None:
+    """Send the queued mails in this thread, as the mail thread does after a commit.
+
+    A test of TestCase never commits: the mail thread, with its own connection, would not see the queued rows.
+    """
+    send_pending(SEND_MAILS_LIMIT)
+
+
+# The links of the tests lead to the host of the test client: no domain, and it is the first allowed host.
+@override_settings(SITE_DOMAIN="", ALLOWED_HOSTS=["testserver"])
 class MailLinkTestCase(AuthApiTestCase):
     """Registration, the reset request and the pages of the links, each mail sent as after a commit."""
 
     DATA = {"first_name": "Anna", "last_name": "Berg", "email": "anna@example.com", "password": PASSWORD,
             "password2": PASSWORD}
 
+    def setUp(self) -> None:
+        """The mail thread gets nothing: the tests send the queue themselves with deliver_mails()."""
+        super().setUp()
+        self.enterContext(mock.patch("apps.users.services.mails.MAILER"))
+
     def register(self, **data: Any) -> Any:
         """Register with the default data and these changes; the mails of the commit are sent."""
         with self.captureOnCommitCallbacks(execute=True):
             response = self.client.post("/api/v1/auth/register/", {**self.DATA, **data}, format="json")
-        wait_for_mails()
+        deliver_mails()
         return response
 
     def request_reset(self, email: str) -> Any:
         """Ask for a new password for this email; the mails of the commit are sent."""
         with self.captureOnCommitCallbacks(execute=True):
             response = self.client.post("/api/v1/auth/password-reset/", {"email": email}, format="json")
-        wait_for_mails()
+        deliver_mails()
         return response
 
     def confirm(self, token: str, password: str = PASSWORD) -> Any:
@@ -67,11 +82,41 @@ class MailLinkTestCase(AuthApiTestCase):
             "token": token, "password": password, "password2": password if password2 is None else password2,
         }, format="json")
 
-    def link(self, message: mail.EmailMessage, page: str) -> str:
+    def link(self, message: mail.EmailMessage, page: str, site: str = "http://testserver/") -> str:
         """Return the token of the only link in the mail; the link leads to this page of the site."""
         links = LINK.findall(message.body)
-        self.assertEqual([(site, found) for site, found, _ in links], [("http://testserver/", page)])
+        self.assertEqual([(found_site, found) for found_site, found, _ in links], [(site, page)])
         return links[0][2]
+
+
+class SiteAddressTests(MailLinkTestCase):
+    """The links of the mails lead to the site of the settings, whatever Host the request names."""
+
+    def mails_through_host(self, host: str) -> list[mail.EmailMessage]:
+        """Register a new and a taken email and ask for a new password, all with this Host; return the mails."""
+        create_user("taken@example.com")
+        for url, body in (("/api/v1/auth/register/", self.DATA),
+                          ("/api/v1/auth/register/", {**self.DATA, "email": "taken@example.com"}),
+                          ("/api/v1/auth/password-reset/", {"email": "anna@example.com"})):
+            with self.captureOnCommitCallbacks(execute=True):
+                self.assertEqual(self.client.post(url, body, format="json", headers={"host": host}).status_code, 202)
+        deliver_mails()
+        self.assertEqual(len(mail.outbox), 3)
+        return mail.outbox
+
+    @override_settings(SITE_DOMAIN="rental.example.com", ALLOWED_HOSTS=["rental.example.com", "evil.example"])
+    def test_links_lead_to_the_domain_of_the_site(self) -> None:
+        """SITE_DOMAIN set, the request came with Host evil.example: every link is https://rental.example.com/."""
+        for message, page in zip(self.mails_through_host("evil.example"),
+                                 ("confirm-email", "new-password", "new-password"), strict=True):
+            self.link(message, page, "https://rental.example.com/")
+
+    @override_settings(SITE_DOMAIN="", ALLOWED_HOSTS=["203.0.113.5", "evil.example"])
+    def test_without_a_domain_links_lead_to_the_first_allowed_host(self) -> None:
+        """No SITE_DOMAIN: the links lead to the first name of ALLOWED_HOSTS over http, not to the Host of a request."""
+        for message, page in zip(self.mails_through_host("evil.example"),
+                                 ("confirm-email", "new-password", "new-password"), strict=True):
+            self.link(message, page, "http://203.0.113.5/")
 
 
 class ConfirmEmailTests(MailLinkTestCase):
@@ -238,6 +283,27 @@ class PasswordResetTests(MailLinkTestCase):
         self.reset(self.link(mail.outbox[0], "new-password"))
         self.assertEqual(self.login("new@example.com", NEW_PASSWORD).status_code, 200)
 
+    def test_reset_of_an_unconfirmed_account_drops_the_data_of_its_registration(self) -> None:
+        """A stranger registered the owner's email as a landlord: the owner's reset leaves no name and no landlord role.
+
+        The link proves only the mailbox: whatever the last registration put into the account is not the owner's.
+        """
+        self.register(first_name="Eve", last_name="Stranger", email="owner@example.com", is_landlord=True)
+        self.request_reset("owner@example.com")
+        self.assertEqual(self.reset(self.link(mail.outbox[-1], "new-password")).status_code, 200)
+        user = User.objects.get(email="owner@example.com")
+        self.assertEqual((user.first_name, user.last_name), ("", ""))
+        self.assertEqual(list(user.groups.values_list("name", flat=True)), [TENANT_GROUP])
+
+    def test_reset_of_a_confirmed_account_keeps_its_data(self) -> None:
+        """A confirmed landlord sets a new password: the names and both roles stay."""
+        create_user("lena@example.com", TENANT_GROUP, LANDLORD_GROUP, first_name="Lena", last_name="Wolf")
+        self.request_reset("lena@example.com")
+        self.reset(self.link(mail.outbox[0], "new-password"))
+        user = User.objects.get(email="lena@example.com")
+        self.assertEqual((user.first_name, user.last_name), ("Lena", "Wolf"))
+        self.assertCountEqual(user.groups.values_list("name", flat=True), [TENANT_GROUP, LANDLORD_GROUP])
+
     def test_passwords_are_checked_as_at_registration(self) -> None:
         """Different passwords: 400 on password2; a weak one: 400 on password; the token still works after both."""
         self.request_reset("anna@example.com")
@@ -295,37 +361,15 @@ class MailTests(MailLinkTestCase):
         with self.captureOnCommitCallbacks(execute=True):
             response = self.client.post("/api/v1/auth/register/", self.DATA, format="json",
                                         headers={"accept-language": "de"})
-        wait_for_mails()
+        deliver_mails()
         self.assertEqual(response["Content-Language"], "de")
         self.assertEqual(mail.outbox[0].subject, "Confirm your email")
 
-    def test_answer_does_not_wait_for_the_mail(self) -> None:
-        """The mail server is slow: the registration and the reset request answer before their mail is sent.
-
-        Whether a mail goes or not, the request does the same work: the response time does not tell who exists.
-        """
-        create_user("taken@example.com")
-        release, senders, sent = threading.Event(), [], []
-
-        def slow_send(*args: Any, **kwargs: Any) -> None:
-            """Hold the mail until the test lets it go; the timeout only keeps a broken test from hanging."""
-            senders.append(threading.current_thread())
-            release.wait(timeout=10)
-            sent.append(args[3])
-
-        with mock.patch("apps.users.services.mails.send_mail", side_effect=slow_send):
-            for url, body in (("/api/v1/auth/register/", self.DATA),
-                              ("/api/v1/auth/password-reset/", {"email": "taken@example.com"})):
-                with self.subTest(url=url), self.captureOnCommitCallbacks(execute=True):
-                    self.assertEqual(self.client.post(url, body, format="json").status_code, 202)
-                self.assertEqual(sent, [])
-            release.set()
-            wait_for_mails()
-        self.assertEqual(sent, [["anna@example.com"], ["taken@example.com"]])
-        self.assertNotIn(threading.current_thread(), senders)
-
     def test_failing_mail_server_does_not_change_the_answer(self) -> None:
-        """The mail server refuses: the registration and the reset request still get their 202, the log has it."""
+        """The mail server refuses: the registration and the reset request still get their 202, the log has it.
+
+        Both refused mails stay in the queue for send_mails.
+        """
         free = self.register(email="free@example.com")
         with (mock.patch("apps.users.services.mails.send_mail", side_effect=OSError("refused")),
               self.assertLogs("apps", "ERROR") as logs):
@@ -333,7 +377,9 @@ class MailTests(MailLinkTestCase):
             reset = self.request_reset("anna@example.com")
         self.assertEqual((registered.status_code, registered.content), (202, free.content))
         self.assertEqual(reset.status_code, 202)
-        self.assertEqual(len(logs.output), 2)
+        self.assertTrue(all("was not sent" in line for line in logs.output))
+        self.assertEqual(sorted(OutboxMail.objects.filter(sent_at=None).values_list("to", flat=True)),
+                         ["anna@example.com", "anna@example.com"])
 
 
 class MailSettingsTests(TestCase):

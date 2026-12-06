@@ -1,7 +1,6 @@
 """The user service: registration with the email confirmation, a new password, profile edit and the landlord role."""
 
 import logging
-from functools import partial
 from typing import Any
 
 from django.db import IntegrityError, transaction
@@ -25,7 +24,7 @@ class UserService:
         # The repository is passed in from outside: a test can substitute its own.
         self.repository = repository or UserRepository()
 
-    def register(self, data: dict[str, Any], site_url: str) -> None:
+    def register(self, data: dict[str, Any]) -> None:
         """Register a person from checked data: always a tenant, also a landlord with is_landlord.
 
         A free email gets a new user without confirmation and the confirmation link. An email that waits for its
@@ -33,7 +32,7 @@ class UserService:
         registered first may not be the owner. A confirmed email changes nothing; its owner learns about the attempt
         and gets a link to a new password. A user turned off or a staff member without confirmation gets nothing.
         Nothing is raised in any case: the caller answers all of them alike, so the answer does not tell who exists.
-        The mails go after the commit to site_url, the root of the site the request came to.
+        The mails are queued in the transaction of the change and go after its commit.
         """
         groups = [TENANT_GROUP, LANDLORD_GROUP] if data["is_landlord"] else [TENANT_GROUP]
         user = User(email=data["email"], first_name=data["first_name"], last_name=data["last_name"])
@@ -45,25 +44,25 @@ class UserService:
         user.full_clean(validate_unique=False, validate_constraints=False)  # guard: a taken email gets the same 202
         existing = self.repository.find_by_email(data["email"])
         if existing is None:
-            self._create(user, groups, site_url)
+            self._create(user, groups)
             return
         # The account is read again under a lock: a confirmation that comes at the same moment either ends before
         # this decision (the account is confirmed, nothing is taken over) or waits for it (and the new password).
         with transaction.atomic():
             existing = self.repository.get(existing.pk, lock=True)
             if can_log_in(existing):
-                transaction.on_commit(partial(send_taken_email_notice, existing, site_url))
+                send_taken_email_notice(existing)
             elif existing.is_active and not (existing.is_staff or existing.is_superuser):
-                self._take_over(existing, user, groups, site_url)
+                self._take_over(existing, user, groups)
 
-    def _create(self, user: User, groups: list[str], site_url: str) -> None:
-        """Insert the new user with the groups and mail the confirmation link after the commit."""
+    def _create(self, user: User, groups: list[str]) -> None:
+        """Insert the new user with the groups and queue the mail with the confirmation link."""
         try:
-            # One transaction: if adding to a group fails, the new user is rolled back too.
+            # One transaction: if adding to a group or queueing the mail fails, the new user is rolled back too.
             with transaction.atomic():
                 self.repository.create(user)
                 self.repository.add_to_groups(user, groups)
-                transaction.on_commit(partial(send_confirmation, user, site_url))
+                send_confirmation(user)
         except IntegrityError:
             # Both requests found the email free, the unique index let only one of them in: now the email is there,
             # and this registration ends like any other with a taken email. Any other database error is not about
@@ -73,7 +72,7 @@ class UserService:
             raise
         logger.info("User %s registered, groups: %s", user.pk, ", ".join(groups))
 
-    def _take_over(self, existing: User, user: User, groups: list[str], site_url: str) -> None:
+    def _take_over(self, existing: User, user: User, groups: list[str]) -> None:
         """Give an unconfirmed user the names, password and role groups of the new registration and a new link.
 
         The new password hash changes the fingerprint of the account: the links of earlier mails stop working.
@@ -83,7 +82,7 @@ class UserService:
             self.repository.update(existing, ["first_name", "last_name", "password", "updated_at"])
             self.repository.remove_from_groups(existing, set(ROLE_GROUPS) - set(groups))
             self.repository.add_to_groups(existing, groups)
-            transaction.on_commit(partial(send_confirmation, existing, site_url))
+            send_confirmation(existing)
         logger.info("User %s registered again before the confirmation, groups: %s", existing.pk, ", ".join(groups))
 
     def confirm_email(self, token: str, password: str) -> None:
@@ -102,28 +101,34 @@ class UserService:
             self.repository.update(user, ["email_verified_at", "updated_at"])
         logger.info("User %s confirmed the email", user.pk)
 
-    def request_password_reset(self, email: str, site_url: str) -> None:
+    def request_password_reset(self, email: str) -> None:
         """Mail a link to a new password to an active user with this email, confirmed or not; others get nothing.
 
         Nothing is raised for an unknown email: the caller answers alike, so the answer does not tell who exists.
         """
         user = self.repository.find_by_email(email)
         if user is not None and user.is_active:
-            transaction.on_commit(partial(send_password_reset, user, site_url))
+            send_password_reset(user)
 
     def reset_password(self, token: str, password: str) -> None:
         """Set the new password of the user of a reset token and log them out everywhere.
 
         The link came to the mailbox, so the email counts as confirmed too. Every refresh token goes to the blacklist:
-        whoever logged in with the old password cannot refresh any more. A bad token raises InvalidTokenError.
+        whoever logged in with the old password cannot refresh any more. A bad token raises InvalidTokenError. The
+        account stays locked from the check to the write: a second request with the same link waits, then finds the
+        fingerprint changed and gets the error of a used link.
         """
-        user = read_token(token, PASSWORD_RESET)
-        user.set_password(password)
-        fields = ["password", "updated_at"]
-        if user.email_verified_at is None:
-            user.email_verified_at = timezone.now()
-            fields.append("email_verified_at")
         with transaction.atomic():
+            user = read_token(token, PASSWORD_RESET, lock=True)
+            user.set_password(password)
+            fields = ["password", "updated_at"]
+            if user.email_verified_at is None:
+                # The link proves only the mailbox: the names and the landlord role came from whoever registered
+                # the email last, maybe a stranger. The owner gets the account without them, as a plain tenant.
+                user.email_verified_at = timezone.now()
+                user.first_name = user.last_name = ""
+                fields += ["email_verified_at", "first_name", "last_name"]
+                self.repository.remove_from_groups(user, set(ROLE_GROUPS) - {TENANT_GROUP})
             self.repository.update(user, fields)
             self.repository.revoke_refresh_tokens(user)
         logger.info("User %s set a new password by the mail link", user.pk)

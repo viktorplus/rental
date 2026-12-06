@@ -1,22 +1,26 @@
 """Tests of the user service without HTTP: registration in a transaction, the email race, profile and role."""
 
+import threading
+import time
+from collections.abc import Iterable
 from typing import Any
-from unittest import mock
+from unittest import mock, skipUnless
 
 from django.contrib.auth.hashers import MD5PasswordHasher
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError
-from django.test import TestCase, override_settings
+from django.db import IntegrityError, connection
+from django.test import TestCase, TransactionTestCase, override_settings
 
 from apps.common.tests.factories import create_user
-from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
+from apps.users.constants import LANDLORD_GROUP, PASSWORD_RESET, TENANT_GROUP
+from apps.users.errors import InvalidTokenError
 from apps.users.models import User
 from apps.users.repositories import UserRepository
 from apps.users.services import UserService
+from apps.users.tokens import make_token
 
 DATA = {"first_name": "Anna", "last_name": "Berg", "email": "anna@example.com", "password": "Kx9!veryStrong-pass",
         "is_landlord": False}
-SITE_URL = "http://testserver/"
 
 
 class CountingHasher(MD5PasswordHasher):
@@ -49,7 +53,7 @@ class RegisterServiceTests(TestCase):
 
     def register(self, service: UserService | None = None, **data: Any) -> None:
         """Register a user with the default data and these changes."""
-        (service or UserService()).register({**DATA, **data}, SITE_URL)
+        (service or UserService()).register({**DATA, **data})
 
     def test_tenant_always_landlord_by_flag(self) -> None:
         """Without the flag only the tenant group; with it both groups; the password is stored as a hash."""
@@ -104,6 +108,51 @@ class RegisterServiceTests(TestCase):
             self.register(last_name="")
         self.assertIn("last_name", caught.exception.message_dict)
         self.assertFalse(User.objects.exists())
+
+
+class SlowUpdateRepository(UserRepository):
+    """Holds every save of a user for a moment: two resets at once both pass the token check before either writes."""
+
+    def update(self, user: User, fields: Iterable[str]) -> User:
+        """Wait, then save as UserRepository does."""
+        time.sleep(0.5)
+        return super().update(user, fields)
+
+
+@skipUnless(connection.vendor == "mysql", "SQLite has no row locks: SELECT ... FOR UPDATE is a MySQL test")
+@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+class ConcurrentResetTests(TransactionTestCase):
+    """Two new passwords by one reset link at the same moment: the link works once."""
+
+    # The test clears the tables after itself; the groups and permissions of the data migrations come back.
+    serialized_rollback = True
+
+    def test_one_link_sets_the_password_once(self) -> None:
+        """Both threads start together; one password is set, the other gets the InvalidTokenError of a used link."""
+        user = create_user("anna@example.com", TENANT_GROUP, password="Old!pass-2026")
+        token = make_token(user, PASSWORD_RESET)
+        barrier, results = threading.Barrier(2), {}
+
+        def reset(password: str) -> None:
+            try:
+                barrier.wait()
+                UserService(SlowUpdateRepository()).reset_password(token, password)
+                results[password] = "changed"
+            except InvalidTokenError:
+                results[password] = "invalid_token"
+            finally:
+                connection.close()  # every thread has its own connection to the database
+
+        threads = [threading.Thread(target=reset, args=(password,)) for password in ("First!pass-2026",
+                                                                                     "Second!pass-2026")]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(sorted(results.values()), ["changed", "invalid_token"])
+        changed = next(password for password, result in results.items() if result == "changed")
+        user.refresh_from_db()
+        self.assertTrue(user.check_password(changed))
 
 
 class ProfileServiceTests(TestCase):

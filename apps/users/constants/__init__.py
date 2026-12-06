@@ -19,6 +19,10 @@ PASSWORD_RESET = "password-reset"
 # How long a link of a mail works.
 EMAIL_CONFIRMATION_HOURS = 12
 PASSWORD_RESET_MINUTES = 30
+# A queued mail refused this many times is not tried again: the address or the mail is wrong, not the mail server.
+MAIL_ATTEMPTS = 10
+# How many queued mails one run of send_mails tries at most.
+SEND_MAILS_LIMIT = 100
 
 # Errors of simplejwt that reach a client. The library has no catalog for "ru": marked here, they are translated in
 # the catalogs of the project, and Django takes those first.

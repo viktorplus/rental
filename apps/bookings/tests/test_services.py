@@ -20,6 +20,7 @@ from apps.common.tests.factories import booking_data, create_booking, create_lan
 from apps.listings.errors import ListingNotFoundError
 from apps.listings.models import Listing
 from apps.listings.repositories import ListingRepository
+from apps.users.tests.test_confirmation import wait_for_mails
 
 
 class BookingRepositoryTests(TestCase):
@@ -147,6 +148,10 @@ class ConcurrentBookingTests(TransactionTestCase):
 
     # The test clears the tables after itself; the groups and permissions of the data migrations come back.
     serialized_rollback = True
+
+    def setUp(self) -> None:
+        """The committed bookings queue their mails: the mail thread sends them before the tables are cleared."""
+        self.addCleanup(wait_for_mails)
 
     def test_second_booking_of_same_dates_waits_and_gets_409(self) -> None:
         """Both threads start together; one booking is created, the other gets DatesUnavailableError."""
