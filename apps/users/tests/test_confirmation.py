@@ -27,7 +27,7 @@ from apps.users.constants import (
     TENANT_GROUP,
 )
 from apps.users.models import OutboxMail, User
-from apps.users.services.mails import MAILER, send_pending
+from apps.users.services.mails import MAILER, send_pending, site_url
 from apps.users.tests.test_auth_api import PASSWORD, AuthApiTestCase, limit
 
 NEW_PASSWORD = "Qw7!otherStrong-pass"
@@ -56,8 +56,8 @@ def send_mails() -> str:
     return out.getvalue().strip()
 
 
-# The links of the tests lead to the host of the test client: no domain, and it is the first allowed host.
-@override_settings(SITE_DOMAIN="", ALLOWED_HOSTS=["testserver"])
+# The links of the tests lead to the host of the test client: no domain, it is the first allowed host, port 80.
+@override_settings(SITE_DOMAIN="", ALLOWED_HOSTS=["testserver"], WEB_PORT=80)
 class MailLinkTestCase(AuthApiTestCase):
     """Registration, the reset request and the pages of the links, each mail sent as after a commit."""
 
@@ -122,12 +122,22 @@ class SiteAddressTests(MailLinkTestCase):
                                  ("confirm-email", "new-password", "new-password"), strict=True):
             self.link(message, page, "https://rental.example.com/")
 
-    @override_settings(SITE_DOMAIN="", ALLOWED_HOSTS=["203.0.113.5", "evil.example"])
+    @override_settings(SITE_DOMAIN="", ALLOWED_HOSTS=["127.0.0.1", "localhost", "evil.example"], WEB_PORT=8000)
     def test_without_a_domain_links_lead_to_the_first_allowed_host(self) -> None:
-        """No SITE_DOMAIN: the links lead to the first name of ALLOWED_HOSTS over http, not to the Host of a request."""
+        """No SITE_DOMAIN: http, the first name of ALLOWED_HOSTS and WEB_PORT (left out when 80), never the Host.
+
+        With the values of .env.example the links lead to http://127.0.0.1:8000/. A pattern is no address: "*" is
+        skipped, ".rental.example" (the domain and its subdomains) leads to the domain itself.
+        """
         for message, page in zip(self.mails_through_host("evil.example"),
                                  ("confirm-email", "new-password", "new-password"), strict=True):
-            self.link(message, page, "http://203.0.113.5/")
+            self.link(message, page, "http://127.0.0.1:8000/")
+        for hosts, port, site in ((["203.0.113.5", "localhost"], 80, "http://203.0.113.5/"),
+                                  (["*", "203.0.113.5"], 80, "http://203.0.113.5/"),
+                                  ([".rental.example", "evil.example"], 8001, "http://rental.example:8001/"),
+                                  (["*"], 8000, "http://localhost:8000/")):
+            with self.subTest(hosts=hosts, port=port), override_settings(ALLOWED_HOSTS=hosts, WEB_PORT=port):
+                self.assertEqual(site_url(), site)
 
 
 class ConfirmEmailTests(MailLinkTestCase):

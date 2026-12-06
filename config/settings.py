@@ -130,6 +130,10 @@ REST_FRAMEWORK = {
     "NUM_PROXIES": 0,
 }
 
+# The port the site answers on without a domain (the web container: 8000 on a computer, 80 on the server); the links
+# of the mails take it.
+WEB_PORT = env.int("WEB_PORT", default=8000)
+
 # The domain of the site, "rental.example.com"; empty: the site answers over HTTP by the address of the server.
 # With a domain one proxy (Caddy) takes HTTPS and is the only one who reaches this process: its headers are trusted.
 SITE_DOMAIN = env.str("SITE_DOMAIN", default="")

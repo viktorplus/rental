@@ -37,12 +37,25 @@ class DemoTranslationsTests(TestCase):
         self.assertFalse(ListingTranslation.objects.filter(is_machine=False).exists())
 
     def test_translate_listings_asks_the_model_nothing_for_demo_listings(self) -> None:
-        """translate_listings after seed sends no request: the public demo listings are translated already."""
+        """translate_listings after seed sends no request: the public demo listings are translated already.
+
+        A demo listing without translations whose title its owner has changed is no demo text: the next seed leaves
+        it alone and translate_listings asks the model for it, as for any listing.
+        """
         seed()
         self.assertTrue(Listing.objects.filter(is_active=True).exists())
         client = FakeClient()
         self.assertIn("Translated: 0, skipped: 0.", translate(client))
         self.assertEqual(client.requests, [])
+        changed = Listing.objects.filter(owner__in=demo_users(), is_active=True).first()
+        changed.translations.all().delete()
+        changed.title = "Sunny flat by the park"
+        changed.save()
+        seed()
+        self.assertFalse(changed.translations.exists())
+        self.assertIn("Translated: 1, skipped: 0.", translate(client))
+        self.assertEqual([title for title, _ in client.requests], [changed.title])
+        self.assertEqual(changed.translations.filter(up_to_date(), is_machine=True).count(), len(LANGUAGES))
 
     def test_second_seed_adds_the_missing_languages_and_doubles_nothing(self) -> None:
         """Demo listings of an earlier seed without translations get them; the owner's own text stays as it is."""

@@ -58,12 +58,16 @@ RESET_BODY = _("Open the link to set a new password:\n%(link)s\n\nThe link works
 def site_url() -> str:
     """The root of the site the mail links lead to, from the settings, never from the Host of a request.
 
-    With SITE_DOMAIN it is https://<domain>/; without it http://<the first name of ALLOWED_HOSTS>/ (the address of
-    the server). An empty ALLOWED_HOSTS is what Django lets a computer with DEBUG answer as localhost.
+    With SITE_DOMAIN it is https://<domain>/; without it http://<the first name of ALLOWED_HOSTS>:<WEB_PORT>/ (the
+    address of the server, the port left out when it is 80). A pattern names no address: "*" is skipped, ".domain"
+    (the domain and its subdomains) gives the domain. No name left is what Django lets a computer with DEBUG answer
+    as localhost.
     """
     if settings.SITE_DOMAIN:
         return f"https://{settings.SITE_DOMAIN}/"
-    return f"http://{(settings.ALLOWED_HOSTS or ['localhost'])[0]}/"
+    host = next((name.removeprefix(".") for name in settings.ALLOWED_HOSTS if name != "*"), "localhost")
+    port = "" if settings.WEB_PORT == 80 else f":{settings.WEB_PORT}"
+    return f"http://{host}{port}/"
 
 
 def queue_mail(to: str, subject: str, body: str) -> None:
