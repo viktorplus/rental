@@ -99,13 +99,11 @@ class BackgroundSenderTests(TransactionTestCase):
         senders = []
         for url, body, to in (("/api/v1/auth/register/", data, "anna@example.com"),
                               ("/api/v1/auth/password-reset/", {"email": "taken@example.com"}, "taken@example.com")):
-            sending, release = threading.Event(), threading.Event()
+            release = threading.Event()
 
-            def slow_send(backend: Any, messages: list[mail.EmailMessage], sending: threading.Event = sending,
-                          release: threading.Event = release) -> int:
+            def slow_send(backend: Any, messages: list[mail.EmailMessage], release: threading.Event = release) -> int:
                 """Hold the mail until the test lets it go; the timeout only keeps a broken test from hanging."""
                 senders.append(threading.current_thread())
-                sending.set()
                 release.wait(timeout=10)
                 mail.outbox.extend(messages)
                 return len(messages)
@@ -114,8 +112,6 @@ class BackgroundSenderTests(TransactionTestCase):
                 mail.outbox.clear()
                 response = self.client.post(url, body, content_type="application/json")
                 self.assertEqual((response.status_code, mail.outbox), (202, []))
-                # The reset request queues its mail in the mail thread: the row is there once the sending began.
-                self.assertTrue(sending.wait(timeout=10))
                 self.assertEqual(OutboxMail.objects.get(sent_at=None).to, to)
                 release.set()
                 wait_for_mails()

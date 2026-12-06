@@ -1,18 +1,16 @@
 """The mails of the project: the queue that sends them and the mails of the users app.
 
 Every mail is a row of OutboxMail first (queue_mail), written in the transaction of the change it tells about; after
-the commit the mail thread sends it, and send_mails sends whatever stayed behind. A request whose work must not tell
-who exists (the reset request) hands the mail thread the lookup of the user too (in_mail_thread). This module alone
-hands mails to Django's mail functions.
+the commit the mail thread sends it, and send_mails sends whatever stayed behind. A reset request is a row too, the same
+for any email (queue_password_reset): the sender looks for the user and writes the mail only when it goes. This module
+alone hands mails to Django's mail functions.
 
 The users app mails the confirmation link, the notice about a taken email and the link to a new password. Such a mail
 carries only a link to a page of the site; the page sends the token of the link to the API.
 """
 
 import logging
-from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from functools import partial
 from uuid import UUID
 
 from django.conf import settings
@@ -31,6 +29,7 @@ from apps.users.constants import (
     PASSWORD_RESET_MINUTES,
 )
 from apps.users.models import OutboxMail, User
+from apps.users.repositories import UserRepository
 from apps.users.tokens import make_token
 
 logger = logging.getLogger(__name__)
@@ -72,18 +71,23 @@ def queue_mail(to: str, subject: str, body: str) -> None:
 
     A rolled back transaction leaves no mail. If the process stops before the mail is sent, send_mails sends it.
     """
-    mail = OutboxMail.objects.create(to=to, subject=subject, body=body)
-    in_mail_thread(partial(_deliver, mail.pk))
+    _queue(OutboxMail(to=to, subject=subject, body=body))
 
 
-def in_mail_thread(job: Callable[[], None]) -> None:
-    """Run the job in the mail thread, off the request, after the commit of the current transaction.
+def queue_password_reset(email: str) -> None:
+    """Queue a request for the link to a new password: one row, the same for any email; the sender settles it.
 
-    Outside a transaction the job is handed over at once. It runs after the answer: its failure is only logged.
+    The request does the same work whoever has the email, so neither its answer nor its time tells who exists. The
+    sender mails the link if an active user has the email, confirmed or not, and deletes the row otherwise.
     """
-    # robust: a mail thread that cannot take the job (the process is stopping) is logged; a queued mail waits for
-    # send_mails.
-    transaction.on_commit(lambda: MAILER.submit(_run, job), robust=True)
+    _queue(OutboxMail(to=email, subject="", is_reset_request=True))
+
+
+def _queue(mail: OutboxMail) -> None:
+    """Write the row in the current transaction and hand it to the mail thread after the commit."""
+    mail.save()
+    # robust: a mail thread that cannot take the mail (the process is stopping) is logged; send_mails sends it later.
+    transaction.on_commit(lambda: MAILER.submit(_deliver, mail.pk), robust=True)
 
 
 def send_pending(limit: int) -> tuple[int, int]:
@@ -100,9 +104,10 @@ def send_pending(limit: int) -> tuple[int, int]:
             if mail is None:
                 break
             tried.append(mail.pk)
-            if _send(mail):
+            outcome = _send(mail)
+            if outcome:
                 sent += 1
-            else:
+            elif outcome is False:
                 failed += 1
     return sent, failed
 
@@ -112,29 +117,36 @@ def _waiting() -> QuerySet[OutboxMail]:
     return OutboxMail.objects.filter(sent_at__isnull=True, attempts__lt=MAIL_ATTEMPTS)
 
 
-def _run(job: Callable[[], None]) -> None:
-    """Do one job of the mail thread; the answer has gone, so a failure is only logged."""
+def _deliver(pk: UUID) -> None:
+    """Send one queued mail; runs in the mail thread, after the answer, so a failure is only logged."""
     try:
-        job()
+        with transaction.atomic():
+            # The row stays locked while the mail goes: send_mails skips it instead of sending it a second time.
+            mail = _waiting().filter(pk=pk).select_for_update(skip_locked=True).first()
+            if mail is not None:
+                _send(mail)
     except Exception:
-        # The database is out of reach: a queued mail waits for send_mails.
-        logger.exception("The mail work %s failed", job)
+        # The database is out of reach: the mail waits in the queue for send_mails.
+        logger.exception("The mail %s was not sent", pk)
     finally:
-        # The thread lives as long as the process: a connection kept between jobs would go stale.
+        # The thread lives as long as the process: a connection kept between mails would go stale.
         connection.close()
 
 
-def _deliver(pk: UUID) -> None:
-    """Send one queued mail; runs in the mail thread."""
-    with transaction.atomic():
-        # The row stays locked while the mail goes: send_mails skips it instead of sending it a second time.
-        mail = _waiting().filter(pk=pk).select_for_update(skip_locked=True).first()
-        if mail is not None:
-            _send(mail)
+def _send(mail: OutboxMail) -> bool | None:
+    """Hand the mail to the mail server and write the outcome into its row; a failure is logged, not raised.
 
-
-def _send(mail: OutboxMail) -> bool:
-    """Hand the mail to the mail server and write the outcome into its row; a failure is logged, not raised."""
+    True: sent; False: refused, waits for the next run. A reset request becomes the mail with the link first; with no
+    active user to mail it is deleted, and None tells that there was nothing to send.
+    """
+    if mail.is_reset_request:
+        user = UserRepository().find_by_email(mail.to)
+        if user is None or not user.is_active:
+            mail.delete()
+            return None
+        # Made for this attempt only: a refused mail keeps no token, the next run makes a new one.
+        mail.to = user.email
+        mail.subject, mail.body = _link_mail(user, RESET_SUBJECT, RESET_BODY, NEW_PASSWORD_PAGE, PASSWORD_RESET)
     mail.attempts += 1
     try:
         send_mail(mail.subject, mail.body, None, [mail.to])
@@ -145,20 +157,26 @@ def _send(mail: OutboxMail) -> bool:
         logger.exception("The mail %s was not sent", mail.pk)
         return False
     mail.sent_at, mail.body = timezone.now(), ""
-    mail.save(update_fields=["attempts", "sent_at", "body"])
+    mail.save(update_fields=["to", "subject", "attempts", "sent_at", "body"])
     return True
 
 
-def _queue_link(user: User, subject: Promise, body: Promise, page: str, purpose: str) -> None:
-    """Queue a mail to the user with a link to the page of the site and a token of the purpose.
+def _link_mail(user: User, subject: Promise, body: Promise, page: str, purpose: str) -> tuple[str, str]:
+    """The subject and the body of a mail to the user with a link to the page of the site and a token of the purpose.
 
-    Called inside the transaction of the change: the token carries the account as it is committed.
+    The token carries the account as it is when the token is made: a later change of the password, the confirmation or
+    a login makes the link invalid.
     """
     # The language of the site, as the booking mails. Not a decorator: it would share one language between threads.
     with translation.override(settings.LANGUAGE_CODE):
         link = f"{site_url()}#/{page}?token={make_token(user, purpose)}"
         values = {"link": link, "hours": EMAIL_CONFIRMATION_HOURS, "minutes": PASSWORD_RESET_MINUTES}
-        queue_mail(user.email, str(subject), body % values)
+        return str(subject), body % values
+
+
+def _queue_link(user: User, subject: Promise, body: Promise, page: str, purpose: str) -> None:
+    """Queue a mail to the user with a link; called inside the transaction of the change it tells about."""
+    queue_mail(user.email, *_link_mail(user, subject, body, page, purpose))
 
 
 def send_confirmation(user: User) -> None:
@@ -169,8 +187,3 @@ def send_confirmation(user: User) -> None:
 def send_taken_email_notice(user: User) -> None:
     """Tell the owner of a confirmed email that someone registered with it; the link sets a new password."""
     _queue_link(user, TAKEN_EMAIL_SUBJECT, TAKEN_EMAIL_BODY, NEW_PASSWORD_PAGE, PASSWORD_RESET)
-
-
-def send_password_reset(user: User) -> None:
-    """Mail the link that sets a new password."""
-    _queue_link(user, RESET_SUBJECT, RESET_BODY, NEW_PASSWORD_PAGE, PASSWORD_RESET)

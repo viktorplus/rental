@@ -9,7 +9,9 @@ class OutboxMail(UUIDModel):
     """A mail to send or already sent.
 
     The row is committed together with the change (a registration, a booking): a rolled back change leaves no mail,
-    and a mail that the process did not manage to send stays here for the send_mails command.
+    and a mail that the process did not manage to send stays here for the send_mails command. A reset request is a row
+    for any email, without a subject and a body: the sender writes them only when an active user has the email, and
+    deletes the row otherwise.
     """
 
     to = models.EmailField()
@@ -20,6 +22,7 @@ class OutboxMail(UUIDModel):
     sent_at = models.DateTimeField(null=True, blank=True)
     attempts = models.PositiveSmallIntegerField(default=0)
     last_error = models.TextField(blank=True)
+    is_reset_request = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["created_at", "pk"]

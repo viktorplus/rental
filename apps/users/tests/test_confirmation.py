@@ -4,12 +4,14 @@ import importlib
 import os
 import re
 import time
+from io import StringIO
 from typing import Any
 from unittest import mock
 
 from django.conf import settings
 from django.core import mail
 from django.core.exceptions import ImproperlyConfigured
+from django.core.management import call_command
 from django.db import connection
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -35,11 +37,7 @@ INVALID_TOKEN = {"detail": "The link is invalid or has expired.", "code": "inval
 
 
 def wait_for_mails() -> None:
-    """Wait until the mail thread has done every job handed to it so far: it takes them one by one, in order.
-
-    Twice: a job of the thread may hand it a mail of its own (a reset request queues its mail there).
-    """
-    MAILER.submit(int).result()
+    """Wait until the mail thread has sent every mail handed to it so far: it takes them one by one, in order."""
     MAILER.submit(int).result()
 
 
@@ -51,15 +49,11 @@ def deliver_mails() -> None:
     send_pending(SEND_MAILS_LIMIT)
 
 
-def run_mail_thread(mail_thread: mock.Mock) -> None:
-    """Do here, in order, the jobs handed to the mocked mail thread, then send the queue as after a commit.
-
-    A reset request hands the mail thread its whole work: the lookup of the user and the queueing of the mail.
-    """
-    for call in mail_thread.submit.call_args_list:
-        call.args[-1]()
-    mail_thread.reset_mock()
-    deliver_mails()
+def send_mails() -> str:
+    """Run python manage.py send_mails and return what it printed."""
+    out = StringIO()
+    call_command("send_mails", stdout=out)
+    return out.getvalue().strip()
 
 
 # The links of the tests lead to the host of the test client: no domain, and it is the first allowed host.
@@ -71,9 +65,9 @@ class MailLinkTestCase(AuthApiTestCase):
             "password2": PASSWORD}
 
     def setUp(self) -> None:
-        """The mail thread does nothing: the tests do its jobs and send the queue themselves (run_mail_thread)."""
+        """The mail thread gets nothing: the tests send the queue themselves with deliver_mails()."""
         super().setUp()
-        self.mail_thread = self.enterContext(mock.patch("apps.users.services.mails.MAILER"))
+        self.enterContext(mock.patch("apps.users.services.mails.MAILER"))
 
     def register(self, **data: Any) -> Any:
         """Register with the default data and these changes; the mails of the commit are sent."""
@@ -86,7 +80,7 @@ class MailLinkTestCase(AuthApiTestCase):
         """Ask for a new password for this email; the mails of the commit are sent."""
         with self.captureOnCommitCallbacks(execute=True):
             response = self.client.post("/api/v1/auth/password-reset/", {"email": email}, format="json")
-        run_mail_thread(self.mail_thread)
+        deliver_mails()
         return response
 
     def confirm(self, token: str, password: str = PASSWORD) -> Any:
@@ -117,7 +111,7 @@ class SiteAddressTests(MailLinkTestCase):
                           ("/api/v1/auth/password-reset/", {"email": "anna@example.com"})):
             with self.captureOnCommitCallbacks(execute=True):
                 self.assertEqual(self.client.post(url, body, format="json", headers={"host": host}).status_code, 202)
-        run_mail_thread(self.mail_thread)
+        deliver_mails()
         self.assertEqual(len(mail.outbox), 3)
         return mail.outbox
 
@@ -286,7 +280,7 @@ class PasswordResetTests(MailLinkTestCase):
     def test_request_does_the_same_database_work_for_any_email(self) -> None:
         """Free, unverified, verified and turned off: as many queries in the request for each; its time tells nothing.
 
-        The user is looked for and the mail queued by the mail thread, after the answer.
+        Each request writes the same row of the queue; the sender looks for the user, after the answer.
         """
         counts = []
         for email in ("free@example.com", "new@example.com", "anna@example.com", "off@example.com"):
@@ -295,6 +289,24 @@ class PasswordResetTests(MailLinkTestCase):
                                                   format="json").status_code, 202)
             counts.append(len(queries))
         self.assertEqual(len(set(counts)), 1, counts)
+
+    def test_request_is_in_the_queue_at_once_and_send_mails_sends_it(self) -> None:
+        """A process killed right after the 202 loses no mail: the row of the request is there, send_mails sends it.
+
+        Every email gets its row, without a body: the token is made only when the mail goes, and a refused mail keeps
+        none. The row of an email without an active user goes away without a mail.
+        """
+        for email in ("Anna@Example.com", "free@example.com", "off@example.com"):
+            # No commit callbacks run: the mail thread gets nothing, as in a process killed after the answer.
+            self.client.post("/api/v1/auth/password-reset/", {"email": email}, format="json")
+        self.assertEqual(list(OutboxMail.objects.values_list("body", "sent_at")), [("", None)] * 3)
+        with (mock.patch("apps.users.services.mails.send_mail", side_effect=OSError("refused")),
+              self.assertLogs("apps", "ERROR")):
+            self.assertEqual(send_mails(), "Sent: 0. Failed: 1.")
+        self.assertEqual(list(OutboxMail.objects.values_list("body", "sent_at", "attempts")), [("", None, 1)])
+        self.assertEqual((send_mails(), mail.outbox[0].to), ("Sent: 1. Failed: 0.", ["anna@example.com"]))
+        self.assertEqual(self.reset(self.link(mail.outbox[0], "new-password")).status_code, 200)
+        self.assertEqual(list(OutboxMail.objects.values_list("body", flat=True)), [""])
 
     def test_new_password_works_and_old_password_and_refresh_do_not(self) -> None:
         """The new password logs in, the old one is 401, the refresh token from before is 401."""
