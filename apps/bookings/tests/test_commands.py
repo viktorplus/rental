@@ -1,11 +1,18 @@
 """Tests of the complete_bookings command."""
 
 from io import StringIO
+from typing import Any
+from unittest import mock
 
+from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.test import TestCase
+from django.utils import timezone
 
 from apps.bookings.choices import BookingStatus
+from apps.bookings.models import Booking
+from apps.bookings.repositories import BookingRepository
+from apps.bookings.services import BookingService
 from apps.common.tests.factories import create_booking, create_landlord, create_listing, create_tenant
 
 
@@ -39,3 +46,49 @@ class CompleteBookingsCommandTests(TestCase):
                 booking.refresh_from_db()
                 self.assertEqual(booking.status, after)
         self.assertEqual(self.run_command(), "Completed: 0. Expired: 0.")
+
+
+class CompleteBookingsOneByOneTests(TestCase):
+    """Each booking moves in its own transaction: one failure or one changed booking does not stop the others."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        """A listing and a tenant."""
+        cls.listing, cls.tenant = create_listing(owner=create_landlord()), create_tenant()
+
+    def test_invalid_booking_is_logged_and_the_others_move(self) -> None:
+        """full_clean() refuses one finished stay: it keeps its status, the other stay and request still move."""
+        broken = create_booking(self.listing, self.tenant, -5, 4, status=BookingStatus.CONFIRMED)
+        ended = create_booking(self.listing, self.tenant, -9, 2, status=BookingStatus.CONFIRMED)
+        stale = create_booking(self.listing, self.tenant, -1, 2)
+        real_full_clean = Booking.full_clean
+
+        def full_clean(booking: Booking, *args: Any, **kwargs: Any) -> None:
+            """Refuse the broken booking as invalid data would; check the others for real."""
+            if booking.pk == broken.pk:
+                raise ValidationError({"guests": "Broken data"})
+            real_full_clean(booking, *args, **kwargs)
+
+        with (mock.patch.object(Booking, "full_clean", autospec=True, side_effect=full_clean),
+              self.assertLogs("apps.bookings.services.bookings", "WARNING") as logs):
+            self.assertEqual(BookingService().complete_bookings(), (1, 1))
+        self.assertIn(str(broken.pk), "\n".join(logs.output))
+        for booking, status in ((broken, BookingStatus.CONFIRMED), (ended, BookingStatus.COMPLETED),
+                                (stale, BookingStatus.EXPIRED)):
+            with self.subTest(status=status):
+                booking.refresh_from_db()
+                self.assertEqual(booking.status, status)
+
+    def test_booking_changed_after_the_query_is_skipped(self) -> None:
+        """A stay cancelled between the query and its move keeps the cancellation and is not counted."""
+        cancelled = create_booking(self.listing, self.tenant, -5, 4, status=BookingStatus.CONFIRMED)
+        ended = create_booking(self.listing, self.tenant, -9, 2, status=BookingStatus.CONFIRMED)
+        found = list(BookingRepository().ended_confirmed(timezone.localdate()))
+        # The objects the query returned stay CONFIRMED in memory; in the database one is cancelled meanwhile.
+        Booking.objects.filter(pk=cancelled.pk).update(status=BookingStatus.CANCELLED,
+                                                      cancelled_at=timezone.now())
+        with mock.patch.object(BookingRepository, "ended_confirmed", return_value=found):
+            self.assertEqual(BookingService().complete_bookings(), (1, 0))
+        cancelled.refresh_from_db()
+        ended.refresh_from_db()
+        self.assertEqual((cancelled.status, ended.status), (BookingStatus.CANCELLED, BookingStatus.COMPLETED))

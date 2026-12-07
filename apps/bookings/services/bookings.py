@@ -1,11 +1,13 @@
 """The booking service."""
 
 import logging
+from collections.abc import Iterable
 from datetime import date
 from typing import Any
 from uuid import UUID
 
-from django.db import transaction
+from django.core.exceptions import ValidationError
+from django.db import DatabaseError, transaction
 from django.db.models import QuerySet
 from django.utils import timezone
 
@@ -111,16 +113,32 @@ class BookingService:
         logger.info("Bookings completed: %s, expired: %s", completed, expired)
         return completed, expired
 
-    def _move_all(self, bookings: QuerySet[Booking], status: str) -> int:
-        """Move each booking to the status one by one; return how many were moved."""
+    def _move_all(self, bookings: Iterable[Booking], status: str) -> int:
+        """Move each booking to the status one by one; return how many were moved.
+
+        A booking that fails is logged and left as it is: one bad row does not stop the run, the next run retries it.
+        """
         count = 0
         for booking in bookings:
+            try:
+                count += self._move(booking, status)
+            except (ValidationError, DatabaseError) as exc:
+                logger.warning("Booking %s: not moved to %s: %s", booking.pk, status, exc)
+        return count
+
+    def _move(self, found: Booking, status: str) -> bool:
+        """Move one booking found by the query to the status in its own transaction; False if it no longer qualifies."""
+        with transaction.atomic():
+            # The row is read again under the lock, as in _change_status(): a user may have cancelled the booking
+            # after the query, and the command must see that, not overwrite it with the old object.
+            booking = self.repository.get_for_update(found.pk)
+            if booking is None or booking.status != found.status or transition_error(booking, status) is not None:
+                return False
             booking.status = status
             # full_clean() and save() for every booking, not one UPDATE: the transition table holds for the command.
             booking.full_clean()
             self.repository.update(booking, STATUS_FIELDS)
-            count += 1
-        return count
+        return True
 
     def _change_status(self, booking_id: UUID, user: User, status: str, reason: str = "") -> Booking:
         """Move the booking to the new status under the lock of its row; each failed rule is its own error."""
