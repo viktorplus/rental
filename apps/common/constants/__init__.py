@@ -1,4 +1,4 @@
-"""Numbers of the Gemini client, the emails of the demo people and the request limit without login."""
+"""Numbers of the Gemini client, the emails of the demo people and the request limits."""
 
 # The model used when GEMINI_MODEL is empty in .env.
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
@@ -20,3 +20,8 @@ OLD_DEMO_EMAIL_PATTERN = r"^(landlord|tenant)\d+@example\.com$"
 # Requests in a minute from one address without login, the "anon" rate of DEFAULT_THROTTLE_RATES: stricter than
 # the "user" rate, because a guest is counted by the address only and needs no account to send them.
 ANON_REQUESTS_PER_MINUTE = 30
+# Requests in a minute of a logged-in user (without login: of one address), the "user" rate.
+USER_REQUESTS_PER_MINUTE = 120
+# Attempts in a minute from one address to log in, register, confirm the email or ask for a new password: the rates
+# "login", "register", "confirm_email" and "password_reset", each counted apart. Few, so a password is not guessed.
+ATTEMPTS_PER_MINUTE = 10

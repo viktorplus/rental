@@ -7,7 +7,7 @@ from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 from environ import Env
 
-from apps.common.constants import ANON_REQUESTS_PER_MINUTE
+from apps.common.constants import ANON_REQUESTS_PER_MINUTE, ATTEMPTS_PER_MINUTE, USER_REQUESTS_PER_MINUTE
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -119,11 +119,11 @@ REST_FRAMEWORK = {
     # a new password share "password_reset".
     "DEFAULT_THROTTLE_RATES": {
         "anon": f"{ANON_REQUESTS_PER_MINUTE}/min",
-        "user": "120/min",
-        "login": "10/min",
-        "register": "10/min",
-        "confirm_email": "10/min",
-        "password_reset": "10/min",
+        "user": f"{USER_REQUESTS_PER_MINUTE}/min",
+        "login": f"{ATTEMPTS_PER_MINUTE}/min",
+        "register": f"{ATTEMPTS_PER_MINUTE}/min",
+        "confirm_email": f"{ATTEMPTS_PER_MINUTE}/min",
+        "password_reset": f"{ATTEMPTS_PER_MINUTE}/min",
     },
     # No proxy stands in front of Django: the limit counts the connection address (REMOTE_ADDR), not the
     # X-Forwarded-For header, which the client writes itself and could change in every request.

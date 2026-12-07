@@ -22,7 +22,7 @@ from rest_framework.test import APIClient
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
 from apps.bookings.choices import BookingStatus
-from apps.common.constants import ANON_REQUESTS_PER_MINUTE
+from apps.common.constants import ANON_REQUESTS_PER_MINUTE, ATTEMPTS_PER_MINUTE, USER_REQUESTS_PER_MINUTE
 from apps.common.tests.factories import (
     bearer,
     create_booking,
@@ -235,6 +235,15 @@ class RequestLimitTests(TestCase):
         self.assertEqual(rates["anon"], f"{ANON_REQUESTS_PER_MINUTE}/min")
         # Both rates count a minute: another unit of "user" fails here instead of comparing different periods.
         self.assertLess(ANON_REQUESTS_PER_MINUTE, int(rates["user"].removesuffix("/min")))
+
+    def test_every_rate_is_a_constant(self) -> None:
+        """Each throttle rate takes its number from apps.common.constants: no rate is a bare number in settings."""
+        rates = settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
+        attempts = f"{ATTEMPTS_PER_MINUTE}/min"
+        self.assertEqual(rates, {
+            "anon": f"{ANON_REQUESTS_PER_MINUTE}/min", "user": f"{USER_REQUESTS_PER_MINUTE}/min",
+            "login": attempts, "register": attempts, "confirm_email": attempts, "password_reset": attempts,
+        })
 
 
 class AccessTableTests(TestCase):

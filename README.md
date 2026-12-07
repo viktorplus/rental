@@ -310,6 +310,8 @@ Docker не нужен. Любая команда `manage.py` запускает
 | `MAIL_ATTEMPTS`, `SEND_MAILS_LIMIT` | сколько раз пробуется письмо из очереди; сколько писем берёт один запуск `send_mails` | `apps/users/constants/` |
 | `AI_RETRY_HOURS` | когда повторить перевод или ИИ-оценку, на которой модель ошиблась | `apps/common/constants/` |
 | `ANON_REQUESTS_PER_MINUTE` | запросов в минуту без входа с одного адреса, ставка `anon` | `apps/common/constants/` |
+| `USER_REQUESTS_PER_MINUTE` | запросов в минуту вошедшего пользователя, ставка `user` | `apps/common/constants/` |
+| `ATTEMPTS_PER_MINUTE` | попыток в минуту с одного адреса, ставки `login`, `register`, `confirm_email`, `password_reset` | `apps/common/constants/` |
 | `DEFAULT_THROTTLE_RATES` | запросов в минуту, ставки ниже | `config/settings.py` |
 
 Ставки `DEFAULT_THROTTLE_RATES`: запрос сверх ставки получает 429 `throttled` и заголовок `Retry-After`.
