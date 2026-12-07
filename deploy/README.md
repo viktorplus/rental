@@ -4,8 +4,9 @@
 
 Двойной клик — и проект (папка над `deploy/`, `APP_DIR=..`) работает на сервере в AWS: Terraform создаёт сервер,
 последний коммит уходит по SSH, `.env` с паролями создаётся на самом сервере, `docker compose up -d --build`
-поднимает MySQL и приложение, пустая база наполняется `seed`, пять таймеров запускают команды проекта: раз в час
-`complete_bookings` и `translate_listings`, раз в сутки `geocode_addresses`, `rate_listings` и `flushexpiredtokens`.
+поднимает MySQL и приложение, пустая база наполняется `seed`, шесть таймеров запускают команды проекта: раз в час
+`complete_bookings` и `translate_listings`, раз в сутки `geocode_addresses`, `rate_listings` и `flushexpiredtokens`,
+каждые 10 минут `send_mails`.
 
 | Файл | Что делает |
 |---|---|
