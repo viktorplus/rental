@@ -28,9 +28,10 @@ jobs:
         with:
           python-version: "3.14"
       # mysqlclient from requirements.txt is built from source on Linux: it needs the MySQL client headers
-      # and pkg-config (the compiler is already on the runner)
+      # and pkg-config (the compiler is already on the runner). --no-upgrade: the runner image already has them;
+      # upgrading would also upgrade its mysql-server, whose restart fails where the db service holds port 3306
       - name: Install the MySQL client headers
-        run: sudo apt-get update && sudo apt-get install -y pkg-config libmysqlclient-dev
+        run: sudo apt-get update && sudo apt-get install -y --no-upgrade pkg-config libmysqlclient-dev
       - name: Install the dependencies
         run: pip install -r requirements-dev.txt
       # settings.py needs SECRET_KEY: a new random one for every run, it lives only in this job
@@ -77,7 +78,7 @@ jobs:
         with:
           python-version: "3.14"
       - name: Install the MySQL client headers
-        run: sudo apt-get update && sudo apt-get install -y pkg-config libmysqlclient-dev
+        run: sudo apt-get update && sudo apt-get install -y --no-upgrade pkg-config libmysqlclient-dev
       - name: Install the dependencies
         run: pip install -r requirements-dev.txt
       - name: Make a SECRET_KEY for this run
