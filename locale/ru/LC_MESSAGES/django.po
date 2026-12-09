@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Rental \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-09 10:50+0100\n"
+"POT-Creation-Date: 2026-12-09 11:51+0100\n"
 "PO-Revision-Date: 2026-12-03 14:44+0100\n"
 "Last-Translator: \n"
 "Language: ru\n"
@@ -133,8 +133,10 @@ msgid "This action does not fit the booking status."
 msgstr "Это действие не подходит к статусу брони."
 
 #: apps/bookings/errors/__init__.py
-msgid "The check-in day of this request has passed."
-msgstr "День заезда по этой заявке уже прошёл."
+msgid ""
+"This request waits for an answer no longer: its answer time or its check-"
+"in day has passed."
+msgstr "Заявка больше не ждёт ответа: истёк срок ответа или прошёл день заезда."
 
 #: apps/bookings/errors/__init__.py
 msgid "It is too late to cancel this booking."
@@ -312,6 +314,11 @@ msgstr "Бронь отменена: %(listing_title)s"
 
 #: apps/bookings/services/notifications.py
 #, python-format
+msgid "Booking request expired without an answer: %(listing_title)s"
+msgstr "Заявка истекла без ответа: %(listing_title)s"
+
+#: apps/bookings/services/notifications.py
+#, python-format
 msgid ""
 "Listing: %(listing_title)s\n"
 "Dates: %(start_date)s - %(end_date)s\n"
@@ -390,11 +397,9 @@ msgstr "Подтвердить бронь"
 #: apps/bookings/views/bookings.py
 msgid ""
 "The landlord of the listing confirms a pending request. Another status "
-"409 invalid_status_transition, a request whose check-in day has passed "
-"409 booking_expired."
-msgstr ""
-"Арендодатель подтверждает заявку, которая ждёт ответа. Другой статус — "
-"409 invalid_status_transition, день заезда прошёл — 409 booking_expired."
+"409 invalid_status_transition, a request past its answer time or its "
+"check-in day 409 booking_expired."
+msgstr "Арендодатель объявления подтверждает заявку. Другой статус — 409 invalid_status_transition, заявка после срока ответа или дня заезда — 409 booking_expired."
 
 #: apps/bookings/views/bookings.py
 msgid "Reject a booking"

@@ -116,8 +116,8 @@ class BookingViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retr
 
     @extend_schema(summary=_("Confirm a booking"),
                    description=_("The landlord of the listing confirms a pending request. Another status 409 "
-                                 "invalid_status_transition, a request whose check-in day has passed 409 "
-                                 "booking_expired."),
+                                 "invalid_status_transition, a request past its answer time or its check-in day "
+                                 "409 booking_expired."),
                    request=None, responses={200: BookingSerializer, **error_responses(401, 403, 404, 409)})
     @action(detail=True, methods=["post"])
     def confirm(self, request: Request, pk: str | None = None) -> Response:

@@ -1,5 +1,6 @@
 """Tests of the complete_bookings command."""
 
+from datetime import timedelta
 from io import StringIO
 from typing import Any
 from unittest import mock
@@ -10,10 +11,12 @@ from django.test import TestCase
 from django.utils import timezone
 
 from apps.bookings.choices import BookingStatus
+from apps.bookings.constants import REQUEST_ANSWER_HOURS
 from apps.bookings.models import Booking
 from apps.bookings.repositories import BookingRepository
 from apps.bookings.services import BookingService
 from apps.common.tests.factories import create_booking, create_landlord, create_listing, create_tenant
+from apps.users.models import OutboxMail
 
 
 class CompleteBookingsCommandTests(TestCase):
@@ -46,6 +49,17 @@ class CompleteBookingsCommandTests(TestCase):
                 booking.refresh_from_db()
                 self.assertEqual(booking.status, after)
         self.assertEqual(self.run_command(), "Completed: 0. Expired: 0.")
+
+    def test_request_without_an_answer_in_time_expires_and_the_tenant_gets_a_mail(self) -> None:
+        """A request REQUEST_ANSWER_HOURS old expires, a younger one stays; the tenant of the first gets a mail."""
+        listing, tenant = create_listing(owner=create_landlord()), create_tenant()
+        late, fresh = create_booking(listing, tenant, 30), create_booking(listing, tenant, 40)
+        Booking.objects.filter(pk=late.pk).update(created_at=timezone.now() - timedelta(hours=REQUEST_ANSWER_HOURS))
+        self.assertEqual(self.run_command(), "Completed: 0. Expired: 1.")
+        self.assertEqual([Booking.objects.get(pk=booking.pk).status for booking in (late, fresh)],
+                         [BookingStatus.EXPIRED, BookingStatus.PENDING])
+        self.assertEqual(list(OutboxMail.objects.values_list("to", "subject")),
+                         [(tenant.email, f"Booking request expired without an answer: {listing.title}")])
 
 
 class CompleteBookingsOneByOneTests(TestCase):

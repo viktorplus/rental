@@ -114,5 +114,5 @@ class ListingFilter(FilterSet):
             return queryset
         start, end = value, self.form.cleaned_data["available_to"]
         # The overlap rule of a new booking, the same as in BookingRepository.has_overlap.
-        taken = occupying(start, end, timezone.localdate()).filter(listing=OuterRef("pk"))
+        taken = occupying(start, end, timezone.now()).filter(listing=OuterRef("pk"))
         return queryset.exclude(Exists(taken))

@@ -12,8 +12,8 @@ from django.test import TestCase
 from django.utils import timezone
 
 from apps.bookings.choices import BookingStatus
-from apps.bookings.constants import MAX_DAYS_AHEAD, MAX_NIGHTS
-from apps.bookings.models import Booking, stay_is_over, stay_over
+from apps.bookings.constants import MAX_DAYS_AHEAD, MAX_NIGHTS, REQUEST_ANSWER_HOURS
+from apps.bookings.models import Booking, request_is_stale, stale_request, stay_is_over, stay_over
 from apps.common.tests.factories import booking_data, create_booking, create_listing, create_user
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 
@@ -292,6 +292,27 @@ class BookingTransitionTests(BookingTestCase):
             picked = Booking.objects.filter(stay_over(today), pk=booking.pk).exists()
             found.append((picked, stay_is_over(booking.end_date, today)))
         self.assertEqual(found, [(False, False), (True, True), (True, True)])
+
+    def test_stale_request_query_and_python_forms_agree(self) -> None:
+        """request_is_stale() and the query stale_request() pick the same requests: by the answer time and the day."""
+        now = timezone.now()
+        answer_time = timedelta(hours=REQUEST_ANSWER_HOURS)
+        table = [
+            # check-in in days, age of the request, stale
+            (10, timedelta(0), False),
+            (10, answer_time - timedelta(minutes=1), False),
+            (10, answer_time, True),
+            (0, answer_time - timedelta(minutes=1), False),  # the check-in day itself, within the answer time
+            (-1, timedelta(0), True),  # the check-in day has passed
+        ]
+        found = []
+        for start_in, age, _stale in table:
+            booking = self.saved_booking(BookingStatus.PENDING, start_in=start_in)
+            Booking.objects.filter(pk=booking.pk).update(created_at=now - age)
+            booking.refresh_from_db()
+            picked = Booking.objects.filter(stale_request(now), pk=booking.pk).exists()
+            found.append((picked, request_is_stale(booking.start_date, booking.created_at, now)))
+        self.assertEqual(found, [(stale, stale) for _start_in, _age, stale in table])
 
     def test_unchanged_final_status_passes(self) -> None:
         """A booking in a final status stays editable while its status does not change."""

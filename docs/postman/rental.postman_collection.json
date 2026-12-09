@@ -378,7 +378,7 @@
                 ""
               ]
             },
-            "description": "The landlord of the listing confirms the pending request in booking_pk. Another status 409 invalid_status_transition, check-in day passed 409 booking_expired, another landlord 403 not_your_booking."
+            "description": "The landlord of the listing confirms the pending request in booking_pk. Another status 409 invalid_status_transition, REQUEST_ANSWER_HOURS since the request or its check-in day passed 409 booking_expired, another landlord 403 not_your_booking."
           },
           "response": []
         }

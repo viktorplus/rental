@@ -115,7 +115,7 @@ class ListingService:
         if listing.is_active:
             return 0
         bookings = BookingService()
-        waiting = self.booking_repository.lock_waiting(listing, timezone.localdate())
+        waiting = self.booking_repository.lock_waiting(listing, timezone.now())
         for booking in waiting:
             bookings.reject(booking.pk, listing.owner)
         return len(waiting)
@@ -126,7 +126,7 @@ class ListingService:
             # The listing row is locked as a new booking locks it: no booking slips in between the check and the
             # deletion.
             self.repository.get_for_update(listing.pk)
-            if self.booking_repository.has_upcoming(listing, timezone.localdate()):
+            if self.booking_repository.has_upcoming(listing, timezone.now()):
                 raise ListingHasBookingsError()
             self.repository.soft_delete(listing)
         logger.info("Listing %s deleted", listing.pk)

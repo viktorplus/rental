@@ -11,7 +11,7 @@ from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 
 from apps.bookings.choices import BookingStatus
-from apps.bookings.constants import MAX_PENDING_BOOKINGS
+from apps.bookings.constants import MAX_PENDING_BOOKINGS, REQUEST_ANSWER_HOURS
 from apps.bookings.errors import BookingNotFoundError, DatesUnavailableError, PendingLimitError
 from apps.bookings.models import Booking
 from apps.bookings.repositories import BookingRepository
@@ -40,7 +40,18 @@ class BookingRepositoryTests(TestCase):
         create_booking(self.listing, self.tenant, start_in=-1, nights=1)
         create_booking(self.listing, self.tenant, start_in=20, status=BookingStatus.CONFIRMED)
         create_booking(self.listing, create_tenant("other@example.com"), start_in=30)
-        self.assertEqual(BookingRepository().count_pending(self.tenant, timezone.localdate()), 2)
+        self.assertEqual(BookingRepository().count_pending(self.tenant, timezone.now()), 2)
+
+    def test_request_past_its_answer_time_holds_neither_dates_nor_limit(self) -> None:
+        """REQUEST_ANSWER_HOURS after it came a request frees its dates and the limit before the command expires it."""
+        late = create_booking(self.listing, self.tenant, start_in=30)
+        now = timezone.now()
+        repository = BookingRepository()
+        self.assertEqual((repository.count_pending(self.tenant, now),
+                          repository.has_overlap(self.listing, late.start_date, late.end_date, now)), (1, True))
+        Booking.objects.filter(pk=late.pk).update(created_at=now - timedelta(hours=REQUEST_ANSWER_HOURS))
+        self.assertEqual((repository.count_pending(self.tenant, now),
+                          repository.has_overlap(self.listing, late.start_date, late.end_date, now)), (0, False))
 
     def test_public_listing_for_update(self) -> None:
         """The lock query finds a public listing and nothing for a hidden or unknown one."""
@@ -58,7 +69,7 @@ class BookingRepositoryTests(TestCase):
         Booking.objects.filter(pk__in=(late, early)).update(created_at=timezone.now())
         repository = BookingRepository()
         for name, bookings in (("for_tenant", repository.for_tenant(self.tenant)),
-                               ("incoming", repository.incoming(self.listing.owner, timezone.localdate()))):
+                               ("incoming", repository.incoming(self.listing.owner, timezone.now()))):
             with self.subTest(name):
                 self.assertEqual([booking.pk for booking in bookings], [early, late])
 

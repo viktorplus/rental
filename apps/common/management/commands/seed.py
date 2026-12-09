@@ -246,7 +246,7 @@ class Command(BaseCommand):
         # 409 pending_limit_reached. The count starts from the requests already there, counted as the service counts
         # them: a staff member on a demo email is not a demo person, so seed goes on and takes them as a tenant.
         repository = BookingRepository()
-        waiting = Counter({tenant.pk: repository.count_pending(tenant, today) for tenant in tenants})
+        waiting = Counter({tenant.pk: repository.count_pending(tenant, timezone.now()) for tenant in tenants})
         # t12@x.xx gets no waiting request: the rules collection sends it up to the limit on a fresh demo set.
         limit_tenant = tenants[TENANTS - 1]
         for listing in listings:

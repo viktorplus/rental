@@ -41,10 +41,10 @@ class InvalidStatusTransitionError(ConflictError):
 
 
 class BookingExpiredError(ConflictError):
-    """The check-in day of the request has passed: it can no longer be confirmed."""
+    """The answer time or the check-in day of the request has passed: it can no longer be confirmed."""
 
     code = "booking_expired"
-    detail = _("The check-in day of this request has passed.")
+    detail = _("This request waits for an answer no longer: its answer time or its check-in day has passed.")
 
 
 class CancellationDeadlineError(ConflictError):

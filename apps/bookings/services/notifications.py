@@ -19,6 +19,7 @@ SUBJECTS = {
     BookingStatus.CONFIRMED: _("Booking confirmed: %(listing_title)s"),
     BookingStatus.REJECTED: _("Booking rejected: %(listing_title)s"),
     BookingStatus.CANCELLED: _("Booking cancelled: %(listing_title)s"),
+    BookingStatus.EXPIRED: _("Booking request expired without an answer: %(listing_title)s"),
 }
 # The body shows the booking as the API shows it to both sides: BookingSerializer decides what is visible,
 # so the tenant's name appears only where tenant_name has it, and no id of a person gets into a mail.
@@ -29,9 +30,10 @@ BODY = _("Listing: %(listing_title)s\nDates: %(start_date)s - %(end_date)s\nGues
 def notify_booking_party(booking: Booking, actor: User) -> None:
     """Queue a mail to the side of the booking that did not act; called inside the transaction of the change.
 
-    The landlord learns about a request or a tenant's cancellation, the tenant about the landlord's answer or
-    cancellation. The mail is committed with the booking and sent after the commit by the mail thread, never during
-    the request. A mail that cannot be built is written to the log: the booking and its answer stay.
+    The landlord learns about a request or a tenant's cancellation, the tenant about the landlord's answer, his
+    cancellation or a request he left without an answer (expired). The mail is committed with the booking and sent
+    after the commit by the mail thread, never during the request. A mail that cannot be built is written to the log:
+    the booking and its answer stay.
     """
     try:
         # The mail goes to another person than the one whose request is answered now: it is in the language of the

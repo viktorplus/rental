@@ -1,10 +1,13 @@
 """Tests of the booking status actions: confirm, reject and cancel by the rules of the transition table."""
 
 import uuid
+from datetime import timedelta
 from typing import Any
 
+from django.utils import timezone
+
 from apps.bookings.choices import BookingStatus
-from apps.bookings.constants import CANCELLATION_DEADLINE_DAYS
+from apps.bookings.constants import CANCELLATION_DEADLINE_DAYS, REQUEST_ANSWER_HOURS
 from apps.bookings.models import Booking
 from apps.bookings.tests.test_api import BookingApiTestCase
 from apps.common.tests.factories import bearer, create_booking
@@ -61,6 +64,15 @@ class BookingTransitionTests(BookingStatusTestCase):
         with self.assertLogs("apps.common.errors", "WARNING"):
             self.assert_error(self.act(self.landlord, stale, "confirm"), 409, "booking_expired")
         self.assertEqual(self.act(self.landlord, self.booking(start_in=0), "confirm").json()["status"], "confirmed")
+
+    def test_request_after_answer_time_cannot_be_confirmed(self) -> None:
+        """REQUEST_ANSWER_HOURS after the request came, confirm is 409 booking_expired, even with check-in ahead."""
+        late = self.booking(start_in=30)
+        Booking.objects.filter(pk=late.pk).update(created_at=timezone.now() - timedelta(hours=REQUEST_ANSWER_HOURS))
+        with self.assertLogs("apps.common.errors", "WARNING"):
+            self.assert_error(self.act(self.landlord, late, "confirm"), 409, "booking_expired")
+        late.refresh_from_db()
+        self.assertEqual(late.status, BookingStatus.PENDING)
 
 
 class BookingCancelTests(BookingStatusTestCase):

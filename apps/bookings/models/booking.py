@@ -1,6 +1,6 @@
 """Housing booking for dates."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -17,7 +17,7 @@ from django.utils.translation import gettext_lazy as _
 from simple_history.models import HistoricalRecords
 
 from apps.bookings.choices import STATUS_TRANSITIONS, BookingStatus
-from apps.bookings.constants import CANCELLATION_DEADLINE_DAYS, MAX_DAYS_AHEAD, MAX_NIGHTS
+from apps.bookings.constants import CANCELLATION_DEADLINE_DAYS, MAX_DAYS_AHEAD, MAX_NIGHTS, REQUEST_ANSWER_HOURS
 from apps.bookings.errors import CancellationDeadlineError, InvalidStatusTransitionError
 from apps.common.errors import DomainError
 from apps.common.models import BaseModel
@@ -44,6 +44,24 @@ def stay_over(today: date) -> Q:
     A test keeps the two forms equal; complete_bookings picks the stays to complete by it.
     """
     return Q(end_date__lte=today)
+
+
+def request_is_stale(start_date: date, created_at: datetime, now: datetime) -> bool:
+    """Tell whether a request waits for an answer no longer: its answer time or its check-in day has passed.
+
+    The answer time is REQUEST_ANSWER_HOURS from the creation of the request; on the check-in day itself, within that
+    time, the landlord can still answer. The one definition of the rule: a check of one request in Python calls it
+    and sends no query.
+    """
+    return start_date < timezone.localdate(now) or created_at <= now - timedelta(hours=REQUEST_ANSWER_HOURS)
+
+
+def stale_request(now: datetime) -> Q:
+    """The bookings past their answer time: request_is_stale() as a query condition, the same two comparisons.
+
+    A test keeps the two forms equal; only a pending request is judged by it.
+    """
+    return Q(start_date__lt=timezone.localdate(now)) | Q(created_at__lte=now - timedelta(hours=REQUEST_ANSWER_HOURS))
 
 
 def books_own_listing(tenant_id: UUID | None, listing: Listing) -> bool:

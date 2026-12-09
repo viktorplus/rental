@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Rental \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-09 10:50+0100\n"
+"POT-Creation-Date: 2026-12-09 11:51+0100\n"
 "PO-Revision-Date: 2026-12-03 14:44+0100\n"
 "Last-Translator: \n"
 "Language: de\n"
@@ -132,8 +132,10 @@ msgid "This action does not fit the booking status."
 msgstr "Diese Aktion passt nicht zum Status der Buchung."
 
 #: apps/bookings/errors/__init__.py
-msgid "The check-in day of this request has passed."
-msgstr "Der Anreisetag dieser Anfrage ist bereits vorbei."
+msgid ""
+"This request waits for an answer no longer: its answer time or its check-"
+"in day has passed."
+msgstr "Diese Anfrage wartet nicht mehr auf eine Antwort: die Antwortfrist oder der Anreisetag ist vorbei."
 
 #: apps/bookings/errors/__init__.py
 msgid "It is too late to cancel this booking."
@@ -313,6 +315,11 @@ msgstr "Buchung storniert: %(listing_title)s"
 
 #: apps/bookings/services/notifications.py
 #, python-format
+msgid "Booking request expired without an answer: %(listing_title)s"
+msgstr "Buchungsanfrage ohne Antwort abgelaufen: %(listing_title)s"
+
+#: apps/bookings/services/notifications.py
+#, python-format
 msgid ""
 "Listing: %(listing_title)s\n"
 "Dates: %(start_date)s - %(end_date)s\n"
@@ -392,11 +399,9 @@ msgstr "Buchung bestätigen"
 #: apps/bookings/views/bookings.py
 msgid ""
 "The landlord of the listing confirms a pending request. Another status "
-"409 invalid_status_transition, a request whose check-in day has passed "
-"409 booking_expired."
-msgstr ""
-"Der Vermieter bestätigt eine offene Anfrage. Anderer Status: 409 "
-"invalid_status_transition, Anreisetag vorbei: 409 booking_expired."
+"409 invalid_status_transition, a request past its answer time or its "
+"check-in day 409 booking_expired."
+msgstr "Der Vermieter des Inserats bestätigt eine Anfrage. Anderer Status: 409 invalid_status_transition, Anfrage nach der Antwortfrist oder dem Anreisetag: 409 booking_expired."
 
 #: apps/bookings/views/bookings.py
 msgid "Reject a booking"
@@ -982,8 +987,8 @@ msgid ""
 "The address does not change. Another landlord's listing is 403."
 msgstr ""
 "Der Eigentümer ändert das Inserat, is_active verbirgt oder zeigt es; "
-"Verbergen lehnt die Anfragen ab, die auf eine Antwort warten, ihre Mieter "
-"erhalten eine E-Mail. Die Adresse bleibt gleich. Fremdes Inserat: 403."
+"Verbergen lehnt die Anfragen ab, die auf eine Antwort warten, ihre Mieter"
+" erhalten eine E-Mail. Die Adresse bleibt gleich. Fremdes Inserat: 403."
 
 #: apps/listings/views/listings.py
 msgid "Delete a listing"

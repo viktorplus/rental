@@ -214,17 +214,16 @@ class SeedCommandTests(TestCase):
         """t12, on whom the rules collection checks the request limit (5.8-5.11), waits on no request after seed."""
         seed("--clear")
         tenant = User.objects.get(email=f"t{TENANTS}@{DEMO_EMAIL_DOMAIN}")
-        self.assertEqual(BookingRepository().count_pending(tenant, timezone.localdate()), 0)
+        self.assertEqual(BookingRepository().count_pending(tenant, timezone.now()), 0)
 
     def test_hidden_listings_have_no_waiting_requests(self) -> None:
         """The seed command keeps the hiding rule: a hidden demo listing has no request waiting for an answer."""
         seed("--clear")
-        today = timezone.localdate()
         hidden = Listing.objects.filter(is_active=False)
         self.assertTrue(hidden.exists())
         for listing in hidden:
             with self.subTest(listing=listing.title):
-                self.assertEqual(BookingRepository().lock_waiting(listing, today), [])
+                self.assertEqual(BookingRepository().lock_waiting(listing, timezone.now()), [])
 
     def test_requests_a_tenant_already_has_count_towards_the_limit(self) -> None:
         """A staff member on a demo tenant's email (not a demo person) already waits on MAX - 1 requests.
@@ -236,7 +235,7 @@ class SeedCommandTests(TestCase):
         for week in range(MAX_PENDING_BOOKINGS - 1):
             create_booking(listing, staff, start_in=10 + week * 7)
         seed()
-        self.assertEqual(BookingRepository().count_pending(staff, timezone.localdate()), MAX_PENDING_BOOKINGS - 1)
+        self.assertEqual(BookingRepository().count_pending(staff, timezone.now()), MAX_PENDING_BOOKINGS - 1)
 
     def test_past_requests_expired_and_landlord_cancellations_have_reasons(self) -> None:
         """No request is left with a past check-in day: such ones are expired; some cancellations carry a reason."""
