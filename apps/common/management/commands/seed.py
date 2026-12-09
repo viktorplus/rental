@@ -247,6 +247,8 @@ class Command(BaseCommand):
         # them: a staff member on a demo email is not a demo person, so seed goes on and takes them as a tenant.
         repository = BookingRepository()
         waiting = Counter({tenant.pk: repository.count_pending(tenant, today) for tenant in tenants})
+        # t12@x.xx gets no waiting request: the rules collection sends it up to the limit on a fresh demo set.
+        limit_tenant = tenants[TENANTS - 1]
         for listing in listings:
             start = today - timedelta(days=random.randint(150, 180))
             while start < today + timedelta(days=120):
@@ -255,7 +257,7 @@ class Command(BaseCommand):
                 tenant = random.choice([t for t in tenants if not books_own_listing(t.pk, listing)])
                 status = self.status_for(start, end, today)
                 if status == BookingStatus.PENDING:
-                    if waiting[tenant.pk] >= MAX_PENDING_BOOKINGS - 1:
+                    if tenant == limit_tenant or waiting[tenant.pk] >= MAX_PENDING_BOOKINGS - 1:
                         status = BookingStatus.CONFIRMED
                     else:
                         waiting[tenant.pk] += 1

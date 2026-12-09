@@ -210,6 +210,12 @@ class SeedCommandTests(TestCase):
         self.assertTrue(any(counts))
         self.assertLess(max(counts), MAX_PENDING_BOOKINGS)
 
+    def test_the_last_tenant_starts_without_waiting_requests(self) -> None:
+        """t12, on whom the rules collection checks the request limit (5.8-5.11), waits on no request after seed."""
+        seed("--clear")
+        tenant = User.objects.get(email=f"t{TENANTS}@{DEMO_EMAIL_DOMAIN}")
+        self.assertEqual(BookingRepository().count_pending(tenant, timezone.localdate()), 0)
+
     def test_requests_a_tenant_already_has_count_towards_the_limit(self) -> None:
         """A staff member on a demo tenant's email (not a demo person) already waits on MAX - 1 requests.
 
