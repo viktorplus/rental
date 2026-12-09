@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from apps.bookings.repositories import BookingRepository
+from apps.bookings.services import BookingService
 from apps.listings.errors import AddressTakenError, ListingHasBookingsError, ListingNotFoundError
 from apps.listings.models import Address, Listing
 from apps.listings.repositories import ListingRepository
@@ -89,14 +90,35 @@ class ListingService:
         return listing
 
     def update_listing(self, listing: Listing, data: dict[str, Any]) -> Listing:
-        """Save the new values of the listing; the address is not among them, so there is no address conflict."""
+        """Save the new values of the listing; the address is not among them, so there is no address conflict.
+
+        A listing left hidden keeps no waiting requests: reject_waiting_requests() rejects them in the same transaction.
+        """
         for field, value in data.items():
             setattr(listing, field, value)
         listing.full_clean()
-        # updated_at is set by save() only when it is among the saved fields.
-        self.repository.update(listing, [*data, "updated_at"])
+        with transaction.atomic():
+            # updated_at is set by save() only when it is among the saved fields.
+            self.repository.update(listing, [*data, "updated_at"])
+            self.reject_waiting_requests(listing)
         logger.info("Listing %s updated: %s", listing.pk, ", ".join(data))
         return listing
+
+    def reject_waiting_requests(self, listing: Listing) -> int:
+        """Reject the requests of a hidden listing that wait for an answer; return how many were rejected.
+
+        The owner hides a listing when the stay cannot take place (damage, a fire): a request must not wait for an
+        answer that will not come, and its tenant no longer finds the listing in the catalog. Each request is
+        rejected as the landlord rejects it: the status rules hold and the tenant gets the mail. A listing shown
+        again does not bring them back. Confirmed stays stay: the owner cancels them with a reason.
+        """
+        if listing.is_active:
+            return 0
+        bookings = BookingService()
+        waiting = self.booking_repository.lock_waiting(listing, timezone.localdate())
+        for booking in waiting:
+            bookings.reject(booking.pk, listing.owner)
+        return len(waiting)
 
     def delete_listing(self, listing: Listing) -> None:
         """Delete the listing softly; with bookings ahead it is ListingHasBookingsError. Only the admin restores it."""

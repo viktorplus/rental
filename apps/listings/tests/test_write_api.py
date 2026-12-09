@@ -11,6 +11,8 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.bookings.choices import BookingStatus
+from apps.bookings.models import Booking
 from apps.common.tests.factories import (
     bearer,
     create_address,
@@ -21,7 +23,7 @@ from apps.common.tests.factories import (
 )
 from apps.listings.models import Address, City, District, Land, Listing
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
-from apps.users.models import User
+from apps.users.models import OutboxMail, User
 
 NOT_FOUND = {"detail": "Listing not found.", "code": "listing_not_found"}
 
@@ -202,6 +204,33 @@ class ListingEditTests(ListingWriteTestCase):
         self.assertEqual(self.client.get(f"/api/v1/listings/{self.listing.pk}/", **bearer(self.landlord)).status_code,
                          200)
         self.assertEqual(self.patch(self.landlord, {"is_active": True}).json()["is_active"], True)
+
+    def test_hiding_rejects_waiting_requests_and_mails_their_tenants(self) -> None:
+        """Hiding rejects the requests that wait for an answer; confirmed stays and past requests stay as they were.
+
+        One tenant is a landlord in both roles: the mail still goes to the tenant of the request. Showing the listing
+        again does not bring the requests back.
+        """
+        both_roles = create_user("both@example.com", LANDLORD_GROUP, TENANT_GROUP)
+        waiting = [create_booking(self.listing, self.tenant, start_in=10),
+                   create_booking(self.listing, both_roles, start_in=30)]
+        confirmed = create_booking(self.listing, self.tenant, start_in=20, status=BookingStatus.CONFIRMED)
+        # The check-in day has passed without an answer: complete_bookings expires it, hiding leaves it.
+        stale = create_booking(self.listing, self.tenant, start_in=-1)
+        self.assertEqual(self.patch(self.landlord, {"is_active": False}).status_code, 200)
+        self.assertEqual(self.patch(self.landlord, {"is_active": True}).status_code, 200)
+        statuses = {booking.pk: Booking.objects.get(pk=booking.pk).status for booking in (*waiting, confirmed, stale)}
+        self.assertEqual(statuses, {waiting[0].pk: BookingStatus.REJECTED, waiting[1].pk: BookingStatus.REJECTED,
+                                    confirmed.pk: BookingStatus.CONFIRMED, stale.pk: BookingStatus.PENDING})
+        mails = OutboxMail.objects.values_list("to", "subject")
+        self.assertEqual(sorted(mails), [(email, f"Booking rejected: {self.listing.title}")
+                                         for email in sorted((self.tenant.email, both_roles.email))])
+
+    def test_editing_a_shown_listing_keeps_its_requests(self) -> None:
+        """A new price of a listing in the catalog rejects nothing."""
+        booking = create_booking(self.listing, self.tenant)
+        self.assertEqual(self.patch(self.landlord, {"price": "90.00"}).status_code, 200)
+        self.assertEqual(Booking.objects.get(pk=booking.pk).status, BookingStatus.PENDING)
 
     def test_patch_does_not_change_address(self) -> None:
         """The address is not among the edit fields: it stays as it was, so PATCH has no 409."""

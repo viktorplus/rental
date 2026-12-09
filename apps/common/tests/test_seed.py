@@ -216,6 +216,16 @@ class SeedCommandTests(TestCase):
         tenant = User.objects.get(email=f"t{TENANTS}@{DEMO_EMAIL_DOMAIN}")
         self.assertEqual(BookingRepository().count_pending(tenant, timezone.localdate()), 0)
 
+    def test_hidden_listings_have_no_waiting_requests(self) -> None:
+        """The seed command keeps the hiding rule: a hidden demo listing has no request waiting for an answer."""
+        seed("--clear")
+        today = timezone.localdate()
+        hidden = Listing.objects.filter(is_active=False)
+        self.assertTrue(hidden.exists())
+        for listing in hidden:
+            with self.subTest(listing=listing.title):
+                self.assertEqual(BookingRepository().lock_waiting(listing, today), [])
+
     def test_requests_a_tenant_already_has_count_towards_the_limit(self) -> None:
         """A staff member on a demo tenant's email (not a demo person) already waits on MAX - 1 requests.
 

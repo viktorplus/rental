@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Rental API",
-    "description": "Requests to the housing rental API. The base_url variable holds the server address with the /api/v1 prefix. Send the folders 1 to 5 in order (or run the collection): login, a new listing, a booking, its confirmation, a review. The reference folder holds the other requests. Mails of the confirmation and the password reset go through a queue (the OutboxMail table); without SMTP_HOST the Django console prints them, the ones left behind go out with `python manage.py send_mails`.",
+    "description": "Requests to the housing rental API. The base_url variable holds the server address with the /api/v1 prefix. Send the folders 1 to 5 in order (or run the collection): login, a new listing, a booking, its confirmation, a review. The folder Защита is the defence in 5-7 minutes: run it by itself, request by request. The reference folder holds the other requests. Mails of the confirmation and the password reset go through a queue (the OutboxMail table); without SMTP_HOST the Django console prints them, the ones left behind go out with `python manage.py send_mails`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -505,6 +505,809 @@
             "type": "string"
           }
         ]
+      }
+    },
+    {
+      "name": "Защита",
+      "description": "The defence in 5-7 minutes: run it by itself, request by request from the top. A guest reads the catalog and gets 401 on a booking; three people log in; the landlord l1 finds free dates of a listing; the tenant t1 sends wrong dates (400) and a good request (201); the tenant t2 sends the same dates (409 dates_unavailable); l1 confirms; t1 reviews a completed stay. Each person's token is set on the folder of that person, the requests inside take it from there. Fill in password first.",
+      "item": [
+        {
+          "name": "1 Гость",
+          "description": "No token: what a guest may read, and a clear 401 where a guest may not write.",
+          "item": [
+            {
+              "name": "Гость: каталог — фильтр, сортировка, страница",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "const page = pm.response.json();",
+                      "const prices = page.results.map((listing) => Number(listing.price));",
+                      "pm.test(\"at most 5 on the page\", () => pm.expect(prices.length).to.be.at.most(5));",
+                      "pm.test(\"the cheapest first\", () => pm.expect(prices).to.eql([...prices].sort((a, b) => a - b)));",
+                      "if (page.results.length) { pm.collectionVariables.set(\"listing_pk\", page.results[0].id); }"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/listings/?location=berlin&price_max=200&ordering=price&page=1&page_size=5",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "listings",
+                    ""
+                  ],
+                  "query": [
+                    {
+                      "key": "location",
+                      "value": "berlin"
+                    },
+                    {
+                      "key": "price_max",
+                      "value": "200"
+                    },
+                    {
+                      "key": "ordering",
+                      "value": "price"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "page_size",
+                      "value": "5"
+                    }
+                  ]
+                },
+                "description": "The catalog without login: Berlin, a night up to 200, the cheapest first, page 1 of 5 listings. The test checks the order by price and the page size and saves the first listing into listing_pk."
+              },
+              "response": []
+            },
+            {
+              "name": "Гость: поиск по слову",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"something is found\", () => pm.expect(pm.response.json().count).to.be.above(0));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/listings/?search=квартира&ordering=-created_at",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "listings",
+                    ""
+                  ],
+                  "query": [
+                    {
+                      "key": "search",
+                      "value": "квартира"
+                    },
+                    {
+                      "key": "ordering",
+                      "value": "-created_at"
+                    }
+                  ]
+                },
+                "description": "Search by a word of the title or the description in any language; the newest first."
+              },
+              "response": []
+            },
+            {
+              "name": "Гость: карточка объявления",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/listings/{{listing_pk}}/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "listings",
+                    "{{listing_pk}}",
+                    ""
+                  ]
+                },
+                "description": "The card of the first listing of the catalog request: open without login."
+              },
+              "response": []
+            },
+            {
+              "name": "Гость бронирует без входа",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                      "pm.test(\"code is not_authenticated\", () => pm.expect(pm.response.json().code).to.eql(\"not_authenticated\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/bookings/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    ""
+                  ]
+                },
+                "description": "A booking without a token: 401 not_authenticated with the usual error body, not 500.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"listing\": \"{{listing_pk}}\", \"start_date\": \"{{free_start}}\", \"end_date\": \"{{free_end}}\", \"guests\": 1}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            }
+          ],
+          "auth": {
+            "type": "noauth"
+          }
+        },
+        {
+          "name": "2 Вход",
+          "description": "Three demo people log in; the password is the same for all of them.",
+          "item": [
+            {
+              "name": "Вход: арендатор t1",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "if (pm.response.code === 200) {",
+                      "    const tokens = pm.response.json();",
+                      "    pm.collectionVariables.set(\"tenant_access\", tokens.access);",
+                      "    pm.collectionVariables.set(\"access\", tokens.access);",
+                      "    pm.collectionVariables.set(\"refresh\", tokens.refresh);",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/auth/login/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "login",
+                    ""
+                  ]
+                },
+                "description": "Login as t1@x.xx. The test script saves the access token into tenant_access: the folders of this person send it. More attempts in a minute than the login rate allows: 429, wait a minute.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"email\": \"t1@x.xx\", \"password\": \"{{password}}\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Вход: арендатор t2",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "if (pm.response.code === 200) {",
+                      "    const tokens = pm.response.json();",
+                      "    pm.collectionVariables.set(\"second_tenant_access\", tokens.access);",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/auth/login/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "login",
+                    ""
+                  ]
+                },
+                "description": "Login as t2@x.xx. The test script saves the access token into second_tenant_access: the folders of this person send it. More attempts in a minute than the login rate allows: 429, wait a minute.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"email\": \"t2@x.xx\", \"password\": \"{{password}}\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Вход: арендодатель l1",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "if (pm.response.code === 200) {",
+                      "    const tokens = pm.response.json();",
+                      "    pm.collectionVariables.set(\"landlord_access\", tokens.access);",
+                      "    pm.collectionVariables.set(\"access\", tokens.access);",
+                      "    pm.collectionVariables.set(\"refresh\", tokens.refresh);",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/auth/login/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "login",
+                    ""
+                  ]
+                },
+                "description": "Login as l1@x.xx. The test script saves the access token into landlord_access: the folders of this person send it. More attempts in a minute than the login rate allows: 429, wait a minute.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"email\": \"l1@x.xx\", \"password\": \"{{password}}\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            }
+          ],
+          "auth": {
+            "type": "noauth"
+          }
+        },
+        {
+          "name": "3 Свободные даты",
+          "description": "The landlord l1 picks a listing in the catalog and its free dates.",
+          "item": [
+            {
+              "name": "Арендодатель: свои объявления",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "const shown = pm.response.json().results.filter((listing) => listing.is_active);",
+                      "pm.test(\"l1 has a listing in the catalog\", () => pm.expect(shown.length).to.be.above(0));",
+                      "if (shown.length) { pm.collectionVariables.set(\"listing_pk\", shown[0].id); }"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/listings/my/?page_size=50",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "listings",
+                    "my",
+                    ""
+                  ],
+                  "query": [
+                    {
+                      "key": "page_size",
+                      "value": "50"
+                    }
+                  ]
+                },
+                "description": "The listings of l1, hidden ones too. The test saves the first shown one into listing_pk."
+              },
+              "response": []
+            },
+            {
+              "name": "Арендодатель: брони объявления",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);",
+                      "const ends = pm.response.json().results.map((booking) => booking.end_date);",
+                      "const start = [day(150), ...ends].sort().pop();",
+                      "const end = new Date(Date.parse(start) + 3 * 86400000).toISOString().slice(0, 10);",
+                      "pm.collectionVariables.set(\"free_start\", start);",
+                      "pm.collectionVariables.set(\"free_end\", end);",
+                      "pm.test(\"free dates: \" + start + \" - \" + end, () => pm.expect(start).to.be.a(\"string\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/bookings/incoming/?listing={{listing_pk}}&state=active&page_size=50",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    "incoming",
+                    ""
+                  ],
+                  "query": [
+                    {
+                      "key": "listing",
+                      "value": "{{listing_pk}}"
+                    },
+                    {
+                      "key": "state",
+                      "value": "active"
+                    },
+                    {
+                      "key": "page_size",
+                      "value": "50"
+                    }
+                  ]
+                },
+                "description": "The waiting and confirmed bookings of the listing. The test puts free_start after the last of them and at least 150 days ahead (seed fills 120 days ahead), free_end 3 nights later."
+              },
+              "response": []
+            }
+          ],
+          "auth": {
+            "type": "bearer",
+            "bearer": [
+              {
+                "key": "token",
+                "value": "{{landlord_access}}",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "name": "4 Бронь",
+          "description": "The tenant t1: two wrong requests, then a good one.",
+          "item": [
+            {
+              "name": "Бронь: заезд вчера",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);",
+                      "pm.variables.set(\"start_date\", day(-1));",
+                      "pm.variables.set(\"end_date\", day(2));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"code is invalid\", () => pm.expect(pm.response.json().code).to.eql(\"invalid\"));",
+                      "pm.test(\"the start date is wrong\", () => pm.expect(pm.response.json().fields).to.have.property(\"start_date\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/bookings/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    ""
+                  ]
+                },
+                "description": "Check-in in the past: 400 invalid with fields.start_date; nothing is created.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"listing\": \"{{listing_pk}}\", \"start_date\": \"{{start_date}}\", \"end_date\": \"{{end_date}}\", \"guests\": 1}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Бронь: заезд через 100 лет",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);",
+                      "pm.variables.set(\"start_date\", day(36500));",
+                      "pm.variables.set(\"end_date\", day(36503));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"code is invalid\", () => pm.expect(pm.response.json().code).to.eql(\"invalid\"));",
+                      "pm.test(\"the start date is wrong\", () => pm.expect(pm.response.json().fields).to.have.property(\"start_date\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/bookings/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    ""
+                  ]
+                },
+                "description": "Check-in further ahead than MAX_DAYS_AHEAD: 400 invalid with fields.start_date.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"listing\": \"{{listing_pk}}\", \"start_date\": \"{{start_date}}\", \"end_date\": \"{{end_date}}\", \"guests\": 1}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Бронь: свободные даты",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                      "if (pm.response.code === 201) {",
+                      "    pm.test(\"the request waits\", () => pm.expect(pm.response.json().status).to.eql(\"pending\"));",
+                      "    pm.collectionVariables.set(\"booking_pk\", pm.response.json().id);",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/bookings/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    ""
+                  ]
+                },
+                "description": "A request on free_start - free_end: 201, status pending. The test saves it into booking_pk.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"listing\": \"{{listing_pk}}\", \"start_date\": \"{{free_start}}\", \"end_date\": \"{{free_end}}\", \"guests\": 1}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            }
+          ],
+          "auth": {
+            "type": "bearer",
+            "bearer": [
+              {
+                "key": "token",
+                "value": "{{tenant_access}}",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "name": "5 Занятые даты",
+          "description": "The tenant t2 asks for the same dates.",
+          "item": [
+            {
+              "name": "Бронь t2 на те же даты",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                      "pm.test(\"code is dates_unavailable\", () => pm.expect(pm.response.json().code).to.eql(\"dates_unavailable\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/bookings/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    ""
+                  ]
+                },
+                "description": "A waiting request holds its dates: the second one gets 409 dates_unavailable at once and does not wait for the landlord.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"listing\": \"{{listing_pk}}\", \"start_date\": \"{{free_start}}\", \"end_date\": \"{{free_end}}\", \"guests\": 1}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            }
+          ],
+          "auth": {
+            "type": "bearer",
+            "bearer": [
+              {
+                "key": "token",
+                "value": "{{second_tenant_access}}",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "name": "6 Подтверждение",
+          "description": "The landlord l1 confirms the request of t1.",
+          "item": [
+            {
+              "name": "Арендодатель подтверждает",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"the booking is confirmed\", () => pm.expect(pm.response.json().status).to.eql(\"confirmed\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/bookings/{{booking_pk}}/confirm/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    "{{booking_pk}}",
+                    "confirm",
+                    ""
+                  ]
+                },
+                "description": "200, status confirmed; the tenant gets a mail."
+              },
+              "response": []
+            }
+          ],
+          "auth": {
+            "type": "bearer",
+            "bearer": [
+              {
+                "key": "token",
+                "value": "{{landlord_access}}",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "name": "7 Отзыв",
+          "description": "The tenant t1 reviews a completed stay.",
+          "item": [
+            {
+              "name": "Арендатор: завершённые брони",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "const open = pm.response.json().results.filter((booking) => booking.can_review);",
+                      "pm.test(\"a completed stay without a review (none: load a new demo set)\", () => pm.expect(open.length).to.be.above(0));",
+                      "if (open.length) { pm.collectionVariables.set(\"review_booking_pk\", open[0].id); }"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/bookings/?state=completed",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    ""
+                  ],
+                  "query": [
+                    {
+                      "key": "state",
+                      "value": "completed"
+                    }
+                  ]
+                },
+                "description": "The completed stays of t1. The test takes the first one with can_review into review_booking_pk; none left: load a new demo set."
+              },
+              "response": []
+            },
+            {
+              "name": "Арендатор пишет отзыв",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                      "if (pm.response.code === 201) { pm.collectionVariables.set(\"review_pk\", pm.response.json().id); }"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/reviews/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "reviews",
+                    ""
+                  ]
+                },
+                "description": "A review of the stay in review_booking_pk: 201. The test saves it into review_pk.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"booking\": \"{{review_booking_pk}}\", \"rating\": 5, \"comment\": \"Quiet and clean.\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            }
+          ],
+          "auth": {
+            "type": "bearer",
+            "bearer": [
+              {
+                "key": "token",
+                "value": "{{tenant_access}}",
+                "type": "string"
+              }
+            ]
+          }
+        }
+      ],
+      "auth": {
+        "type": "noauth"
       }
     },
     {
@@ -1569,6 +2372,21 @@
       "key": "reset_token",
       "value": "",
       "description": "The token of the new password link: the part after token= of the link in the mail. Fill it in yourself after password-reset."
+    },
+    {
+      "key": "second_tenant_access",
+      "value": "",
+      "description": "The access token of the second tenant t2: the folder Защита saves it."
+    },
+    {
+      "key": "free_start",
+      "value": "",
+      "description": "Check-in of the free dates the folder Защита found."
+    },
+    {
+      "key": "free_end",
+      "value": "",
+      "description": "Check-out of the free dates the folder Защита found."
     }
   ]
 }

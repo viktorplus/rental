@@ -60,8 +60,10 @@ from apps.users.permissions import IsLandlord
                          request=ListingCreateSerializer,
                          responses={201: ListingSerializer, **error_responses(400, 401, 403, 409)}),
     partial_update=extend_schema(summary=_("Change a listing"),
-                                 description=_("The owner changes the listing, is_active hides or shows it; the "
-                                               "address does not change. Another landlord's listing is 403."),
+                                 description=_("The owner changes the listing, is_active hides or shows it; hiding "
+                                               "rejects the requests that wait for an answer, their tenants get a "
+                                               "mail. The address does not change. Another landlord's listing is "
+                                               "403."),
                                  request=ListingUpdateSerializer,
                                  responses={200: ListingSerializer, **error_responses(400, 401, 403, 404)}),
     destroy=extend_schema(summary=_("Delete a listing"),

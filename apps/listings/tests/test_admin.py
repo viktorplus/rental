@@ -13,6 +13,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.activity.repositories import ListingVisitRepository
+from apps.bookings.choices import BookingStatus
+from apps.bookings.models import Booking
 from apps.common.tests.admin_helpers import autocomplete_query_count, changelist_query_count
 from apps.common.tests.factories import create_address, create_booking, create_listing, create_staff, create_user
 from apps.listings.admin import ListingAdmin
@@ -58,6 +60,24 @@ class ListingOwnerAdminTests(TestCase):
         landlord = create_user("landlord2@example.com", LANDLORD_GROUP)
         self.assertEqual(self.post_owner(listing, landlord).status_code, 302)
         self.assertEqual(Listing.objects.get(pk=listing.pk).owner, landlord)
+
+
+class ListingHideAdminTests(TestCase):
+    """The admin hides a listing by the rule of the API: its waiting requests are rejected."""
+
+    def test_hiding_in_the_admin_rejects_waiting_requests(self) -> None:
+        """The "active" box cleared on the change page: the waiting request is rejected, the confirmed one stays."""
+        self.client.force_login(create_admin())
+        listing = create_listing()
+        tenant = create_user("tenant@example.com", TENANT_GROUP)
+        waiting = create_booking(listing, tenant, start_in=10)
+        confirmed = create_booking(listing, tenant, start_in=20, status=BookingStatus.CONFIRMED)
+        form = {key: value for key, value in listing_form(listing).items() if key != "is_active"}
+        response = self.client.post(reverse("admin:listings_listing_change", args=[listing.pk]), form)
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Listing.objects.get(pk=listing.pk).is_active)
+        self.assertEqual([Booking.objects.get(pk=booking.pk).status for booking in (waiting, confirmed)],
+                         [BookingStatus.REJECTED, BookingStatus.CONFIRMED])
 
 
 class ListingDeleteAdminTests(TestCase):

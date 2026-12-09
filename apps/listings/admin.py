@@ -192,6 +192,12 @@ class ListingAdmin(SoftDeleteAdmin):
         """The "views" column; a click on its title sorts the list."""
         return obj.views_count
 
+    def save_model(self, request: HttpRequest, obj: Listing, form: ModelForm, change: bool) -> None:
+        """Save as Django does; a hidden listing loses its waiting requests, as through the API."""
+        # The admin page saves inside its own transaction: the listing and the rejections are kept or lost together.
+        super().save_model(request, obj, form, change)
+        ListingService().reject_waiting_requests(obj)
+
     def delete_view(self, request: HttpRequest, object_id: str, extra_context: dict | None = None) -> HttpResponse:
         """Delete as Django does; a listing with bookings ahead stays, with the message the API gives."""
         try:

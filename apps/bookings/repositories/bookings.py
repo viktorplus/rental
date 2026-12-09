@@ -53,6 +53,12 @@ class BookingRepository:
         """Count the requests of the tenant that still wait for an answer."""
         return Booking.objects.filter(tenant=tenant, status=BookingStatus.PENDING).exclude(stale_pending(today)).count()
 
+    def lock_waiting(self, listing: Listing, today: date) -> list[Booking]:
+        """Return the requests of the listing that still wait for an answer, their rows locked until the end."""
+        # SELECT ... FOR UPDATE: a confirmation of one of them at the same moment waits here, then sees the new status.
+        return list(Booking.objects.select_for_update().filter(listing=listing, status=BookingStatus.PENDING)
+                    .exclude(stale_pending(today)))
+
     def for_tenant(self, user: User, statuses: Iterable[str] | None = None) -> QuerySet[Booking]:
         """Return the bookings of the tenant, only with these statuses if given; the latest check-in first."""
         return self._with_statuses(self._with_listing().filter(tenant=user), statuses)

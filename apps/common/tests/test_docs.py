@@ -172,12 +172,14 @@ class DocsMatchCodeTests(SimpleTestCase):
         """The folders go in the order of the walk-through, and each scenario request checks its status."""
         items = json.loads(COLLECTION.read_text(encoding="utf-8"))["item"]
         self.assertEqual([item["name"] for item in items], ["1 Вход", "2 Объявление", "3 Бронь", "4 Подтверждение",
-                                                            "5 Отзыв", "Справочник"])
-        for folder in items[:-1]:
-            for request in folder["item"]:
-                with self.subTest(request=request["name"]):
-                    tests = [event for event in request["event"] if event["listen"] == "test"]
-                    self.assertIn("pm.test(", "".join(line for event in tests for line in event["script"]["exec"]))
+                                                            "5 Отзыв", "Защита", "Справочник"])
+        # The folder Защита holds a folder per person: their requests are checked as well.
+        scenario = [request for folder in items[:-1] for item in folder["item"]
+                    for request in item.get("item", [item])]
+        for request in scenario:
+            with self.subTest(request=request["name"]):
+                tests = [event for event in request["event"] if event["listen"] == "test"]
+                self.assertIn("pm.test(", "".join(line for event in tests for line in event["script"]["exec"]))
 
     def test_every_request_of_the_rules_collection_checks_its_answer(self) -> None:
         """Each request of the collection of rules checks the status of its answer; the collection has no password."""

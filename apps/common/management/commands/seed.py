@@ -256,7 +256,11 @@ class Command(BaseCommand):
                 end = start + timedelta(days=nights)
                 tenant = random.choice([t for t in tenants if not books_own_listing(t.pk, listing)])
                 status = self.status_for(start, end, today)
-                if status == BookingStatus.PENDING:
+                if status == BookingStatus.PENDING and not listing.is_active:
+                    # A hidden listing keeps no waiting requests, as ListingService.reject_waiting_requests() leaves
+                    # it; seed writes the outcome without its mails to the demo addresses.
+                    status = BookingStatus.REJECTED
+                elif status == BookingStatus.PENDING:
                     if tenant == limit_tenant or waiting[tenant.pk] >= MAX_PENDING_BOOKINGS - 1:
                         status = BookingStatus.CONFIRMED
                     else:
