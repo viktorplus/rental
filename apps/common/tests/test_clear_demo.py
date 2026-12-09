@@ -96,8 +96,8 @@ class ClearDemoTests(TestCase):
             visits.touch(user, listing, now)
         SearchRecord.objects.create(keyword="berlin", user=self.tenant)
         # The AI rating of a demo landlord protects the landlord: it has to go first.
-        ListingRating.objects.create(address=demo_listing.address, owner=demo_listing.owner, score="8.0",
-                                     model_name="fake-model", reviews_count=1, computed_at=now)
+        ListingRating.objects.update_or_create(address=demo_listing.address, owner=demo_listing.owner, defaults={
+            "score": "8.0", "model_name": "fake-model", "reviews_count": 1, "computed_at": now})
         # Two demo addresses that real data still uses: a deleted listing of the real landlord and his AI rating.
         others = Listing.objects.filter(owner__in=demo_users()).exclude(pk=demo_listing.pk)
         self.deleted_own = create_listing(owner=self.landlord, address=others[0].address, deleted_at=now)

@@ -18,7 +18,8 @@ from rest_framework.test import APITestCase
 
 from apps.bookings.choices import BookingStatus
 from apps.common.choices import Language
-from apps.common.constants import AI_RETRY_HOURS
+from apps.common.constants import AI_RETRY_HOURS, DEMO_EMAIL_DOMAIN
+from apps.common.demo.texts import DEMO_AI_MODEL
 from apps.common.services.gemini import GeminiQuotaExceeded
 from apps.common.tests.factories import (
     create_address,
@@ -272,10 +273,23 @@ class RateListingsTests(TestCase):
         self.assertEqual((after.pk, after.score, after.computed_at), (before.pk, before.score, before.computed_at))
 
     def test_seed_clear_deletes_the_ratings(self) -> None:
-        """Running seed --clear erases the ratings too: they would keep the old addresses and owners from deletion."""
+        """Running seed --clear erases the old ratings: the new demo has only its own ratings from the demo texts."""
         save_rating(self.listing)
         seed("--clear")
-        self.assertFalse(ListingRating.objects.exists())
+        self.assertFalse(ListingRating.objects.exclude(model_name=DEMO_AI_MODEL).exists())
+
+    def test_rate_listings_leaves_demo_ratings_and_rates_a_new_review(self) -> None:
+        """After seed the model gets no request; a new review sends only its pair to the model."""
+        seed("--clear")
+        client = FakeClient()
+        rate(client)
+        self.assertEqual(client.payloads, [])
+        listing = Listing.objects.filter(owner__email=f"l1@{DEMO_EMAIL_DOMAIN}").first()
+        add_review(listing, User.objects.get(email=f"t12@{DEMO_EMAIL_DOMAIN}"))
+        rate(client)
+        self.assertEqual(len(client.payloads), 1)
+        self.assertEqual(ListingRating.objects.get(address=listing.address, owner=listing.owner).model_name,
+                         FakeClient.model_name)
 
 
 class BuildPayloadTests(TestCase):

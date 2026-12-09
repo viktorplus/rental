@@ -1,7 +1,11 @@
 """Demo texts in Russian, the language landlords write in: listings, reviews, searches, reasons of cancellations.
 
+The AI ratings of the demo are written here in every language of the site (REVIEW_POINTS), without the model.
+
 The listings come in English and German too (TRANSLATED), as translated texts of the same listings.
 """
+
+from decimal import Decimal
 
 from apps.common.choices import Language
 from apps.listings.choices import HousingType
@@ -160,6 +164,66 @@ REVIEWS = {
     1: ["Ждали ключи больше часа, в ванной было грязно. Не советую.",
         "Не работала горячая вода, и до выезда её так и не починили."],
 }
+# The demo AI ratings are written here, not asked of the model: a demo reset needs no request to it. What a rating
+# says about each review comment above, in every language of the site.
+REVIEW_POINTS = {
+    REVIEWS[5][0]: {Language.RU: "всё как на фото, чисто и тихо, хозяева быстро отвечают",
+                    Language.DE: "alles wie auf den Fotos, sauber und ruhig, die Gastgeber antworten schnell",
+                    Language.EN: "everything as in the photos, clean and quiet, the hosts answer fast"},
+    REVIEWS[5][1]: {Language.RU: "удобные кровати, на кухне есть всё нужное, магазины рядом",
+                    Language.DE: "bequeme Betten, eine gut ausgestattete Küche, Geschäfte in der Nähe",
+                    Language.EN: "comfortable beds, a well-equipped kitchen, shops nearby"},
+    REVIEWS[5][2]: {Language.RU: "гостеприимные хозяева встречают и всё показывают",
+                    Language.DE: "herzliche Gastgeber empfangen die Gäste und zeigen alles",
+                    Language.EN: "welcoming hosts meet the guests and show everything"},
+    REVIEWS[4][0]: {Language.RU: "соседей немного слышно",
+                    Language.DE: "die Nachbarn sind etwas zu hören",
+                    Language.EN: "the neighbours can be heard a little"},
+    REVIEWS[4][1]: {Language.RU: "чисто и близко к центру, но шторы пропускают свет",
+                    Language.DE: "sauber und nah am Zentrum, aber die Vorhänge lassen Licht durch",
+                    Language.EN: "clean and close to the centre, but the curtains let the light in"},
+    REVIEWS[4][2]: {Language.RU: "Wi-Fi иногда пропадает, хозяева быстро помогают",
+                    Language.DE: "das WLAN fällt manchmal aus, die Gastgeber helfen schnell",
+                    Language.EN: "the Wi-Fi drops at times, the hosts help quickly"},
+    REVIEWS[3][0]: {Language.RU: "мебель старая, зато транспорт рядом",
+                    Language.DE: "alte Möbel, aber gute Verkehrsanbindung",
+                    Language.EN: "old furniture, but public transport is close"},
+    REVIEWS[3][1]: {Language.RU: "уборка могла быть лучше",
+                    Language.DE: "die Reinigung könnte besser sein",
+                    Language.EN: "the cleaning could be better"},
+    REVIEWS[3][2]: {Language.RU: "на фото жильё выглядит новее",
+                    Language.DE: "auf den Fotos wirkt die Unterkunft neuer",
+                    Language.EN: "the place looks newer in the photos"},
+    REVIEWS[2][0]: {Language.RU: "отопление включили с опозданием",
+                    Language.DE: "die Heizung lief erst verspätet",
+                    Language.EN: "the heating came on late"},
+    REVIEWS[2][1]: {Language.RU: "шумная улица, о которой нет в описании",
+                    Language.DE: "eine laute Straße, die in der Beschreibung fehlt",
+                    Language.EN: "a noisy street the description does not mention"},
+    REVIEWS[1][0]: {Language.RU: "долгое ожидание ключей и грязная ванная",
+                    Language.DE: "langes Warten auf die Schlüssel und ein schmutziges Bad",
+                    Language.EN: "a long wait for the keys and a dirty bathroom"},
+    REVIEWS[1][1]: {Language.RU: "не было горячей воды",
+                    Language.DE: "kein warmes Wasser",
+                    Language.EN: "no hot water"},
+}
+# The first words of a demo AI summary by its score: the lowest score of each band, from the best band down.
+SUMMARY_OPENINGS = [
+    (Decimal("8.5"), {Language.RU: "Гости очень довольны", Language.DE: "Die Gäste sind sehr zufrieden",
+                      Language.EN: "Guests are very happy"}),
+    (Decimal("7"), {Language.RU: "Гости в целом довольны", Language.DE: "Die Gäste sind überwiegend zufrieden",
+                    Language.EN: "Guests are mostly satisfied"}),
+    (Decimal("5"), {Language.RU: "Отзывы смешанные", Language.DE: "Die Bewertungen sind gemischt",
+                    Language.EN: "The reviews are mixed"}),
+    (Decimal("0"), {Language.RU: "Гости в основном недовольны", Language.DE: "Die Gäste sind überwiegend unzufrieden",
+                    Language.EN: "Guests are mostly unhappy"}),
+]
+# The end of a summary whose reviews have no comment, only stars.
+NO_COMMENTS = {Language.RU: "в отзывах только оценки, без текста",
+               Language.DE: "die Bewertungen haben nur Sterne, keinen Text",
+               Language.EN: "the reviews give stars only, no text"}
+# The model name a demo rating shows in the admin: no model wrote it.
+DEMO_AI_MODEL = "demo texts"
 # Searches of demo users: words of the texts above, so each of them finds listings.
 KEYWORDS = ["балкон", "сад", "тихий", "wi-fi", "парковка", "камин", "студия", "рабочий стол", "кухня", "комната",
             "с собакой", "метро"]

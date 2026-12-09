@@ -20,16 +20,18 @@ from apps.bookings.choices import BookingStatus
 from apps.bookings.constants import MAX_PENDING_BOOKINGS
 from apps.bookings.models import Booking
 from apps.bookings.repositories import BookingRepository
+from apps.common.choices import Language
 from apps.common.constants import DEMO_EMAIL_DOMAIN
 from apps.common.demo.people import demo_users
-from apps.common.demo.texts import DESCRIPTIONS, KEYWORDS, TITLES
+from apps.common.demo.texts import DEMO_AI_MODEL, DESCRIPTIONS, KEYWORDS, REVIEW_POINTS, REVIEWS, TITLES
 from apps.common.management.commands.seed import LANDLORDS, TENANTS
 from apps.common.tests.factories import create_booking, create_landlord, create_listing, create_staff, create_user
 from apps.listings.choices import HousingType
 from apps.listings.constants import MAX_GUESTS
 from apps.listings.models import Address, City, District, Land, Listing, ListingPhoto, ListingTranslation
-from apps.reviews.constants import REVIEW_WINDOW_DAYS
-from apps.reviews.models import Review
+from apps.reviews.constants import AI_SUMMARY_MAX_LENGTH, REVIEW_WINDOW_DAYS
+from apps.reviews.models import ListingRating, ListingRatingSummary, Review
+from apps.reviews.repositories import ListingRatingRepository
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 
 User = get_user_model()
@@ -50,7 +52,8 @@ def seed(*args: str, debug: bool = True) -> str:
 
 
 # Every table a second seed must leave as it was.
-DEMO_MODELS = (Listing, ListingTranslation, ListingPhoto, Booking, Review, ListingVisit, SearchRecord)
+DEMO_MODELS = (Listing, ListingTranslation, ListingPhoto, Booking, Review, ListingRating, ListingRatingSummary,
+               ListingVisit, SearchRecord)
 
 
 class SeedCommandTests(TestCase):
@@ -168,6 +171,32 @@ class SeedCommandTests(TestCase):
         self.assertFalse(Review.objects.filter(booking__end_date__lt=today - timedelta(days=REVIEW_WINDOW_DAYS))
                          .exists())
         self.assertFalse(Review.objects.filter(booking__end_date__gt=today).exists())
+
+    def test_seed_rates_every_reviewed_pair_from_demo_texts(self) -> None:
+        """Every pair with reviews has a demo rating: 2 x the mean stars, a summary in every language, no model."""
+        seed("--clear")
+        repository = ListingRatingRepository()
+        ratings = ListingRating.objects.all()
+        self.assertTrue(ratings.exists())
+        self.assertEqual(ratings.count(), Review.objects.values("booking__listing__address", "booking__listing__owner")
+                         .distinct().count())
+        for rating in ratings.prefetch_related("summaries"):
+            with self.subTest(address=rating.address_id):
+                stars = [review.rating for review in repository.reviews_of_pair(rating.address_id, rating.owner_id)]
+                self.assertEqual(rating.model_name, DEMO_AI_MODEL)
+                self.assertEqual(rating.reviews_count, len(stars))
+                self.assertAlmostEqual(float(rating.score), 2 * sum(stars) / len(stars), delta=0.05)
+                summaries = {summary.language: summary.text for summary in rating.summaries.all()}
+                self.assertEqual(set(summaries), set(Language.values))
+                self.assertTrue(all(0 < len(text) <= AI_SUMMARY_MAX_LENGTH for text in summaries.values()))
+                rating.full_clean()
+
+    def test_every_demo_review_comment_has_a_rating_point_in_every_language(self) -> None:
+        """A demo comment without its point would break the summary of the demo rating."""
+        comments = [comment for texts in REVIEWS.values() for comment in texts]
+        self.assertEqual(set(REVIEW_POINTS), set(comments))
+        for comment in comments:
+            self.assertEqual(set(REVIEW_POINTS[comment]), set(Language.values))
 
     def test_t1_can_write_edit_and_delete_a_review(self) -> None:
         """t1@x.xx has an own review open to edit and delete and a completed stay without a review.

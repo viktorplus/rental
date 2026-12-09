@@ -26,13 +26,25 @@ from apps.common import demo
 from apps.common.constants import DEMO_EMAIL_DOMAIN
 from apps.common.demo.addresses import ADDRESSES
 from apps.common.demo.people import demo_users
-from apps.common.demo.texts import CANCELLATION_REASONS, DESCRIPTIONS, KEYWORDS, REVIEWS, TITLES, TRANSLATED
+from apps.common.demo.texts import (
+    CANCELLATION_REASONS,
+    DEMO_AI_MODEL,
+    DESCRIPTIONS,
+    KEYWORDS,
+    NO_COMMENTS,
+    REVIEW_POINTS,
+    REVIEWS,
+    SUMMARY_OPENINGS,
+    TITLES,
+    TRANSLATED,
+)
 from apps.listings.choices import HousingType
 from apps.listings.constants import MAX_GUESTS
 from apps.listings.models import Address, City, District, Land, Listing, ListingPhoto, ListingTranslation
 from apps.listings.repositories import ListingPhotoRepository
 from apps.reviews.constants import REVIEW_WINDOW_DAYS
-from apps.reviews.models import ListingRating, Review, review_window_closed
+from apps.reviews.models import ListingRating, ListingRatingSummary, Review, review_window_closed
+from apps.reviews.repositories import ListingRatingRepository
 from apps.users.constants import LANDLORD_GROUP, TENANT_GROUP
 from apps.users.models import User
 
@@ -106,6 +118,7 @@ class Command(BaseCommand):
         self.create_photos(listings)
         bookings = self.create_bookings(listings, tenants)
         self.create_reviews(bookings, tenants[0])
+        self.create_ai_ratings()
         self.create_history(listings, landlords + tenants)
 
     def clear(self) -> None:
@@ -320,6 +333,37 @@ class Command(BaseCommand):
                 reviews.append(Review(booking=booking, rating=rating, comment=random.choice([*REVIEWS[rating], ""])))
         Review.objects.bulk_create(reviews)
         self.stdout.write(self.style.SUCCESS(f"Reviews: {len(reviews)} created"))
+
+    def create_ai_ratings(self) -> None:
+        """Rate every pair "address + owner" with reviews from the demo texts, without the model.
+
+        computed_at is later than every review, so rate_listings leaves these ratings until a new review comes.
+        """
+        repository = ListingRatingRepository()
+        now = timezone.now()
+        ratings, summaries = [], []
+        for address_id, owner_id in repository.pairs_to_rate(now):
+            reviews = list(repository.reviews_of_pair(address_id, owner_id))
+            # The stars from 1 to 5 on the scale of the model, from MIN_AI_SCORE to MAX_AI_SCORE.
+            score = (Decimal(2 * sum(review.rating for review in reviews)) / len(reviews)).quantize(Decimal("0.1"))
+            rating = ListingRating(address_id=address_id, owner_id=owner_id, score=score, model_name=DEMO_AI_MODEL,
+                                   reviews_count=len(reviews), computed_at=now)
+            ratings.append(rating)
+            texts = self.ai_summaries(score, [review.comment for review in reviews])
+            summaries += [ListingRatingSummary(rating=rating, language=language, text=text)
+                          for language, text in texts.items()]
+        ListingRating.objects.bulk_create(ratings)
+        ListingRatingSummary.objects.bulk_create(summaries)
+        self.stdout.write(self.style.SUCCESS(f"AI ratings: {len(ratings)} created from demo texts"))
+
+    @staticmethod
+    def ai_summaries(score: Decimal, comments: list[str]) -> dict[str, str]:
+        """Write the summary of a demo rating in every language: the band of the score, then the most common points."""
+        opening = next(texts for lowest, texts in SUMMARY_OPENINGS if score >= lowest)
+        common = [comment for comment, _count in Counter(filter(None, comments)).most_common(3)]
+        return {language: f"{opening[language]}: "
+                          f"{'; '.join(REVIEW_POINTS[c][language] for c in common) or NO_COMMENTS[language]}."
+                for language in opening}
 
     def create_history(self, listings: list[Listing], users: list[User]) -> None:
         """Create visits and searches of demo users as the API records them: not by the owner, one pair per person."""
