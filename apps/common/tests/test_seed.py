@@ -76,9 +76,9 @@ class SeedCommandTests(TestCase):
         self.assertTrue(Review.objects.exists())
         self.assertFalse(Review.objects.exclude(booking__status="completed").exists())
 
-    def test_seed_over_the_old_demo_set_adds_only_the_missing_people(self) -> None:
-        """A database with a demo person of an earlier seed (landlord1@example.com): places and people, no listings."""
-        create_user("landlord1@example.com", LANDLORD_GROUP)
+    def test_seed_over_a_demo_person_adds_only_the_missing_people(self) -> None:
+        """A database that already has a demo person (l1@x.xx): places and people, no listings."""
+        create_user(f"l1@{DEMO_EMAIL_DOMAIN}", LANDLORD_GROUP)
         out = seed()
         self.assertIn("Demo data is already there", out)
         self.assertEqual(Land.objects.count(), 7)

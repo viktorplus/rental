@@ -1,9 +1,9 @@
-"""Admin of the history: listing visits, their archive and search queries."""
+"""Admin of the history: listing visits and search queries."""
 
 from django.contrib import admin
 from django.http import HttpRequest
 
-from apps.activity.models import ListingVisit, ListingVisitArchive, SearchRecord
+from apps.activity.models import ListingVisit, SearchRecord
 
 
 class HistoryAdmin(admin.ModelAdmin):
@@ -16,7 +16,7 @@ class HistoryAdmin(admin.ModelAdmin):
         return False
 
     def has_change_permission(self, request: HttpRequest,
-                              obj: ListingVisit | ListingVisitArchive | SearchRecord | None = None) -> bool:
+                              obj: ListingVisit | SearchRecord | None = None) -> bool:
         """The history is not changed."""
         return False
 
@@ -38,16 +38,3 @@ class ListingVisitAdmin(HistoryAdmin):
     list_filter = ("last_viewed_at",)
     search_fields = ("listing__title", "user__email")
     list_select_related = ("listing", "user")
-
-
-@admin.register(ListingVisitArchive)
-class ListingVisitArchiveAdmin(HistoryAdmin):
-    """The visits recorded one row per visit before the pairs: only viewed, not even deleted."""
-
-    list_display = ("listing", "user", "created_at")
-    search_fields = ("listing__title", "user__email")
-    list_select_related = ("listing", "user")
-
-    def has_delete_permission(self, request: HttpRequest, obj: ListingVisitArchive | None = None) -> bool:
-        """The archive is kept as it is."""
-        return False

@@ -14,9 +14,6 @@ AI_RETRY_BACKOFF = 2
 AI_RETRY_HOURS = 24
 # The domain of the demo emails (t1@x.xx, l1@x.xx): seed builds the demo people with it, clear_demo finds them by it.
 DEMO_EMAIL_DOMAIN = "x.xx"
-# The emails of the demo people of earlier seed versions (landlord1@example.com, tenant12@example.com), a regular
-# expression: databases filled before the short logins still hold them, and they are demo people too.
-OLD_DEMO_EMAIL_PATTERN = r"^(landlord|tenant)\d+@example\.com$"
 # Requests in a minute from one address without login, the "anon" rate of DEFAULT_THROTTLE_RATES: stricter than
 # the "user" rate, because a guest is counted by the address only and needs no account to send them.
 ANON_REQUESTS_PER_MINUTE = 30

@@ -5,7 +5,7 @@ from django.db import connection
 from django.test import TestCase
 from django.utils import timezone
 
-from apps.activity.models import ListingVisit, ListingVisitArchive, SearchRecord
+from apps.activity.models import ListingVisit, SearchRecord
 from apps.common.tests.factories import create_listing, create_user
 from apps.listings.models import Listing
 from apps.users.constants import LANDLORD_GROUP
@@ -49,17 +49,16 @@ class HistoryNamesTests(TestCase):
     """Names of the history relations and tables, and the visit text."""
 
     def test_history_reachable_by_new_names_in_old_tables(self) -> None:
-        """Relations are visits, listing_visits, archived_visits, search_records; the archive keeps listing_views."""
+        """Relations are visits, listing_visits, search_records; the old visits table listing_views is gone."""
         user = create_user("guest@example.com", LANDLORD_GROUP)
         listing = create_listing(owner=user)
         pair = visit(listing, user)
-        old = ListingVisitArchive.objects.create(listing=listing, user=user)
         record = SearchRecord.objects.create(keyword="berlin", user=user)
         self.assertEqual((list(listing.visits.all()), list(user.listing_visits.all()), list(user.search_records.all())),
                          ([pair], [pair], [record]))
-        self.assertEqual((list(listing.archived_visits.all()), list(user.archived_visits.all())), ([old], [old]))
-        self.assertTrue({"listing_visits", "listing_views", "search_queries"}
-                        <= set(connection.introspection.table_names()))
+        tables = set(connection.introspection.table_names())
+        self.assertTrue({"listing_visits", "search_queries"} <= tables)
+        self.assertNotIn("listing_views", tables)
 
     def test_visit_str_makes_no_queries(self) -> None:
         """str() of a loaded visit makes no queries: it shows the listing id, not the listing title."""

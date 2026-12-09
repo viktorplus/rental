@@ -6,7 +6,7 @@ from django.core.management.base import BaseCommand, CommandParser
 from django.db import transaction
 from django.db.models import Model, Q, QuerySet
 
-from apps.activity.models import ListingVisit, ListingVisitArchive, SearchRecord
+from apps.activity.models import ListingVisit, SearchRecord
 from apps.bookings.models import Booking
 from apps.common.demo.people import demo_users
 from apps.listings.models import Address, Listing, ListingPhoto, ListingTranslation
@@ -42,7 +42,6 @@ class Command(BaseCommand):
         reviews = Review.all_objects.filter(booking__in=bookings)
         ratings = ListingRating.objects.filter(owner__in=users)
         visits = ListingVisit.objects.filter(Q(user__in=users) | Q(listing__in=listings))
-        archived = ListingVisitArchive.objects.filter(Q(user__in=users) | Q(listing__in=listings))
         searches = SearchRecord.objects.filter(user__in=users)
         photos = ListingPhoto.objects.filter(listing__in=listings)
         # An address of the demo data stays while a listing or an AI rating of somebody else still points to it.
@@ -67,7 +66,6 @@ class Command(BaseCommand):
             "reviews": reviews,
             "  of them other people's reviews of demo listings": reviews.exclude(booking__tenant__in=users),
             "listing visits": visits,
-            "archived listing visits": archived,
             "search records": searches,
             "addresses nobody else uses": addresses,
         }
@@ -81,7 +79,7 @@ class Command(BaseCommand):
         addresses = Address.objects.filter(pk__in=list(addresses.values_list("pk", flat=True)))
         # Review and Listing keep deleted rows (soft delete): hard_delete() erases those too.
         reviews.hard_delete()
-        for queryset in (bookings, ratings, visits, archived, searches):
+        for queryset in (bookings, ratings, visits, searches):
             queryset.delete()
         # Photos one by one, as the API deletes them: the files leave the media folder after the commit.
         repository = ListingPhotoRepository()

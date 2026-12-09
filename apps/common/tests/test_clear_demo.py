@@ -13,7 +13,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.activity.models import ListingVisit, ListingVisitArchive, SearchRecord
+from apps.activity.models import ListingVisit, SearchRecord
 from apps.activity.repositories import ListingVisitRepository
 from apps.bookings.models import Booking
 from apps.common.constants import DEMO_EMAIL_DOMAIN
@@ -36,7 +36,7 @@ PASSWORD = secrets.token_urlsafe(16)
 # The models with a history (django-simple-history) whose rows clear_demo deletes.
 HISTORY_MODELS = (User, Listing, Booking, Review, Address)
 # Every table the command may touch: a run without --yes leaves each of them as it was.
-MODELS = (User, Listing, ListingPhoto, Booking, Review, ListingRating, ListingVisit, ListingVisitArchive, SearchRecord,
+MODELS = (User, Listing, ListingPhoto, Booking, Review, ListingRating, ListingVisit, SearchRecord,
           Address, *(model.history.model for model in HISTORY_MODELS))
 
 
@@ -94,7 +94,6 @@ class ClearDemoTests(TestCase):
         visits, now = ListingVisitRepository(), timezone.now()
         for user, listing in ((self.tenant, self.own), (demo_tenant, self.own), (self.tenant, demo_listing)):
             visits.touch(user, listing, now)
-            ListingVisitArchive.objects.create(listing=listing, user=user)
         SearchRecord.objects.create(keyword="berlin", user=self.tenant)
         # The AI rating of a demo landlord protects the landlord: it has to go first.
         ListingRating.objects.create(address=demo_listing.address, owner=demo_listing.owner, score="8.0",
@@ -140,8 +139,6 @@ class ClearDemoTests(TestCase):
             with self.subTest(history=model.__name__):
                 self.assertEqual(set(model.history.values_list("id", flat=True)), live[model])
         self.assertEqual(list(ListingVisit.objects.values_list("listing", "user")), [(self.own.pk, self.tenant.pk)])
-        self.assertEqual(list(ListingVisitArchive.objects.values_list("listing", "user")),
-                         [(self.own.pk, self.tenant.pk)])
         self.assertEqual(list(SearchRecord.objects.values_list("user", flat=True)), [self.tenant.pk])
 
         for url in ("/api/v1/listings/", f"/api/v1/listings/{self.own.pk}/", "/api/v1/activity/popular-listings/"):
@@ -159,18 +156,18 @@ class ClearDemoTests(TestCase):
 
 
 class DemoUsersTests(TestCase):
-    """Who demo_users() counts: the short demo emails and those of earlier seed versions, never staff."""
+    """Who demo_users() counts: the emails of DEMO_EMAIL_DOMAIN, never staff."""
 
-    def test_old_demo_emails_are_demo_and_real_people_and_staff_are_not(self) -> None:
-        """landlord1@example.com and tenant12@example.com are demo; anna@example.com, a superuser and staff are not.
+    def test_demo_domain_emails_are_demo_and_real_people_and_staff_are_not(self) -> None:
+        """l1@x.xx and t12@x.xx are demo; anna@example.com, landlord1@example.com, a superuser and staff are not.
 
-        The superuser and the staff member have old demo emails: the role still keeps them out.
+        The superuser and the staff member have demo emails: the role still keeps them out.
         """
-        create_user("landlord1@example.com", LANDLORD_GROUP)
-        create_tenant("tenant12@example.com")
+        create_user(f"l1@{DEMO_EMAIL_DOMAIN}", LANDLORD_GROUP)
+        create_tenant(f"t12@{DEMO_EMAIL_DOMAIN}")
         create_tenant("anna@example.com")
-        create_tenant("my.landlord1@example.com")
-        User.objects.create_superuser(email="landlord2@example.com", first_name="Root", last_name="User")
-        create_staff("tenant3@example.com")
+        create_tenant("landlord1@example.com")
+        User.objects.create_superuser(email=f"l2@{DEMO_EMAIL_DOMAIN}", first_name="Root", last_name="User")
+        create_staff(f"t3@{DEMO_EMAIL_DOMAIN}")
         self.assertEqual(set(demo_users().values_list("email", flat=True)),
-                         {"landlord1@example.com", "tenant12@example.com"})
+                         {f"l1@{DEMO_EMAIL_DOMAIN}", f"t12@{DEMO_EMAIL_DOMAIN}"})

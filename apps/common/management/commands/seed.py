@@ -54,6 +54,9 @@ TENANTS = 12
 BOTH_ROLES = 2
 LISTINGS = 40
 SEARCHES = 80
+# One start for random and Faker: every seed makes the same listings, prices, bookings and reviews, so the demo set
+# and the Postman runs on it are the same after every reset; the booking dates still count from the day of the run.
+RANDOM_SEED = 2026
 PHOTOS_DIR = Path(demo.__file__).parent / "photos"
 # Photos of a demo listing in their order: for each kind one of the files PHOTOS_DIR/<kind>-*.jpg.
 PHOTO_KINDS = {
@@ -82,6 +85,8 @@ class Command(BaseCommand):
         password = os.environ.get("SEED_USER_PASSWORD")
         if not password:
             raise CommandError("Set SEED_USER_PASSWORD in .env")
+        random.seed(RANDOM_SEED)
+        Faker.seed(RANDOM_SEED)
         if options["clear"]:
             self.clear()
         # A second run on the same database would double the listings, bookings and history: it only adds what is

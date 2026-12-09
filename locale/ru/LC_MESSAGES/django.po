@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Rental \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 21:58+0100\n"
+"POT-Creation-Date: 2026-12-09 03:14+0100\n"
 "PO-Revision-Date: 2026-12-03 14:44+0100\n"
 "Last-Translator: \n"
 "Language: ru\n"
@@ -15,16 +15,12 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
-#: apps/activity/models/listing_visit.py
-#: apps/activity/models/listing_visit_archive.py
-#: apps/bookings/models/booking.py apps/listings/models/photo.py
-#: apps/listings/models/translation.py
+#: apps/activity/models/listing_visit.py apps/bookings/models/booking.py
+#: apps/listings/models/photo.py apps/listings/models/translation.py
 msgid "listing"
 msgstr "объявление"
 
-#: apps/activity/models/listing_visit.py
-#: apps/activity/models/listing_visit_archive.py
-#: apps/activity/models/search_record.py
+#: apps/activity/models/listing_visit.py apps/activity/models/search_record.py
 msgid "user"
 msgstr "пользователь"
 
@@ -43,14 +39,6 @@ msgstr "Просмотр объявления"
 #: apps/activity/models/listing_visit.py
 msgid "Listing visits"
 msgstr "Просмотры объявлений"
-
-#: apps/activity/models/listing_visit_archive.py
-msgid "Archived listing visit"
-msgstr "Просмотр объявления (архив)"
-
-#: apps/activity/models/listing_visit_archive.py
-msgid "Archived listing visits"
-msgstr "Просмотры объявлений (архив)"
 
 #: apps/activity/models/search_record.py
 msgid "keyword"
