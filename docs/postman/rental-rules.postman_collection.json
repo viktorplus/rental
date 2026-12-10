@@ -2039,6 +2039,58 @@
             }
           },
           "response": []
+        },
+        {
+          "name": "3.22 Регистрация: пароль похож на почту",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 429) {",
+                  "    // Too many attempts in a minute: wait as long as the site asks, then send it again.",
+                  "    setTimeout(() => {}, (Number(pm.response.headers.get(\"Retry-After\")) + 1) * 1000);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.test(\"Пароль, похожий на почту, не принят: 400\", () => {",
+                  "        pm.response.to.have.status(400);",
+                  "        pm.expect(pm.response.json().code).to.eql(\"invalid\");",
+                  "        pm.expect(JSON.stringify(pm.response.json().fields.password)).to.match(/похож|similar|ähnlich/i);",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/register/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "register",
+                ""
+              ]
+            },
+            "description": "Django сравнивает пароль с почтой и именем: похожий не пройдёт, даже длинный.\n\nОтвет сайта: 400 `invalid`, ошибка в поле `password`.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Nora\",\n  \"last_name\": \"Neumann\",\n  \"email\": \"nora.neumann@x.xx\",\n  \"password\": \"nora.neumann\",\n  \"password2\": \"nora.neumann\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
         }
       ]
     },
@@ -2727,6 +2779,163 @@
             }
           },
           "response": []
+        },
+        {
+          "name": "4.15 l3: скрытое объявление",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Свои объявления l3: 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const hidden = pm.response.json().results.find((item) => !item.is_active);",
+                  "pm.test(\"У l3 в демо-данных есть скрытое объявление\", () => pm.expect(hidden).to.be.an(\"object\"));",
+                  "pm.collectionVariables.set(\"hidden_pk\", hidden ? hidden.id : \"\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/my/?page_size=50",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "my",
+                ""
+              ],
+              "query": [
+                {
+                  "key": "page_size",
+                  "value": "50"
+                }
+              ]
+            },
+            "description": "Своё скрытое объявление владелец видит в «моих».\n\nОтвет сайта: 200.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{l3_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "4.16 Бронь скрытого объявления",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Скрытое не забронировать: 404\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql(\"listing_not_found\");",
+                  "    pm.expect(body.detail).to.be.a(\"string\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                ""
+              ]
+            },
+            "description": "Скрытое объявление для остальных — как несуществующее, забронировать его нельзя.\n\nОтвет сайта: 404 `listing_not_found`.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{t2_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"listing\": \"{{hidden_pk}}\",\n  \"start_date\": \"{{day40}}\",\n  \"end_date\": \"{{day43}}\",\n  \"guests\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "4.17 Бронь неизвестного объявления",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Неизвестное не забронировать: 404\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql(\"listing_not_found\");",
+                  "    pm.expect(body.detail).to.be.a(\"string\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                ""
+              ]
+            },
+            "description": "Объявления с таким id нет.\n\nОтвет сайта: 404 `listing_not_found`.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{t2_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"listing\": \"00000000-0000-4000-8000-000000000000\",\n  \"start_date\": \"{{day40}}\",\n  \"end_date\": \"{{day43}}\",\n  \"guests\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
         }
       ]
     },
@@ -5159,12 +5368,169 @@
             }
           },
           "response": []
+        },
+        {
+          "name": "7.19 Перевод на немецкий",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Перевод на немецкий записан: 201\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/{{listing_pk}}/translations/de/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "{{listing_pk}}",
+                "translations",
+                "de",
+                ""
+              ]
+            },
+            "description": "Второй язык перевода.\n\nОтвет сайта: 201.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{l1_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Testanzeige\",\n  \"description\": \"Von der Regelprüfung erstellt.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "7.20 Карточка на немецком",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.upsert({ key: \"Accept-Language\", value: \"de\" });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Карточка на немецком: 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().title).to.eql(\"Testanzeige\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/{{listing_pk}}/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "{{listing_pk}}",
+                ""
+              ]
+            },
+            "description": "С `Accept-Language: de` карточка показывает немецкий текст владельца.\n\nОтвет сайта: 200.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{l1_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "7.21 Карточка на английском",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.upsert({ key: \"Accept-Language\", value: \"en\" });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Карточка на английском: 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().title).to.eql(\"Test listing\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/{{listing_pk}}/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "{{listing_pk}}",
+                ""
+              ]
+            },
+            "description": "С `Accept-Language: en` — английский текст из 7.13.\n\nОтвет сайта: 200.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{l1_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
         }
       ]
     },
     {
       "name": "8 Отзыв: кто и когда",
-      "description": "Отзыв пишет арендатор о своём проживании, когда оно закончилось, и не позже срока. Папка ничего не расходует.",
+      "description": "Отзыв пишет арендатор о своём проживании, когда оно закончилось, и не позже срока. 8.7–8.15: плохой отзыв не спрятать — l5 удаляет объявление с отзывами и создаёт его заново по тому же адресу, отзывы остаются у пары «адрес + владелец». Папка не расходует проживаний.",
       "item": [
         {
           "name": "8.1 Отзыв до проживания",
@@ -5492,6 +5858,434 @@
             }
           },
           "response": []
+        },
+        {
+          "name": "8.7 Вход: арендодатель l5",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 429) {",
+                  "    // Too many attempts in a minute: wait as long as the site asks, then send it again.",
+                  "    setTimeout(() => {}, (Number(pm.response.headers.get(\"Retry-After\")) + 1) * 1000);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.test(\"Вход по почте и паролю: 200\", () => {",
+                  "        pm.response.to.have.status(200);",
+                  "    });",
+                  "    pm.collectionVariables.set(\"l5_token\", pm.response.json().access);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/login/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login",
+                ""
+              ]
+            },
+            "description": "У l5 есть объявление с отзывами и без броней впереди: его создаёт seed.\n\nОтвет сайта: 200.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"l5@x.xx\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "8.8 Брони объявлений l5",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Брони объявлений l5: 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const busy = pm.response.json().results.map((booking) => booking.listing);",
+                  "pm.collectionVariables.set(\"busy_listings\", JSON.stringify(busy));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings/incoming/?state=active&page_size=100",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                "incoming",
+                ""
+              ],
+              "query": [
+                {
+                  "key": "state",
+                  "value": "active"
+                },
+                {
+                  "key": "page_size",
+                  "value": "100"
+                }
+              ]
+            },
+            "description": "Заявки и подтверждённые брони объявлений l5: объявление с ними удалить нельзя.\n\nОтвет сайта: 200.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{l5_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "8.9 Объявление с отзывами и без броней",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Свои объявления: 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const busy = JSON.parse(pm.collectionVariables.get(\"busy_listings\") || \"[]\");",
+                  "const found = pm.response.json().results.find(",
+                  "    (listing) => listing.is_active && listing.reviews_count > 0 && !busy.includes(listing.id));",
+                  "pm.test(\"У l5 есть объявление с отзывами и без броней впереди\", () => pm.expect(found).to.be.an(\"object\"));",
+                  "if (found) {",
+                  "    pm.collectionVariables.set(\"showcase_pk\", found.id);",
+                  "    pm.collectionVariables.set(\"showcase_reviews\", found.reviews_count);",
+                  "    pm.collectionVariables.set(\"showcase_listing\", JSON.stringify(found));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/my/?page_size=50",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "my",
+                ""
+              ],
+              "query": [
+                {
+                  "key": "page_size",
+                  "value": "50"
+                }
+              ]
+            },
+            "description": "Из объявлений l5 берём показанное в каталоге, с отзывами и без броней впереди. Такое создаёт seed; после прошлого запуска это то же объявление, созданное заново.\n\nОтвет сайта: 200.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{l5_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "8.10 Его отзывы",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Отзывы объявления: 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const reviews = pm.response.json().results;",
+                  "pm.test(\"Среди отзывов есть плохой (1 или 2 звезды)\", () => {",
+                  "    pm.expect(reviews.some((review) => review.rating <= 2)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/{{showcase_pk}}/reviews/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "{{showcase_pk}}",
+                "reviews",
+                ""
+              ]
+            },
+            "description": "Отзывы объявления, среди них плохой. Их видит любой, и без входа.\n\nОтвет сайта: 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "8.11 Город и район его адреса",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Города и районы: 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const listing = JSON.parse(pm.collectionVariables.get(\"showcase_listing\"));",
+                  "const city = pm.response.json().find((item) => item.name === listing.address.city);",
+                  "const district = city && city.districts.find((item) => item.name === listing.address.district);",
+                  "pm.test(\"Город адреса найден\", () => pm.expect(city).to.be.an(\"object\"));",
+                  "pm.collectionVariables.set(\"showcase_body\", JSON.stringify({",
+                  "    title: listing.title, description: listing.description, price: listing.price, rooms: listing.rooms,",
+                  "    max_guests: listing.max_guests, housing_type: listing.housing_type,",
+                  "    address: {",
+                  "        city: city ? city.id : null, district: district ? district.id : null, street: listing.address.street,",
+                  "        house_number: listing.address.house_number, apartment: listing.address.apartment,",
+                  "        postal_code: listing.address.postal_code,",
+                  "    },",
+                  "}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/locations/cities/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "locations",
+                "cities",
+                ""
+              ]
+            },
+            "description": "id города и района адреса: новое объявление создаётся по тому же адресу.\n\nОтвет сайта: 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "8.12 Владелец удаляет объявление",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Объявление удалено: 204\", () => {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/{{showcase_pk}}/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "{{showcase_pk}}",
+                ""
+              ]
+            },
+            "description": "Броней впереди нет — удалить можно. Объявление уходит из каталога, строка в базе остаётся (мягкое удаление).\n\nОтвет сайта: 204.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{l5_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "8.13 Удалённое никто не видит",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Удалённого объявления нет: 404\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql(\"listing_not_found\");",
+                  "    pm.expect(body.detail).to.be.a(\"string\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/{{showcase_pk}}/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "{{showcase_pk}}",
+                ""
+              ]
+            },
+            "description": "Удалённое объявление — как несуществующее.\n\nОтвет сайта: 404 `listing_not_found`.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "8.14 То же объявление заново",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Объявление создано заново: 201\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "if (pm.response.code === 201) { pm.collectionVariables.set(\"showcase_pk\", pm.response.json().id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                ""
+              ]
+            },
+            "description": "Владелец создаёт объявление по тому же адресу. Адрес освободился, поэтому 201, а не 409 `address_taken`.\n\nОтвет сайта: 201.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{l5_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{showcase_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "8.15 Отзывы остались",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Отзывы нового объявления: 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const page = pm.response.json();",
+                  "pm.test(\"Отзывы прежнего объявления на месте\", () => {",
+                  "    pm.expect(page.count).to.eql(Number(pm.collectionVariables.get(\"showcase_reviews\")));",
+                  "    pm.expect(page.results.every((review) => review.previous_listing === true)).to.eql(true);",
+                  "    pm.expect(page.results.some((review) => review.rating <= 2)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/{{showcase_pk}}/reviews/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "{{showcase_pk}}",
+                "reviews",
+                ""
+              ]
+            },
+            "description": "Отзывы принадлежат паре «полный адрес + владелец», а не объявлению: удалив его, владелец плохой отзыв не спрячет. Отзывы прежнего объявления отмечены `previous_listing: true`. У другого владельца по тому же адресу отзывы начались бы с нуля.\n\nОтвет сайта: 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
         }
       ]
     },

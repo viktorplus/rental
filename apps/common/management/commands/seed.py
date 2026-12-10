@@ -69,6 +69,11 @@ SEARCHES = 80
 # One start for random and Faker: every seed makes the same listings, prices, bookings and reviews, so the demo set
 # and the Postman runs on it are the same after every reset; the booking dates still count from the day of the run.
 RANDOM_SEED = 2026
+# The listing of l5@x.xx with reviews and no upcoming booking (create_showcase): stars of each review and the days since
+# its check-out, one review per tenant from t3@x.xx on.
+SHOWCASE_OWNER = 5
+SHOWCASE_REVIEWS = ((5, 40), (4, 25), (2, 12))
+SHOWCASE_NIGHTS = 3
 PHOTOS_DIR = Path(demo.__file__).parent / "photos"
 # Photos of a demo listing in their order: for each kind one of the files PHOTOS_DIR/<kind>-*.jpg.
 PHOTO_KINDS = {
@@ -114,12 +119,15 @@ class Command(BaseCommand):
                 "To fill it anew: clear_demo --yes, then seed (or seed --clear on your own computer)."))
             return
         listings = self.create_listings(cities, landlords)
+        showcase = self.create_showcase(cities, landlords, tenants)
         self.create_translations()
         self.create_photos(listings)
         bookings = self.create_bookings(listings, tenants)
         self.create_reviews(bookings, tenants[0])
         self.create_ai_ratings()
         self.create_history(listings, landlords + tenants)
+        # Last: its photos take their random numbers after the rest of the demo set.
+        self.create_photos([showcase])
 
     def clear(self) -> None:
         """Erase all data but the superusers, in an order that breaks no relation."""
@@ -215,6 +223,37 @@ class Command(BaseCommand):
             ))
         self.stdout.write(self.style.SUCCESS(f"Listings: {len(listings)} created"))
         return listings
+
+    def create_showcase(self, cities: list[City], landlords: list[User], tenants: list[User]) -> Listing:
+        """Create the listing of l5@x.xx with SHOWCASE_REVIEWS, a low one among them, and no upcoming booking.
+
+        Its owner can delete it and list it anew at the same address: the reviews stay with the pair "address + owner"
+        and come with previous_listing (the rules collection shows it). It draws no random number, so the rest of the
+        demo set stays as it was; the address is the first one of ADDRESSES without a demo listing.
+        """
+        today = timezone.localdate()
+        used = set(Address.objects.values_list("street", "house_number"))
+        city_name, district_name, street, number, postal_code, latitude, longitude = next(
+            entry for entry in ADDRESSES if (entry[2], entry[3]) not in used)
+        city = next(city for city in cities if city.name == city_name)
+        district = city.districts.filter(name=district_name).first()
+        address = Address.objects.create(city=city, district=district, postal_code=postal_code, street=street,
+                                         house_number=number, apartment="1", latitude=latitude, longitude=longitude)
+        kind, rooms = HousingType.APARTMENT, 2
+        listing = Listing.objects.create(
+            owner=landlords[SHOWCASE_OWNER - 1], address=address,
+            title=TITLES[kind].format(rooms=rooms, place=district or city), description=DESCRIPTIONS[kind][0],
+            price=Decimal("85.00"), rooms=rooms, max_guests=min(rooms * 2, MAX_GUESTS), housing_type=kind)
+        bookings = [Booking(listing=listing, tenant=tenant, start_date=today - timedelta(days=days + SHOWCASE_NIGHTS),
+                            end_date=today - timedelta(days=days), guests=2, status=BookingStatus.COMPLETED,
+                            price_per_night=listing.price)
+                    for (_stars, days), tenant in zip(SHOWCASE_REVIEWS, tenants[2:], strict=False)]
+        Booking.objects.bulk_create(bookings)
+        Review.objects.bulk_create([Review(booking=booking, rating=stars, comment=REVIEWS[stars][0])
+                                    for (stars, _days), booking in zip(SHOWCASE_REVIEWS, bookings, strict=True)])
+        self.stdout.write(self.style.SUCCESS(
+            f"Listing with reviews and no upcoming booking: {listing.title}, {address}, owner {listing.owner.email}"))
+        return listing
 
     def create_translations(self) -> None:
         """Give the demo listings the machine translations of TRANSLATED they lack: the model is not asked for them.

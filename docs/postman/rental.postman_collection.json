@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Rental API",
-    "description": "Requests to the housing rental API. The base_url variable holds the server address with the /api/v1 prefix. Send the folders 1 to 5 in order (or run the collection): login, a new listing, a booking, its confirmation, a review. The folder Защита is the defence in 5-7 minutes: run it by itself, request by request. The reference folder holds the other requests. Mails of the confirmation and the password reset go through a queue (the OutboxMail table); without SMTP_HOST the Django console prints them, the ones left behind go out with `python manage.py send_mails`.",
+    "description": "Запросы к API аренды жилья. Переменная `base_url` — адрес сервера с префиксом /api/v1, `password` — пароль демо-пользователей (SEED_USER_PASSWORD), `language` — язык ответов: ru, en или de. Папки 1–5 по порядку (или Run): вход, новое объявление, бронь, подтверждение, отзыв. Папка «Защита» — показ на защите, запускается отдельно. «Справочник» — остальные запросы. Письма подтверждения и сброса пароля идут через очередь (таблица OutboxMail); без SMTP_HOST Django печатает их в консоль, оставшиеся отправляет `python manage.py send_mails`; на демо-адреса @x.xx письма не уходят.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -28,7 +28,7 @@
   "item": [
     {
       "name": "1 Вход",
-      "description": "Both demo users log in; their tokens go into the collection variables.",
+      "description": "Оба демо-пользователя входят; их токены — в переменных коллекции.",
       "item": [
         {
           "name": "login",
@@ -38,7 +38,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Ответ 200\", () => pm.response.to.have.status(200));",
                   "if (pm.response.code === 200) {",
                   "    const tokens = pm.response.json();",
                   "    pm.collectionVariables.set(\"tenant_access\", tokens.access);",
@@ -67,7 +67,7 @@
                 ""
               ]
             },
-            "description": "Login as the demo tenant t1@x.xx. The test script saves the tokens: tenant_access and tenant_refresh for the scenario, access and refresh for the reference requests. Wrong password or unknown email: 401 no_active_account; more attempts in a minute than the login rate of DEFAULT_THROTTLE_RATES allows: 429.",
+            "description": "Вход демо-арендатора t1@x.xx. Скрипт сохраняет токены: `tenant_access` и `tenant_refresh` для сценария, `access` и `refresh` для справочника. Неверный пароль или неизвестная почта — 401 `no_active_account`; больше попыток в минуту, чем разрешает `DEFAULT_THROTTLE_RATES`, — 429.",
             "body": {
               "mode": "raw",
               "raw": "{\"email\": \"t1@x.xx\", \"password\": \"{{password}}\"}",
@@ -88,7 +88,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Ответ 200\", () => pm.response.to.have.status(200));",
                   "if (pm.response.code === 200) {",
                   "    const tokens = pm.response.json();",
                   "    pm.collectionVariables.set(\"landlord_access\", tokens.access);",
@@ -117,7 +117,7 @@
                 ""
               ]
             },
-            "description": "Login as the demo landlord l1@x.xx. The test script saves landlord_access and landlord_refresh for the scenario, access and refresh for the reference requests.",
+            "description": "Вход демо-арендодателя l1@x.xx. Скрипт сохраняет `landlord_access` и `landlord_refresh` для сценария, `access` и `refresh` для справочника.",
             "body": {
               "mode": "raw",
               "raw": "{\"email\": \"l1@x.xx\", \"password\": \"{{password}}\"}",
@@ -137,7 +137,7 @@
     },
     {
       "name": "2 Объявление",
-      "description": "The landlord finds a city and creates a listing.",
+      "description": "Арендодатель выбирает город и создаёт объявление.",
       "item": [
         {
           "name": "lands",
@@ -147,7 +147,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Ответ 200\", () => pm.response.to.have.status(200));",
                   "if (pm.response.code === 200) {",
                   "    const lands = pm.response.json();",
                   "    const land = lands.find((item) => item.name === \"Berlin\") || lands[0];",
@@ -174,7 +174,7 @@
                 ""
               ]
             },
-            "description": "All lands, one list without pages. The test script saves the id of Berlin (or the first land) into land_pk."
+            "description": "Все земли одним списком, без страниц. Скрипт сохраняет id Берлина (или первой земли) в `land_pk`."
           },
           "response": []
         },
@@ -186,7 +186,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Ответ 200\", () => pm.response.to.have.status(200));",
                   "if (pm.response.code === 200) {",
                   "    pm.collectionVariables.set(\"city_pk\", pm.response.json()[0].id);",
                   "}"
@@ -217,7 +217,7 @@
                 }
               ]
             },
-            "description": "Cities with their land and districts, one list without pages. The test script saves the id of the first city into city_pk: the city of the new listing. A land that is not a UUID is 400 with fields.land."
+            "description": "Города с землёй и районами, одним списком. Скрипт сохраняет id первого города в `city_pk`: город нового объявления. Земля не UUID — 400, ошибка в `fields.land`."
           },
           "response": []
         },
@@ -229,7 +229,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Ответ 201\", () => pm.response.to.have.status(201));",
                   "if (pm.response.code === 201) {",
                   "    pm.collectionVariables.set(\"listing_pk\", pm.response.json().id);",
                   "}"
@@ -250,7 +250,7 @@
                 ""
               ]
             },
-            "description": "A new listing of the landlord: 201. An address that exists is found, a new one is created. A live listing at the address already: 409 address_taken. The test script saves the new id into listing_pk.",
+            "description": "Новое объявление арендодателя: 201. Существующий адрес находится, новый создаётся. По адресу уже есть действующее объявление — 409 `address_taken`. Скрипт сохраняет id в `listing_pk`.",
             "body": {
               "mode": "raw",
               "raw": "{\"title\": \"Квартира у парка\", \"description\": \"Светлая квартира, окна выходят в тихий двор.\", \"price\": \"85.00\", \"rooms\": 2, \"max_guests\": 3, \"housing_type\": \"apartment\", \"is_active\": true, \"address\": {\"city\": \"{{city_pk}}\", \"street\": \"Invalidenstrasse\", \"house_number\": \"12\", \"apartment\": \"4\", \"postal_code\": \"10115\"}}",
@@ -277,7 +277,7 @@
     },
     {
       "name": "3 Бронь",
-      "description": "The tenant books the new listing: check-in in 30 days, 3 nights.",
+      "description": "Арендатор бронирует новое объявление: заезд через 30 дней, 3 ночи.",
       "item": [
         {
           "name": "booking create",
@@ -298,9 +298,9 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Ответ 201\", () => pm.response.to.have.status(201));",
                   "if (pm.response.code === 201) {",
-                  "    pm.test(\"can_cancel is true\", () => pm.expect(pm.response.json().can_cancel).to.eql(true));",
+                  "    pm.test(\"Бронь ещё можно отменить\", () => pm.expect(pm.response.json().can_cancel).to.eql(true));",
                   "    pm.collectionVariables.set(\"booking_pk\", pm.response.json().id);",
                   "}"
                 ]
@@ -320,7 +320,7 @@
                 ""
               ]
             },
-            "description": "A pending booking of the tenant on the listing from listing_pk: the pre-request script puts check-in 30 days ahead, 3 nights. Own listing 403 own_listing, MAX_PENDING_BOOKINGS pending requests already 409 pending_limit_reached, taken dates 409 dates_unavailable. can_cancel: true, the tenant may still cancel it. The test script saves the id into booking_pk.",
+            "description": "Заявка арендатора на объявление из `listing_pk`: скрипт до запроса ставит заезд через 30 дней, 3 ночи. Своё жильё — 403 `own_listing`; уже `MAX_PENDING_BOOKINGS` заявок без ответа — 409 `pending_limit_reached`; даты заняты — 409 `dates_unavailable`. `can_cancel: true` — арендатор ещё может отменить. Скрипт сохраняет id в `booking_pk`.",
             "body": {
               "mode": "raw",
               "raw": "{\"listing\": \"{{listing_pk}}\", \"start_date\": \"{{start_date}}\", \"end_date\": \"{{end_date}}\", \"guests\": 1}",
@@ -347,7 +347,7 @@
     },
     {
       "name": "4 Подтверждение",
-      "description": "The landlord confirms the request.",
+      "description": "Арендодатель подтверждает заявку.",
       "item": [
         {
           "name": "booking confirm",
@@ -357,8 +357,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"the booking is confirmed\", () => pm.expect(pm.response.json().status).to.eql(\"confirmed\"));"
+                  "pm.test(\"Ответ 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Бронь подтверждена\", () => pm.expect(pm.response.json().status).to.eql(\"confirmed\"));"
                 ]
               }
             }
@@ -378,7 +378,7 @@
                 ""
               ]
             },
-            "description": "The landlord of the listing confirms the pending request in booking_pk. Another status 409 invalid_status_transition, REQUEST_ANSWER_HOURS since the request or its check-in day passed 409 booking_expired, another landlord 403 not_your_booking."
+            "description": "Арендодатель подтверждает заявку из `booking_pk`. Другой статус — 409 `invalid_status_transition`; прошло `REQUEST_ANSWER_HOURS` часов с заявки или наступил день заезда — 409 `booking_expired`; чужой арендодатель — 403 `not_your_booking`."
           },
           "response": []
         }
@@ -396,7 +396,7 @@
     },
     {
       "name": "5 Отзыв",
-      "description": "The tenant takes a completed stay without a review and writes one.",
+      "description": "Арендатор берёт завершённое проживание без отзыва и пишет отзыв.",
       "item": [
         {
           "name": "bookings completed",
@@ -406,10 +406,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Ответ 200\", () => pm.response.to.have.status(200));",
                   "if (pm.response.code === 200) {",
                   "    const ids = pm.response.json().results.map((booking) => booking.id);",
-                  "    pm.test(\"there is a completed booking\", () => pm.expect(ids.length).to.be.above(0));",
+                  "    pm.test(\"Есть завершённая бронь\", () => pm.expect(ids.length).to.be.above(0));",
                   "    pm.collectionVariables.set(\"completed_ids\", JSON.stringify(ids));",
                   "    pm.collectionVariables.set(\"completed_index\", \"0\");",
                   "    pm.collectionVariables.set(\"review_booking_pk\", ids[0]);",
@@ -437,7 +437,7 @@
                 }
               ]
             },
-            "description": "The completed bookings of the tenant, the latest check-in first. The test script keeps their ids in completed_ids and puts the first one into review_booking_pk: the stay to review."
+            "description": "Завершённые брони арендатора, сначала с последним заездом. Скрипт хранит их id в `completed_ids`, первую ставит в `review_booking_pk`: о ней отзыв."
           },
           "response": []
         },
@@ -460,7 +460,7 @@
                   "        pm.execution.setNextRequest(\"review create\");",
                   "    }",
                   "} else {",
-                  "    pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "    pm.test(\"Ответ 201\", () => pm.response.to.have.status(201));",
                   "    if (pm.response.code === 201) {",
                   "        pm.collectionVariables.set(\"review_pk\", pm.response.json().id);",
                   "    }",
@@ -482,7 +482,7 @@
                 ""
               ]
             },
-            "description": "The tenant reviews the stay from review_booking_pk, the first completed booking. If it has a review already (409 review_exists), its REVIEW_WINDOW_DAYS days are over (409 review_window_closed) or a moderator deleted its review (409 review_removed), the test script takes the next completed booking: the runner sends the request again, by hand send it again yourself. The test script saves the id of a new review into review_pk.",
+            "description": "Отзыв о проживании из `review_booking_pk`. Если отзыв уже есть (409 `review_exists`), прошло `REVIEW_WINDOW_DAYS` дней (409 `review_window_closed`) или модератор удалил отзыв (409 `review_removed`), скрипт берёт следующую завершённую бронь: Runner отправит запрос снова, руками — отправьте ещё раз. id нового отзыва — в `review_pk`.",
             "body": {
               "mode": "raw",
               "raw": "{\"booking\": \"{{review_booking_pk}}\", \"rating\": 5, \"comment\": \"Quiet and clean.\"}",
@@ -509,25 +509,27 @@
     },
     {
       "name": "Защита",
-      "description": "The defence in 5-7 minutes: run it by itself, request by request from the top. A guest reads the catalog and gets 401 on a booking; three people log in; the landlord l1 finds free dates of a listing; the tenant t1 sends wrong dates (400) and a good request (201); the tenant t2 sends the same dates (409 dates_unavailable); l1 confirms; t1 reviews a completed stay. Each person's token is set on the folder of that person, the requests inside take it from there. Fill in password first.",
+      "description": "Показ на защите, 5–7 минут. Перед показом: rental-demo.cmd (свежие демо-данные), в переменных коллекции — `base_url` и `password`. Запуск: Run только этой папки, запросы по порядку сверху вниз; повторный запуск тоже проходит (проживания t1 для отзыва кончаются через несколько запусков — тогда снова rental-demo.cmd).\n\n1 — аноним (без токена): открытое 200, закрытое 401 с текстом, не 500. 2 — вход четырёх человек. 3 — чужая роль, 403. 4–7 — бронь: даты в прошлом и через 100 лет (400), верная заявка (201), те же даты другим арендатором (409), подтверждение. 8 — отзыв о завершённом проживании. 9 — переводы на три языка. 10 — плохой отзыв не спрятать удалением объявления.",
       "item": [
         {
-          "name": "1 Гость",
-          "description": "No token: what a guest may read, and a clear 401 where a guest may not write.",
+          "name": "1 Аноним — без входа",
+          "description": "Аноним — это запросы без токена: такого пользователя в базе нет. Открытое он читает (200), на закрытом получает 401 с кодом и текстом ошибки, а не 500.",
           "item": [
             {
-              "name": "Гость: каталог — фильтр, сортировка, страница",
+              "name": "1.1 Каталог: фильтр, сортировка, страница",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Каталог открыт: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});",
                       "const page = pm.response.json();",
                       "const prices = page.results.map((listing) => Number(listing.price));",
-                      "pm.test(\"at most 5 on the page\", () => pm.expect(prices.length).to.be.at.most(5));",
-                      "pm.test(\"the cheapest first\", () => pm.expect(prices).to.eql([...prices].sort((a, b) => a - b)));",
+                      "pm.test(\"На странице не больше 5\", () => pm.expect(prices.length).to.be.at.most(5));",
+                      "pm.test(\"Сначала дешёвые\", () => pm.expect(prices).to.eql([...prices].sort((a, b) => a - b)));",
                       "if (page.results.length) { pm.collectionVariables.set(\"listing_pk\", page.results[0].id); }"
                     ]
                   }
@@ -568,20 +570,21 @@
                     }
                   ]
                 },
-                "description": "The catalog without login: Berlin, a night up to 200, the cheapest first, page 1 of 5 listings. The test checks the order by price and the page size and saves the first listing into listing_pk."
-              },
-              "response": []
+                "description": "Каталог без входа: Берлин, ночь до 200, сначала дешёвые, страница 1 по 5 объявлений. Первое объявление записывается в `listing_pk`.\n\nОтвет сайта: 200."
+              }
             },
             {
-              "name": "Гость: поиск по слову",
+              "name": "1.2 Поиск по слову",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                      "pm.test(\"something is found\", () => pm.expect(pm.response.json().count).to.be.above(0));"
+                      "pm.test(\"Поиск открыт: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});",
+                      "pm.test(\"Что-то найдено\", () => pm.expect(pm.response.json().count).to.be.above(0));"
                     ]
                   }
                 }
@@ -609,19 +612,20 @@
                     }
                   ]
                 },
-                "description": "Search by a word of the title or the description in any language; the newest first."
-              },
-              "response": []
+                "description": "Поиск по слову из названия или описания на любом языке, сначала новые.\n\nОтвет сайта: 200."
+              }
             },
             {
-              "name": "Гость: карточка объявления",
+              "name": "1.3 Карточка объявления",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                      "pm.test(\"Карточка открыта: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});"
                     ]
                   }
                 }
@@ -640,20 +644,120 @@
                     ""
                   ]
                 },
-                "description": "The card of the first listing of the catalog request: open without login."
-              },
-              "response": []
+                "description": "Карточка первого объявления каталога.\n\nОтвет сайта: 200."
+              }
             },
             {
-              "name": "Гость бронирует без входа",
+              "name": "1.4 Отзывы объявления",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
-                      "pm.test(\"code is not_authenticated\", () => pm.expect(pm.response.json().code).to.eql(\"not_authenticated\"));"
+                      "pm.test(\"Отзывы открыты: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/listings/{{listing_pk}}/reviews/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "listings",
+                    "{{listing_pk}}",
+                    "reviews",
+                    ""
+                  ]
+                },
+                "description": "Отзывы читает любой.\n\nОтвет сайта: 200."
+              }
+            },
+            {
+              "name": "1.5 Земли, города и районы",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Города открыты: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/locations/cities/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "locations",
+                    "cities",
+                    ""
+                  ]
+                },
+                "description": "Справочник адресов для фильтра каталога.\n\nОтвет сайта: 200."
+              }
+            },
+            {
+              "name": "1.6 Популярные объявления",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Популярные открыты: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/activity/popular-listings/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "activity",
+                    "popular-listings",
+                    ""
+                  ]
+                },
+                "description": "Самые просматриваемые объявления.\n\nОтвет сайта: 200."
+              }
+            },
+            {
+              "name": "1.7 Бронирует",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Без входа: 401 с текстом ошибки\", () => {",
+                      "    pm.response.to.have.status(401);",
+                      "    const body = pm.response.json();",
+                      "    pm.expect(body.code).to.eql(\"not_authenticated\");",
+                      "    pm.expect(body.detail).to.be.a(\"string\").and.not.empty;",
+                      "});"
                     ]
                   }
                 }
@@ -671,7 +775,7 @@
                     ""
                   ]
                 },
-                "description": "A booking without a token: 401 not_authenticated with the usual error body, not 500.",
+                "description": "Бронь без входа.\n\nОтвет сайта: 401 `not_authenticated`, не 500.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\"listing\": \"{{listing_pk}}\", \"start_date\": \"{{free_start}}\", \"end_date\": \"{{free_end}}\", \"guests\": 1}",
@@ -681,8 +785,197 @@
                     }
                   }
                 }
-              },
-              "response": []
+              }
+            },
+            {
+              "name": "1.8 Мои брони",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Без входа: 401 с текстом ошибки\", () => {",
+                      "    pm.response.to.have.status(401);",
+                      "    const body = pm.response.json();",
+                      "    pm.expect(body.code).to.eql(\"not_authenticated\");",
+                      "    pm.expect(body.detail).to.be.a(\"string\").and.not.empty;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/bookings/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    ""
+                  ]
+                },
+                "description": "Свои брони есть только у вошедшего.\n\nОтвет сайта: 401 `not_authenticated`, не 500."
+              }
+            },
+            {
+              "name": "1.9 Профиль",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Без входа: 401 с текстом ошибки\", () => {",
+                      "    pm.response.to.have.status(401);",
+                      "    const body = pm.response.json();",
+                      "    pm.expect(body.code).to.eql(\"not_authenticated\");",
+                      "    pm.expect(body.detail).to.be.a(\"string\").and.not.empty;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/auth/me/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "me",
+                    ""
+                  ]
+                },
+                "description": "Профиль — только свой, после входа.\n\nОтвет сайта: 401 `not_authenticated`, не 500."
+              }
+            },
+            {
+              "name": "1.10 Создаёт объявление",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Без входа: 401 с текстом ошибки\", () => {",
+                      "    pm.response.to.have.status(401);",
+                      "    const body = pm.response.json();",
+                      "    pm.expect(body.code).to.eql(\"not_authenticated\");",
+                      "    pm.expect(body.detail).to.be.a(\"string\").and.not.empty;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/listings/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "listings",
+                    ""
+                  ]
+                },
+                "description": "Объявления создаёт арендодатель после входа.\n\nОтвет сайта: 401 `not_authenticated`, не 500.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "1.11 Пишет отзыв",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Без входа: 401 с текстом ошибки\", () => {",
+                      "    pm.response.to.have.status(401);",
+                      "    const body = pm.response.json();",
+                      "    pm.expect(body.code).to.eql(\"not_authenticated\");",
+                      "    pm.expect(body.detail).to.be.a(\"string\").and.not.empty;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/reviews/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "reviews",
+                    ""
+                  ]
+                },
+                "description": "Отзыв пишет арендатор о своём проживании.\n\nОтвет сайта: 401 `not_authenticated`, не 500.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "1.12 Заявки арендодателя",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Без входа: 401 с текстом ошибки\", () => {",
+                      "    pm.response.to.have.status(401);",
+                      "    const body = pm.response.json();",
+                      "    pm.expect(body.code).to.eql(\"not_authenticated\");",
+                      "    pm.expect(body.detail).to.be.a(\"string\").and.not.empty;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/bookings/incoming/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    "incoming",
+                    ""
+                  ]
+                },
+                "description": "Заявки видит арендодатель своего жилья.\n\nОтвет сайта: 401 `not_authenticated`, не 500."
+              }
             }
           ],
           "auth": {
@@ -691,17 +984,19 @@
         },
         {
           "name": "2 Вход",
-          "description": "Three demo people log in; the password is the same for all of them.",
+          "description": "Входят четыре демо-пользователя, пароль у всех один (`password`). Токен каждого записывается в переменную, а папка этого человека отдаёт его своим запросам: Authorization → Bearer Token, у запросов — Inherit auth from parent.",
           "item": [
             {
-              "name": "Вход: арендатор t1",
+              "name": "2.1 Арендатор t1",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Вход по почте и паролю: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});",
                       "if (pm.response.code === 200) {",
                       "    const tokens = pm.response.json();",
                       "    pm.collectionVariables.set(\"tenant_access\", tokens.access);",
@@ -726,7 +1021,7 @@
                     ""
                   ]
                 },
-                "description": "Login as t1@x.xx. The test script saves the access token into tenant_access: the folders of this person send it. More attempts in a minute than the login rate allows: 429, wait a minute.",
+                "description": "Арендатор t1: бронирует и пишет отзыв. Токен — в `tenant_access`.\n\nОтвет сайта: 200; больше попыток в минуту, чем разрешено, — 429.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\"email\": \"t1@x.xx\", \"password\": \"{{password}}\"}",
@@ -736,18 +1031,19 @@
                     }
                   }
                 }
-              },
-              "response": []
+              }
             },
             {
-              "name": "Вход: арендатор t2",
+              "name": "2.2 Арендатор t2",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Вход по почте и паролю: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});",
                       "if (pm.response.code === 200) {",
                       "    const tokens = pm.response.json();",
                       "    pm.collectionVariables.set(\"second_tenant_access\", tokens.access);",
@@ -770,7 +1066,7 @@
                     ""
                   ]
                 },
-                "description": "Login as t2@x.xx. The test script saves the access token into second_tenant_access: the folders of this person send it. More attempts in a minute than the login rate allows: 429, wait a minute.",
+                "description": "Арендатор t2: просит те же даты. Токен — в `second_tenant_access`.\n\nОтвет сайта: 200.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\"email\": \"t2@x.xx\", \"password\": \"{{password}}\"}",
@@ -780,23 +1076,22 @@
                     }
                   }
                 }
-              },
-              "response": []
+              }
             },
             {
-              "name": "Вход: арендодатель l1",
+              "name": "2.3 Арендодатель l1",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Вход по почте и паролю: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});",
                       "if (pm.response.code === 200) {",
                       "    const tokens = pm.response.json();",
                       "    pm.collectionVariables.set(\"landlord_access\", tokens.access);",
-                      "    pm.collectionVariables.set(\"access\", tokens.access);",
-                      "    pm.collectionVariables.set(\"refresh\", tokens.refresh);",
                       "}"
                     ]
                   }
@@ -816,7 +1111,7 @@
                     ""
                   ]
                 },
-                "description": "Login as l1@x.xx. The test script saves the access token into landlord_access: the folders of this person send it. More attempts in a minute than the login rate allows: 429, wait a minute.",
+                "description": "Арендодатель l1: подтверждает заявку и переводит объявление. Токен — в `landlord_access`.\n\nОтвет сайта: 200.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\"email\": \"l1@x.xx\", \"password\": \"{{password}}\"}",
@@ -826,8 +1121,52 @@
                     }
                   }
                 }
-              },
-              "response": []
+              }
+            },
+            {
+              "name": "2.4 Арендодатель l5",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Вход по почте и паролю: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code === 200) {",
+                      "    const tokens = pm.response.json();",
+                      "    pm.collectionVariables.set(\"showcase_access\", tokens.access);",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/auth/login/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "login",
+                    ""
+                  ]
+                },
+                "description": "Арендодатель l5: его объявление с отзывами и без броней. Токен — в `showcase_access`.\n\nОтвет сайта: 200.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"email\": \"l5@x.xx\", \"password\": \"{{password}}\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
             }
           ],
           "auth": {
@@ -835,20 +1174,116 @@
           }
         },
         {
-          "name": "3 Свободные даты",
-          "description": "The landlord l1 picks a listing in the catalog and its free dates.",
+          "name": "3 Чужая роль",
+          "description": "Токен есть, но роль не та: 403 с кодом и текстом ошибки.",
           "item": [
             {
-              "name": "Арендодатель: свои объявления",
+              "name": "3.1 Арендатор создаёт объявление",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Арендатору нельзя: 403\", () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    const body = pm.response.json();",
+                      "    pm.expect(body.code).to.eql(\"permission_denied\");",
+                      "    pm.expect(body.detail).to.be.a(\"string\").and.not.empty;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/listings/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "listings",
+                    ""
+                  ]
+                },
+                "description": "Объявления создаёт только арендодатель; права проверяются раньше данных.\n\nОтвет сайта: 403 `permission_denied`.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "3.2 Арендатор смотрит заявки гостей",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Арендатору нельзя: 403\", () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    const body = pm.response.json();",
+                      "    pm.expect(body.code).to.eql(\"permission_denied\");",
+                      "    pm.expect(body.detail).to.be.a(\"string\").and.not.empty;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/bookings/incoming/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    "incoming",
+                    ""
+                  ]
+                },
+                "description": "Заявки гостей видит только арендодатель.\n\nОтвет сайта: 403 `permission_denied`."
+              }
+            }
+          ],
+          "auth": {
+            "type": "bearer",
+            "bearer": [
+              {
+                "key": "token",
+                "value": "{{tenant_access}}",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "name": "4 Свободные даты",
+          "description": "Арендодатель l1 берёт своё объявление из каталога и находит свободные даты.",
+          "item": [
+            {
+              "name": "4.1 Свои объявления",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Свои объявления: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});",
                       "const shown = pm.response.json().results.filter((listing) => listing.is_active);",
-                      "pm.test(\"l1 has a listing in the catalog\", () => pm.expect(shown.length).to.be.above(0));",
+                      "pm.test(\"У l1 есть объявление в каталоге\", () => pm.expect(shown.length).to.be.above(0));",
                       "if (shown.length) { pm.collectionVariables.set(\"listing_pk\", shown[0].id); }"
                     ]
                   }
@@ -874,26 +1309,27 @@
                     }
                   ]
                 },
-                "description": "The listings of l1, hidden ones too. The test saves the first shown one into listing_pk."
-              },
-              "response": []
+                "description": "Объявления l1, скрытые тоже. Первое показанное в каталоге — в `listing_pk`.\n\nОтвет сайта: 200."
+              }
             },
             {
-              "name": "Арендодатель: брони объявления",
+              "name": "4.2 Брони объявления",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Брони объявления: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});",
                       "const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);",
                       "const ends = pm.response.json().results.map((booking) => booking.end_date);",
                       "const start = [day(150), ...ends].sort().pop();",
                       "const end = new Date(Date.parse(start) + 3 * 86400000).toISOString().slice(0, 10);",
                       "pm.collectionVariables.set(\"free_start\", start);",
                       "pm.collectionVariables.set(\"free_end\", end);",
-                      "pm.test(\"free dates: \" + start + \" - \" + end, () => pm.expect(start).to.be.a(\"string\"));"
+                      "pm.test(\"Свободные даты: \" + start + \" — \" + end, () => pm.expect(start).to.be.a(\"string\"));"
                     ]
                   }
                 }
@@ -926,9 +1362,8 @@
                     }
                   ]
                 },
-                "description": "The waiting and confirmed bookings of the listing. The test puts free_start after the last of them and at least 150 days ahead (seed fills 120 days ahead), free_end 3 nights later."
-              },
-              "response": []
+                "description": "Заявки и подтверждённые брони объявления. Скрипт ставит `free_start` после последней из них и не раньше чем через 150 дней (seed заполняет на 120 дней вперёд), `free_end` — на 3 ночи позже.\n\nОтвет сайта: 200."
+              }
             }
           ],
           "auth": {
@@ -943,11 +1378,11 @@
           }
         },
         {
-          "name": "4 Бронь",
-          "description": "The tenant t1: two wrong requests, then a good one.",
+          "name": "5 Бронь",
+          "description": "Арендатор t1: две неверные заявки, затем верная.",
           "item": [
             {
-              "name": "Бронь: заезд вчера",
+              "name": "5.1 Заезд вчера",
               "event": [
                 {
                   "listen": "prerequest",
@@ -965,9 +1400,11 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
-                      "pm.test(\"code is invalid\", () => pm.expect(pm.response.json().code).to.eql(\"invalid\"));",
-                      "pm.test(\"the start date is wrong\", () => pm.expect(pm.response.json().fields).to.have.property(\"start_date\"));"
+                      "pm.test(\"Заезд в прошлом: 400\", () => {",
+                      "    pm.response.to.have.status(400);",
+                      "    pm.expect(pm.response.json().code).to.eql(\"invalid\");",
+                      "    pm.expect(pm.response.json().fields).to.have.property(\"start_date\");",
+                      "});"
                     ]
                   }
                 }
@@ -985,7 +1422,7 @@
                     ""
                   ]
                 },
-                "description": "Check-in in the past: 400 invalid with fields.start_date; nothing is created.",
+                "description": "Дата заезда в прошлом: ничего не создаётся.\n\nОтвет сайта: 400 `invalid`, ошибка в поле `start_date`.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\"listing\": \"{{listing_pk}}\", \"start_date\": \"{{start_date}}\", \"end_date\": \"{{end_date}}\", \"guests\": 1}",
@@ -995,11 +1432,10 @@
                     }
                   }
                 }
-              },
-              "response": []
+              }
             },
             {
-              "name": "Бронь: заезд через 100 лет",
+              "name": "5.2 Заезд через 100 лет",
               "event": [
                 {
                   "listen": "prerequest",
@@ -1017,9 +1453,11 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
-                      "pm.test(\"code is invalid\", () => pm.expect(pm.response.json().code).to.eql(\"invalid\"));",
-                      "pm.test(\"the start date is wrong\", () => pm.expect(pm.response.json().fields).to.have.property(\"start_date\"));"
+                      "pm.test(\"Слишком далеко вперёд: 400\", () => {",
+                      "    pm.response.to.have.status(400);",
+                      "    pm.expect(pm.response.json().code).to.eql(\"invalid\");",
+                      "    pm.expect(pm.response.json().fields).to.have.property(\"start_date\");",
+                      "});"
                     ]
                   }
                 }
@@ -1037,7 +1475,7 @@
                     ""
                   ]
                 },
-                "description": "Check-in further ahead than MAX_DAYS_AHEAD: 400 invalid with fields.start_date.",
+                "description": "Заезд дальше, чем `MAX_DAYS_AHEAD` дней вперёд.\n\nОтвет сайта: 400 `invalid`, ошибка в поле `start_date`.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\"listing\": \"{{listing_pk}}\", \"start_date\": \"{{start_date}}\", \"end_date\": \"{{end_date}}\", \"guests\": 1}",
@@ -1047,20 +1485,21 @@
                     }
                   }
                 }
-              },
-              "response": []
+              }
             },
             {
-              "name": "Бронь: свободные даты",
+              "name": "5.3 Свободные даты",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                      "pm.test(\"Заявка создана: 201\", () => {",
+                      "    pm.response.to.have.status(201);",
+                      "});",
                       "if (pm.response.code === 201) {",
-                      "    pm.test(\"the request waits\", () => pm.expect(pm.response.json().status).to.eql(\"pending\"));",
+                      "    pm.test(\"Заявка ждёт ответа\", () => pm.expect(pm.response.json().status).to.eql(\"pending\"));",
                       "    pm.collectionVariables.set(\"booking_pk\", pm.response.json().id);",
                       "}"
                     ]
@@ -1080,7 +1519,7 @@
                     ""
                   ]
                 },
-                "description": "A request on free_start - free_end: 201, status pending. The test saves it into booking_pk.",
+                "description": "Заявка на `free_start` — `free_end`: ждёт ответа владельца. id — в `booking_pk`.\n\nОтвет сайта: 201, статус `pending`.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\"listing\": \"{{listing_pk}}\", \"start_date\": \"{{free_start}}\", \"end_date\": \"{{free_end}}\", \"guests\": 1}",
@@ -1090,8 +1529,7 @@
                     }
                   }
                 }
-              },
-              "response": []
+              }
             }
           ],
           "auth": {
@@ -1106,19 +1544,23 @@
           }
         },
         {
-          "name": "5 Занятые даты",
-          "description": "The tenant t2 asks for the same dates.",
+          "name": "6 Занятые даты",
+          "description": "Арендатор t2 просит те же даты.",
           "item": [
             {
-              "name": "Бронь t2 на те же даты",
+              "name": "6.1 Бронь t2 на те же даты",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
-                      "pm.test(\"code is dates_unavailable\", () => pm.expect(pm.response.json().code).to.eql(\"dates_unavailable\"));"
+                      "pm.test(\"Даты заняты: 409\", () => {",
+                      "    pm.response.to.have.status(409);",
+                      "    const body = pm.response.json();",
+                      "    pm.expect(body.code).to.eql(\"dates_unavailable\");",
+                      "    pm.expect(body.detail).to.be.a(\"string\").and.not.empty;",
+                      "});"
                     ]
                   }
                 }
@@ -1136,7 +1578,7 @@
                     ""
                   ]
                 },
-                "description": "A waiting request holds its dates: the second one gets 409 dates_unavailable at once and does not wait for the landlord.",
+                "description": "Ждущая заявка уже держит свои даты: вторая получает отказ сразу, не дожидаясь владельца.\n\nОтвет сайта: 409 `dates_unavailable`.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\"listing\": \"{{listing_pk}}\", \"start_date\": \"{{free_start}}\", \"end_date\": \"{{free_end}}\", \"guests\": 1}",
@@ -1146,8 +1588,7 @@
                     }
                   }
                 }
-              },
-              "response": []
+              }
             }
           ],
           "auth": {
@@ -1162,19 +1603,21 @@
           }
         },
         {
-          "name": "6 Подтверждение",
-          "description": "The landlord l1 confirms the request of t1.",
+          "name": "7 Подтверждение",
+          "description": "Арендодатель l1 подтверждает заявку t1.",
           "item": [
             {
-              "name": "Арендодатель подтверждает",
+              "name": "7.1 Арендодатель подтверждает",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                      "pm.test(\"the booking is confirmed\", () => pm.expect(pm.response.json().status).to.eql(\"confirmed\"));"
+                      "pm.test(\"Бронь подтверждена: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().status).to.eql(\"confirmed\");",
+                      "});"
                     ]
                   }
                 }
@@ -1194,9 +1637,8 @@
                     ""
                   ]
                 },
-                "description": "200, status confirmed; the tenant gets a mail."
-              },
-              "response": []
+                "description": "Арендатору уходит письмо (на демо-адрес — только в журнал сайта).\n\nОтвет сайта: 200, статус `confirmed`."
+              }
             }
           ],
           "auth": {
@@ -1211,20 +1653,22 @@
           }
         },
         {
-          "name": "7 Отзыв",
-          "description": "The tenant t1 reviews a completed stay.",
+          "name": "8 Отзыв",
+          "description": "Арендатор t1 пишет отзыв о завершённом проживании.",
           "item": [
             {
-              "name": "Арендатор: завершённые брони",
+              "name": "8.1 Завершённые брони",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Завершённые брони: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});",
                       "const open = pm.response.json().results.filter((booking) => booking.can_review);",
-                      "pm.test(\"a completed stay without a review (none: load a new demo set)\", () => pm.expect(open.length).to.be.above(0));",
+                      "pm.test(\"Есть проживание без отзыва (нет — rental-demo.cmd)\", () => pm.expect(open.length).to.be.above(0));",
                       "if (open.length) { pm.collectionVariables.set(\"review_booking_pk\", open[0].id); }"
                     ]
                   }
@@ -1249,19 +1693,20 @@
                     }
                   ]
                 },
-                "description": "The completed stays of t1. The test takes the first one with can_review into review_booking_pk; none left: load a new demo set."
-              },
-              "response": []
+                "description": "Завершённые проживания t1. Первое, о котором можно написать отзыв (`can_review`), — в `review_booking_pk`. Таких не осталось — rental-demo.cmd.\n\nОтвет сайта: 200."
+              }
             },
             {
-              "name": "Арендатор пишет отзыв",
+              "name": "8.2 Арендатор пишет отзыв",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                      "pm.test(\"Отзыв создан: 201\", () => {",
+                      "    pm.response.to.have.status(201);",
+                      "});",
                       "if (pm.response.code === 201) { pm.collectionVariables.set(\"review_pk\", pm.response.json().id); }"
                     ]
                   }
@@ -1280,18 +1725,17 @@
                     ""
                   ]
                 },
-                "description": "A review of the stay in review_booking_pk: 201. The test saves it into review_pk.",
+                "description": "Отзыв о проживании из `review_booking_pk`. id — в `review_pk`.\n\nОтвет сайта: 201.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\"booking\": \"{{review_booking_pk}}\", \"rating\": 5, \"comment\": \"Quiet and clean.\"}",
+                  "raw": "{\n  \"booking\": \"{{review_booking_pk}}\",\n  \"rating\": 5,\n  \"comment\": \"Тихо и чисто.\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
                 }
-              },
-              "response": []
+              }
             }
           ],
           "auth": {
@@ -1304,15 +1748,645 @@
               }
             ]
           }
+        },
+        {
+          "name": "9 Переводы",
+          "description": "Арендодатель l1 пишет свой перевод объявления на английский и немецкий; карточка на каждом языке показывает свой текст. Перевод владельца ИИ больше не трогает.",
+          "item": [
+            {
+              "name": "9.1 Перевод на русский",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"На язык оригинала нельзя: 400\", () => {",
+                      "    pm.response.to.have.status(400);",
+                      "    pm.expect(pm.response.json().code).to.eql(\"invalid\");",
+                      "    pm.expect(pm.response.json().fields).to.have.property(\"language\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PUT",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/listings/{{listing_pk}}/translations/ru/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "listings",
+                    "{{listing_pk}}",
+                    "translations",
+                    "ru",
+                    ""
+                  ]
+                },
+                "description": "Русский — язык оригинала: его меняют в самом объявлении.\n\nОтвет сайта: 400 `invalid`, ошибка в поле `language`.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Тихая квартира\",\n  \"description\": \"Текст владельца.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "9.2 Перевод на английский",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Перевод на английский записан: 200 или 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PUT",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/listings/{{listing_pk}}/translations/en/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "listings",
+                    "{{listing_pk}}",
+                    "translations",
+                    "en",
+                    ""
+                  ]
+                },
+                "description": "Первый текст на языке — 201, замена машинного или прежнего — 200.\n\nОтвет сайта: 200 или 201.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Quiet flat for the defence\",\n  \"description\": \"The owner's own English text.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "9.3 Перевод на немецкий",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Перевод на немецкий записан: 200 или 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PUT",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/listings/{{listing_pk}}/translations/de/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "listings",
+                    "{{listing_pk}}",
+                    "translations",
+                    "de",
+                    ""
+                  ]
+                },
+                "description": "То же на немецком.\n\nОтвет сайта: 200 или 201.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Ruhige Wohnung zur Verteidigung\",\n  \"description\": \"Der eigene deutsche Text des Eigentümers.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "9.4 Карточка на английском",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.request.headers.upsert({ key: \"Accept-Language\", value: \"en\" });"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Карточка на английском: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().title).to.eql(\"Quiet flat for the defence\");",
+                      "    pm.expect(pm.response.json().is_machine_translated).to.eql(false);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/listings/{{listing_pk}}/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "listings",
+                    "{{listing_pk}}",
+                    ""
+                  ]
+                },
+                "description": "Запрос с `Accept-Language: en` (скрипт до запроса): название — из перевода владельца, `is_machine_translated: false`.\n\nОтвет сайта: 200.",
+                "auth": {
+                  "type": "noauth"
+                }
+              }
+            },
+            {
+              "name": "9.5 Карточка на немецком",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.request.headers.upsert({ key: \"Accept-Language\", value: \"de\" });"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Карточка на немецком: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().title).to.eql(\"Ruhige Wohnung zur Verteidigung\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/listings/{{listing_pk}}/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "listings",
+                    "{{listing_pk}}",
+                    ""
+                  ]
+                },
+                "description": "То же с `Accept-Language: de`.\n\nОтвет сайта: 200.",
+                "auth": {
+                  "type": "noauth"
+                }
+              }
+            },
+            {
+              "name": "9.6 Карточка на русском",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.request.headers.upsert({ key: \"Accept-Language\", value: \"ru\" });"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Карточка на русском — оригинал: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().title).to.not.eql(\"Quiet flat for the defence\");",
+                      "    pm.expect(pm.response.json().title).to.not.eql(\"Ruhige Wohnung zur Verteidigung\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/listings/{{listing_pk}}/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "listings",
+                    "{{listing_pk}}",
+                    ""
+                  ]
+                },
+                "description": "С `Accept-Language: ru` — оригинал.\n\nОтвет сайта: 200.",
+                "auth": {
+                  "type": "noauth"
+                }
+              }
+            }
+          ],
+          "auth": {
+            "type": "bearer",
+            "bearer": [
+              {
+                "key": "token",
+                "value": "{{landlord_access}}",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "name": "10 Отзыв не спрятать",
+          "description": "Арендодатель l5 удаляет объявление с плохим отзывом и создаёт его заново по тому же адресу: отзывы на месте.",
+          "item": [
+            {
+              "name": "10.1 Брони объявлений l5",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Брони объявлений l5: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});",
+                      "",
+                      "const busy = pm.response.json().results.map((booking) => booking.listing);",
+                      "pm.collectionVariables.set(\"busy_listings\", JSON.stringify(busy));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/bookings/incoming/?state=active&page_size=100",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    "incoming",
+                    ""
+                  ],
+                  "query": [
+                    {
+                      "key": "state",
+                      "value": "active"
+                    },
+                    {
+                      "key": "page_size",
+                      "value": "100"
+                    }
+                  ]
+                },
+                "description": "Заявки и подтверждённые брони объявлений l5: объявление с ними удалить нельзя.\n\nОтвет сайта: 200."
+              }
+            },
+            {
+              "name": "10.2 Объявление с отзывами и без броней",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Свои объявления: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});",
+                      "",
+                      "const busy = JSON.parse(pm.collectionVariables.get(\"busy_listings\") || \"[]\");",
+                      "const found = pm.response.json().results.find(",
+                      "    (listing) => listing.is_active && listing.reviews_count > 0 && !busy.includes(listing.id));",
+                      "pm.test(\"У l5 есть объявление с отзывами и без броней впереди\", () => pm.expect(found).to.be.an(\"object\"));",
+                      "if (found) {",
+                      "    pm.collectionVariables.set(\"showcase_pk\", found.id);",
+                      "    pm.collectionVariables.set(\"showcase_reviews\", found.reviews_count);",
+                      "    pm.collectionVariables.set(\"showcase_listing\", JSON.stringify(found));",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/listings/my/?page_size=50",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "listings",
+                    "my",
+                    ""
+                  ],
+                  "query": [
+                    {
+                      "key": "page_size",
+                      "value": "50"
+                    }
+                  ]
+                },
+                "description": "Из объявлений l5 берём показанное в каталоге, с отзывами и без броней впереди. Такое создаёт seed; после прошлого запуска это то же объявление, созданное заново.\n\nОтвет сайта: 200."
+              }
+            },
+            {
+              "name": "10.3 Его отзывы",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Отзывы объявления: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});",
+                      "",
+                      "const reviews = pm.response.json().results;",
+                      "pm.test(\"Среди отзывов есть плохой (1 или 2 звезды)\", () => {",
+                      "    pm.expect(reviews.some((review) => review.rating <= 2)).to.eql(true);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/listings/{{showcase_pk}}/reviews/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "listings",
+                    "{{showcase_pk}}",
+                    "reviews",
+                    ""
+                  ]
+                },
+                "description": "Отзывы объявления, среди них плохой. Их видит любой, и без входа.\n\nОтвет сайта: 200.",
+                "auth": {
+                  "type": "noauth"
+                }
+              }
+            },
+            {
+              "name": "10.4 Город и район его адреса",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Города и районы: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});",
+                      "",
+                      "const listing = JSON.parse(pm.collectionVariables.get(\"showcase_listing\"));",
+                      "const city = pm.response.json().find((item) => item.name === listing.address.city);",
+                      "const district = city && city.districts.find((item) => item.name === listing.address.district);",
+                      "pm.test(\"Город адреса найден\", () => pm.expect(city).to.be.an(\"object\"));",
+                      "pm.collectionVariables.set(\"showcase_body\", JSON.stringify({",
+                      "    title: listing.title, description: listing.description, price: listing.price, rooms: listing.rooms,",
+                      "    max_guests: listing.max_guests, housing_type: listing.housing_type,",
+                      "    address: {",
+                      "        city: city ? city.id : null, district: district ? district.id : null, street: listing.address.street,",
+                      "        house_number: listing.address.house_number, apartment: listing.address.apartment,",
+                      "        postal_code: listing.address.postal_code,",
+                      "    },",
+                      "}));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/locations/cities/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "locations",
+                    "cities",
+                    ""
+                  ]
+                },
+                "description": "id города и района адреса: новое объявление создаётся по тому же адресу.\n\nОтвет сайта: 200.",
+                "auth": {
+                  "type": "noauth"
+                }
+              }
+            },
+            {
+              "name": "10.5 Владелец удаляет объявление",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Объявление удалено: 204\", () => {",
+                      "    pm.response.to.have.status(204);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/listings/{{showcase_pk}}/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "listings",
+                    "{{showcase_pk}}",
+                    ""
+                  ]
+                },
+                "description": "Броней впереди нет — удалить можно. Объявление уходит из каталога, строка в базе остаётся (мягкое удаление).\n\nОтвет сайта: 204."
+              }
+            },
+            {
+              "name": "10.6 Удалённое никто не видит",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Удалённого объявления нет: 404\", () => {",
+                      "    pm.response.to.have.status(404);",
+                      "    const body = pm.response.json();",
+                      "    pm.expect(body.code).to.eql(\"listing_not_found\");",
+                      "    pm.expect(body.detail).to.be.a(\"string\").and.not.empty;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/listings/{{showcase_pk}}/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "listings",
+                    "{{showcase_pk}}",
+                    ""
+                  ]
+                },
+                "description": "Удалённое объявление — как несуществующее.\n\nОтвет сайта: 404 `listing_not_found`.",
+                "auth": {
+                  "type": "noauth"
+                }
+              }
+            },
+            {
+              "name": "10.7 То же объявление заново",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Объявление создано заново: 201\", () => {",
+                      "    pm.response.to.have.status(201);",
+                      "});",
+                      "if (pm.response.code === 201) { pm.collectionVariables.set(\"showcase_pk\", pm.response.json().id); }"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/listings/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "listings",
+                    ""
+                  ]
+                },
+                "description": "Владелец создаёт объявление по тому же адресу. Адрес освободился, поэтому 201, а не 409 `address_taken`.\n\nОтвет сайта: 201.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{{showcase_body}}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "10.8 Отзывы остались",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Отзывы нового объявления: 200\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});",
+                      "",
+                      "const page = pm.response.json();",
+                      "pm.test(\"Отзывы прежнего объявления на месте\", () => {",
+                      "    pm.expect(page.count).to.eql(Number(pm.collectionVariables.get(\"showcase_reviews\")));",
+                      "    pm.expect(page.results.every((review) => review.previous_listing === true)).to.eql(true);",
+                      "    pm.expect(page.results.some((review) => review.rating <= 2)).to.eql(true);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/listings/{{showcase_pk}}/reviews/",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "listings",
+                    "{{showcase_pk}}",
+                    "reviews",
+                    ""
+                  ]
+                },
+                "description": "Отзывы принадлежат паре «полный адрес + владелец», а не объявлению: удалив его, владелец плохой отзыв не спрячет. Отзывы прежнего объявления отмечены `previous_listing: true`. У другого владельца по тому же адресу отзывы начались бы с нуля.\n\nОтвет сайта: 200.",
+                "auth": {
+                  "type": "noauth"
+                }
+              }
+            }
+          ],
+          "auth": {
+            "type": "bearer",
+            "bearer": [
+              {
+                "key": "token",
+                "value": "{{showcase_access}}",
+                "type": "string"
+              }
+            ]
+          }
         }
-      ],
-      "auth": {
-        "type": "noauth"
-      }
+      ]
     },
     {
       "name": "Справочник",
-      "description": "The other requests: send them after login or login (landlord); they use access.",
+      "description": "Остальные запросы: отправляйте после login или login (landlord), они берут `access`.",
       "item": [
         {
           "name": "health",
@@ -1332,7 +2406,7 @@
                 ""
               ]
             },
-            "description": "Server and database status. 200 when both respond, 503 when the database is unavailable."
+            "description": "Состояние сервера и базы: 200, когда отвечают оба; 503, когда база недоступна."
           },
           "response": []
         },
@@ -1365,7 +2439,7 @@
                 }
               ]
             },
-            "description": "Public listings in pages: count, next, previous, results. Copy an id into the listing_pk variable."
+            "description": "Объявления каталога по страницам: count, next, previous, results. id можно скопировать в `listing_pk`."
           },
           "response": []
         },
@@ -1388,7 +2462,7 @@
                 ""
               ]
             },
-            "description": "One public listing; address.latitude and address.longitude are null until Nominatim finds the address. A hidden, deleted or unknown one is 404 listing_not_found."
+            "description": "Одно объявление каталога; `address.latitude` и `address.longitude` пустые, пока Nominatim не нашёл адрес. Скрытое, удалённое или неизвестное — 404 `listing_not_found`."
           },
           "response": []
         },
@@ -1420,7 +2494,7 @@
                 ""
               ]
             },
-            "description": "A new user, the password twice. 202 with one sentence, no profile and no tokens, for a free, an unconfirmed and a confirmed email alike. A free email gets a mail with the link <site>/#/confirm-email?token=<token>: send the token with confirm-email, then log in. Registering again on an unconfirmed email replaces the names, the password and the role and voids the old links; a confirmed email changes nothing, its owner gets a link to a new password. More registrations in a minute from one address than the register rate of DEFAULT_THROTTLE_RATES allows: 429, for any email."
+            "description": "Новый пользователь, пароль дважды. 202 с одной фразой, без профиля и токенов, — одинаково для свободной, неподтверждённой и подтверждённой почты. На свободную почту уходит письмо со ссылкой <сайт>/#/confirm-email?token=<токен>: токен — в confirm-email, затем вход. Повторная регистрация на неподтверждённую почту заменяет имя, пароль и роль; подтверждённая почта ничего не меняет, её владельцу приходит ссылка на новый пароль. Больше регистраций в минуту с одного адреса, чем разрешает `DEFAULT_THROTTLE_RATES`, — 429."
           },
           "response": []
         },
@@ -1434,7 +2508,7 @@
                 "exec": [
                   "// Without a token from a mail the site answers 400.",
                   "const expected = pm.collectionVariables.get(\"confirm_token\") ? 200 : 400;",
-                  "pm.test(\"status is \" + expected, () => pm.response.to.have.status(expected));"
+                  "pm.test(\"Ответ \" + expected, () => pm.response.to.have.status(expected));"
                 ]
               }
             }
@@ -1465,7 +2539,7 @@
                 ""
               ]
             },
-            "description": "Confirms the email of register: the token of the mail link (variable confirm_token) and the password of the registration. 200, then login works. A wrong, foreign, expired or used token and a wrong password: 400 invalid_token. The link works once and lives EMAIL_CONFIRMATION_HOURS hours. No mail server (SMTP_HOST empty): Django prints the mail to its console, the runserver window or docker compose logs web, as quoted-printable: =3D is the sign =, a = at the end of a line is a line break; join the lines of the link without it and take what follows token=3D."
+            "description": "Подтверждение почты: токен из ссылки письма (`confirm_token`) и пароль регистрации. 200 — после этого вход работает. Неверный, чужой, просроченный или использованный токен и неверный пароль — 400 `invalid_token`. Ссылка одноразовая и живёт `EMAIL_CONFIRMATION_HOURS` часов. Без почтового сервера (`SMTP_HOST` пуст) Django печатает письмо в консоль (окно runserver или `docker compose logs web`) в quoted-printable: =3D — это знак =, = в конце строки — перенос; склейте строки ссылки и возьмите то, что после token=3D."
           },
           "response": []
         },
@@ -1477,7 +2551,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 202\", () => pm.response.to.have.status(202));"
+                  "pm.test(\"Ответ 202\", () => pm.response.to.have.status(202));"
                 ]
               }
             }
@@ -1508,7 +2582,7 @@
                 ""
               ]
             },
-            "description": "Forgot the password: 202 for any email. The owner of the email, unless the account is turned off, gets a mail with the link <site>/#/new-password?token=<token>; it works once and lives PASSWORD_RESET_MINUTES minutes. More requests in a minute from one address than the password_reset rate of DEFAULT_THROTTLE_RATES allows (the rate is shared with password-reset confirm): 429."
+            "description": "Забыли пароль: 202 для любой почты. Владелец почты, если аккаунт не выключен, получает письмо со ссылкой <сайт>/#/new-password?token=<токен>; она одноразовая и живёт `PASSWORD_RESET_MINUTES` минут. Больше запросов в минуту с одного адреса, чем разрешает `DEFAULT_THROTTLE_RATES` (лимит общий с password-reset confirm), — 429."
           },
           "response": []
         },
@@ -1522,7 +2596,7 @@
                 "exec": [
                   "// Without a token from a mail the site answers 400.",
                   "const expected = pm.collectionVariables.get(\"reset_token\") ? 200 : 400;",
-                  "pm.test(\"status is \" + expected, () => pm.response.to.have.status(expected));"
+                  "pm.test(\"Ответ \" + expected, () => pm.response.to.have.status(expected));"
                 ]
               }
             }
@@ -1554,7 +2628,7 @@
                 ""
               ]
             },
-            "description": "Sets the new password: the token of the mail link (variable reset_token) and the password twice, checked as at registration. 200: the password is changed, the email is confirmed, every refresh token of the user is revoked. A wrong, foreign, expired or used token: 400 invalid_token. No mail server (SMTP_HOST empty): Django prints the mail to its console, the runserver window or docker compose logs web, as quoted-printable: =3D is the sign =, a = at the end of a line is a line break; join the lines of the link without it and take what follows token=3D."
+            "description": "Новый пароль: токен из ссылки (`reset_token`) и пароль дважды, проверяется как при регистрации. 200 — пароль сменён, почта подтверждена, все refresh-токены отозваны. Неверный, чужой, просроченный или использованный токен — 400 `invalid_token`. Без почтового сервера письмо — в консоли Django, как у confirm-email."
           },
           "response": []
         },
@@ -1601,7 +2675,7 @@
                 ""
               ]
             },
-            "description": "A new pair; the old refresh token goes to the blacklist, so the test script saves the new one."
+            "description": "Новая пара токенов; старый refresh попадает в чёрный список, поэтому скрипт сохраняет новый."
           },
           "response": []
         },
@@ -1621,7 +2695,7 @@
                 ""
               ]
             },
-            "description": "The profile of the logged-in user; is_landlord tells whether they may add listings. Without a token 401 not_authenticated."
+            "description": "Профиль вошедшего; `is_landlord` — может ли он добавлять объявления. Без токена — 401 `not_authenticated`."
           },
           "response": []
         },
@@ -1650,7 +2724,7 @@
                 ""
               ]
             },
-            "description": "Only the first and last name change; the email in the body, groups and other keys are ignored."
+            "description": "Меняются только имя и фамилия; почта в теле, группы и другие ключи не учитываются."
           },
           "response": []
         },
@@ -1670,7 +2744,7 @@
                 ""
               ]
             },
-            "description": "A tenant becomes a landlord too: 200 with the profile. Without login 401, without the tenant role 403."
+            "description": "Арендатор становится ещё и арендодателем: 200 с профилем. Без входа — 401, без роли арендатора — 403."
           },
           "response": []
         },
@@ -1702,7 +2776,7 @@
                 ""
               ]
             },
-            "description": "Logout: 204, the refresh token goes to the blacklist."
+            "description": "Выход: 204, refresh-токен попадает в чёрный список."
           },
           "response": []
         },
@@ -1731,7 +2805,7 @@
                 ""
               ]
             },
-            "description": "The owner changes the listing; is_active false hides it from the catalog. The address does not change. Another landlord's public listing: 403, a hidden one: 404. PUT is 405."
+            "description": "Владелец меняет объявление; `is_active: false` убирает его из каталога, ждущие заявки отклоняются. Адрес не меняется. Чужое показанное объявление — 403, чужое скрытое — 404. PUT — 405."
           },
           "response": []
         },
@@ -1751,7 +2825,7 @@
                 ""
               ]
             },
-            "description": "All live listings of the landlord in pages, hidden ones too. A tenant: 403."
+            "description": "Все действующие объявления арендодателя по страницам, скрытые тоже. Арендатор — 403."
           },
           "response": []
         },
@@ -1771,7 +2845,7 @@
                 ""
               ]
             },
-            "description": "The owner deletes the listing softly: 204. It leaves the catalog and my listings; only the admin can restore it."
+            "description": "Владелец удаляет объявление (мягко): 204. Оно уходит из каталога и из «моих»; вернуть его может только администратор. С бронями впереди — 409 `listing_has_bookings`."
           },
           "response": []
         },
@@ -1846,7 +2920,7 @@
                 }
               ]
             },
-            "description": "The catalog with filters, search and ordering; untick a parameter in Params to switch it off. A wrong value, an unknown ordering or min above max: 400 invalid with the parameter under fields."
+            "description": "Каталог с фильтрами, поиском и сортировкой; снимите галочку параметра в Params, чтобы его выключить. Неверное значение, неизвестная сортировка или min больше max — 400 `invalid`, параметр — в `fields`."
           },
           "response": []
         },
@@ -1872,7 +2946,7 @@
                 }
               ]
             },
-            "description": "My bookings as a tenant in pages, the latest check-in first; can_review tells whether reviews/ accepts a new review of the stay now, can_cancel whether cancel/ still accepts the cancellation."
+            "description": "Мои брони как арендатора по страницам, сначала последний заезд; `can_review` — примет ли reviews/ отзыв сейчас, `can_cancel` — можно ли ещё отменить."
           },
           "response": []
         },
@@ -1900,7 +2974,7 @@
                 }
               ]
             },
-            "description": "Bookings of my listings (after login (landlord)) in pages; ?state= as in bookings mine, ?listing= leaves one listing. A tenant without the landlord role: 403."
+            "description": "Брони моих объявлений (после login (landlord)) по страницам; `?state=` — как в bookings mine, `?listing=` оставляет одно объявление. Арендатор без роли арендодателя — 403."
           },
           "response": []
         },
@@ -1920,7 +2994,7 @@
                 ""
               ]
             },
-            "description": "One booking for its tenant or the landlord of its listing: night price, nights, sum, cancellation. Anyone else 403 not_your_booking, unknown id 404 booking_not_found."
+            "description": "Одна бронь для её арендатора или владельца жилья: цена за ночь, ночи, сумма, отмена. Остальным — 403 `not_your_booking`, неизвестный id — 404 `booking_not_found`."
           },
           "response": []
         },
@@ -1941,7 +3015,7 @@
                 ""
               ]
             },
-            "description": "The landlord of the listing (after login (landlord)) rejects the pending request in booking_pk. Another status 409 invalid_status_transition."
+            "description": "Арендодатель (после login (landlord)) отклоняет заявку из `booking_pk`. Другой статус — 409 `invalid_status_transition`."
           },
           "response": []
         },
@@ -1971,7 +3045,7 @@
                 ""
               ]
             },
-            "description": "A side of the booking cancels it. The tenant: pending or confirmed, at least CANCELLATION_DEADLINE_DAYS days before check-in, the reason may be empty. The landlord: only confirmed, before the check-in day, the reason is required (400 cancellation_reason_required). Too late 409 cancellation_deadline_passed."
+            "description": "Отмена брони одной из сторон. Арендатор: заявку или подтверждённую, не позже чем за `CANCELLATION_DEADLINE_DAYS` дней до заезда, причина может быть пустой. Арендодатель: только подтверждённую, до дня заезда, причина обязательна (400 `cancellation_reason_required`). Поздно — 409 `cancellation_deadline_passed`."
           },
           "response": []
         },
@@ -2000,7 +3074,7 @@
                 ""
               ]
             },
-            "description": "The author edits the review once, within REVIEW_WINDOW_DAYS days after check-out. A second edit, or an edit after a deleted review of the same booking, 409 review_edit_not_allowed; another tenant 403 not_your_review."
+            "description": "Автор правит отзыв один раз, в течение `REVIEW_WINDOW_DAYS` дней после выезда. Вторая правка или правка после удалённого отзыва о той же брони — 409 `review_edit_not_allowed`; чужой арендатор — 403 `not_your_review`."
           },
           "response": []
         },
@@ -2020,7 +3094,7 @@
                 ""
               ]
             },
-            "description": "The author deletes the review softly, once per booking, within REVIEW_WINDOW_DAYS days after check-out: 204. After that a new review may be written, but it can be neither edited nor deleted."
+            "description": "Автор удаляет отзыв (мягко) один раз на бронь, в течение `REVIEW_WINDOW_DAYS` дней после выезда: 204. После этого можно написать новый, но его нельзя ни править, ни удалить."
           },
           "response": []
         },
@@ -2044,7 +3118,7 @@
                 ""
               ]
             },
-            "description": "Reviews of the listing in pages, open to everyone: those of earlier listings of the same full address and owner too, marked previous_listing: true."
+            "description": "Отзывы объявления по страницам, открыты всем: и отзывы прежних объявлений того же полного адреса и владельца, с пометкой `previous_listing: true`."
           },
           "response": []
         },
@@ -2056,7 +3130,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Ответ 201\", () => pm.response.to.have.status(201));",
                   "if (pm.response.code === 201) {",
                   "    pm.collectionVariables.set(\"photo_pk\", pm.response.json().id);",
                   "}"
@@ -2079,7 +3153,7 @@
                 ""
               ]
             },
-            "description": "The owner adds a photo to the listing from listing_pk: pick a picture in one of PHOTO_FORMATS (apps/listings/constants) in the image field of Body > form-data. 201 with id, url and position; a wrong file is 400 with the text under fields.image; another landlord's listing 403. The test script saves the id into photo_pk.",
+            "description": "Владелец добавляет фото к объявлению из `listing_pk`: картинку одного из форматов `PHOTO_FORMATS` (apps/listings/constants) — в поле image во вкладке Body → form-data. 201 с id, url и position; неверный файл — 400, текст в `fields.image`; чужое объявление — 403. Скрипт сохраняет id в `photo_pk`.",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -2111,7 +3185,7 @@
                 ""
               ]
             },
-            "description": "The owner deletes the photo from photo_pk with its file: 204. A photo the listing does not have: 404 photo_not_found."
+            "description": "Владелец удаляет фото из `photo_pk` вместе с файлом: 204. Такого фото у объявления нет — 404 `photo_not_found`."
           },
           "response": []
         },
@@ -2132,7 +3206,7 @@
                 ""
               ]
             },
-            "description": "The owner reads the translations of the listing: language, title, description, is_machine. Another landlord's listing: 403."
+            "description": "Владелец читает переводы объявления: language, title, description, is_machine. Чужое объявление — 403."
           },
           "response": []
         },
@@ -2163,7 +3237,7 @@
                 ""
               ]
             },
-            "description": "The owner writes the text in translation_language: 201 for the first one, 200 over a text that is there. translate_listings does not change it any more. ru or an unknown language: 400 under fields.language."
+            "description": "Владелец пишет текст на языке `translation_language`: 201 — первый, 200 — поверх существующего. translate_listings его больше не меняет. ru или неизвестный язык — 400, ошибка в `fields.language`."
           },
           "response": []
         },
@@ -2185,7 +3259,7 @@
                 ""
               ]
             },
-            "description": "The owner deletes the text in translation_language: 204. No text there: 404 translation_not_found."
+            "description": "Владелец удаляет текст на языке `translation_language`: 204. Текста нет — 404 `translation_not_found`."
           },
           "response": []
         },
@@ -2208,7 +3282,7 @@
                 ""
               ]
             },
-            "description": "The most frequent search words of logged-in users, top POPULAR_LIMIT of all time, ties by the alphabet; open to everyone."
+            "description": "Самые частые слова поиска вошедших пользователей, первые `POPULAR_LIMIT` за всё время, при равенстве — по алфавиту; открыто всем."
           },
           "response": []
         },
@@ -2231,7 +3305,7 @@
                 ""
               ]
             },
-            "description": "The public listings with the most visits, top POPULAR_LIMIT; open to everyone."
+            "description": "Объявления каталога с наибольшим числом просмотров, первые `POPULAR_LIMIT`; открыто всем."
           },
           "response": []
         },
@@ -2260,7 +3334,7 @@
                 }
               ]
             },
-            "description": "The catalog with the most visited listings first; -reviews_count orders by the number of reviews."
+            "description": "Каталог, сначала самые просматриваемые; `-reviews_count` — по числу отзывов."
           },
           "response": []
         }
@@ -2271,17 +3345,17 @@
     {
       "key": "base_url",
       "value": "http://127.0.0.1:8000/api/v1",
-      "description": "The server address with the /api/v1 prefix: http://<IP>/api/v1 on the server."
+      "description": "Адрес сервера с префиксом /api/v1, без косой черты в конце: http://<IP>/api/v1 на сервере."
     },
     {
       "key": "password",
       "value": "",
-      "description": "The password of the demo users: SEED_USER_PASSWORD from your .env. Fill it in yourself."
+      "description": "Пароль демо-пользователей: SEED_USER_PASSWORD из вашего .env. Впишите его сами."
     },
     {
       "key": "language",
       "value": "en",
-      "description": "The language of texts and errors: ru, en or de. Every request sends it as Accept-Language."
+      "description": "Язык текстов и ошибок: ru, en или de. Каждый запрос отправляет его в Accept-Language."
     },
     {
       "key": "tenant_access",
@@ -2387,6 +3461,36 @@
       "key": "free_end",
       "value": "",
       "description": "Check-out of the free dates the folder Защита found."
+    },
+    {
+      "key": "showcase_access",
+      "value": "",
+      "description": "Токен l5 (Защита → 2.4)."
+    },
+    {
+      "key": "busy_listings",
+      "value": "",
+      "description": "id объявлений l5 с бронями впереди (Защита → 10.1)."
+    },
+    {
+      "key": "showcase_pk",
+      "value": "",
+      "description": "Объявление l5 с отзывами и без броней (Защита → 10.2, после 10.7 — созданное заново)."
+    },
+    {
+      "key": "showcase_reviews",
+      "value": "",
+      "description": "Сколько отзывов у него было до удаления."
+    },
+    {
+      "key": "showcase_listing",
+      "value": "",
+      "description": "Это объявление целиком (JSON): по нему создаётся новое."
+    },
+    {
+      "key": "showcase_body",
+      "value": "",
+      "description": "Тело запроса «то же объявление заново» (JSON)."
     }
   ]
 }

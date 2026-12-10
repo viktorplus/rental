@@ -24,11 +24,12 @@ from apps.common.choices import Language
 from apps.common.constants import DEMO_EMAIL_DOMAIN
 from apps.common.demo.people import demo_users
 from apps.common.demo.texts import DEMO_AI_MODEL, DESCRIPTIONS, KEYWORDS, REVIEW_POINTS, REVIEWS, TITLES
-from apps.common.management.commands.seed import LANDLORDS, TENANTS
+from apps.common.management.commands.seed import LANDLORDS, LISTINGS, SHOWCASE_OWNER, SHOWCASE_REVIEWS, TENANTS
 from apps.common.tests.factories import create_booking, create_landlord, create_listing, create_staff, create_user
 from apps.listings.choices import HousingType
 from apps.listings.constants import MAX_GUESTS
 from apps.listings.models import Address, City, District, Land, Listing, ListingPhoto, ListingTranslation
+from apps.listings.services import ListingService
 from apps.reviews.constants import AI_SUMMARY_MAX_LENGTH, REVIEW_WINDOW_DAYS
 from apps.reviews.models import ListingRating, ListingRatingSummary, Review
 from apps.reviews.repositories import ListingRatingRepository
@@ -65,12 +66,12 @@ class SeedCommandTests(TestCase):
         before = {model.__name__: model._base_manager.count() for model in DEMO_MODELS}
         out = seed()
         self.assertEqual(Land.objects.count(), 7)
-        self.assertEqual(Listing.objects.count(), 40)
+        self.assertEqual(Listing.objects.count(), LISTINGS + 1)  # + create_showcase()
         self.assertEqual({model.__name__: model._base_manager.count() for model in DEMO_MODELS}, before)
         self.assertIn("Demo data is already there", out)
 
         seed("--clear")
-        self.assertEqual(Listing.objects.count(), 40)
+        self.assertEqual(Listing.objects.count(), LISTINGS + 1)  # + create_showcase()
         landlords = User.objects.filter(groups__name=LANDLORD_GROUP)
         self.assertTrue(landlords.filter(groups__name=TENANT_GROUP).exists())
         overlap = Booking.objects.filter(listing=OuterRef("listing"), start_date__lt=OuterRef("end_date"),
@@ -214,6 +215,26 @@ class SeedCommandTests(TestCase):
         self.assertIsNotNone(review)
         self.assertEqual((review.can_edit(), review.can_delete()), (True, True))
 
+    def test_showcase_listing_keeps_its_reviews_after_deletion(self) -> None:
+        """l5@x.xx has one listing with SHOWCASE_REVIEWS and nothing ahead: translated, with photos and an AI rating;
+        deleting it is allowed, and its reviews stay with the address."""
+        seed()
+        now = timezone.now()
+        owner = User.objects.get(email=f"l{SHOWCASE_OWNER}@{DEMO_EMAIL_DOMAIN}")
+        showcase = [listing for listing in Listing.objects.filter(owner=owner)
+                    if not BookingRepository().has_upcoming(listing, now)
+                    and sorted(Review.objects.filter(booking__listing=listing).values_list("rating", flat=True))
+                    == sorted(stars for stars, _days in SHOWCASE_REVIEWS)]
+        self.assertEqual(len(showcase), 1)
+        listing = showcase[0]
+        self.assertEqual(set(listing.translations.values_list("language", flat=True)), {"en", "de"})
+        self.assertTrue(listing.photos.exists())
+        self.assertTrue(ListingRating.objects.filter(address=listing.address, owner=owner).exists())
+        ListingService().delete_listing(listing)
+        self.assertFalse(Listing.objects.filter(pk=listing.pk).exists())
+        self.assertEqual(Review.objects.filter(booking__listing__address=listing.address).count(),
+                         len(SHOWCASE_REVIEWS))
+
     def test_night_price_comes_from_listing(self) -> None:
         """The night price of every booking is the price of its listing."""
         seed("--clear")
@@ -305,7 +326,7 @@ class SeedCommandTests(TestCase):
         seed()
         with self.assertRaises(CommandError):
             seed("--clear", debug=False)
-        self.assertEqual(Listing.objects.count(), 40)
+        self.assertEqual(Listing.objects.count(), LISTINGS + 1)  # + create_showcase()
 
     def test_seed_requires_password(self) -> None:
         """Without SEED_USER_PASSWORD the command refuses in words and creates nothing."""
