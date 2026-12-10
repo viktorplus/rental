@@ -21,6 +21,7 @@ from django.utils import timezone, translation
 from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
 
+from apps.common.demo.people import is_demo_email
 from apps.users.constants import (
     EMAIL_CONFIRMATION,
     EMAIL_CONFIRMATION_HOURS,
@@ -141,7 +142,8 @@ def _send(mail: OutboxMail) -> bool | None:
     """Hand the mail to the mail server and write the outcome into its row; a failure is logged, not raised.
 
     True: sent; False: refused, waits for the next run. A reset request becomes the mail with the link first; with no
-    active user to mail it is deleted, and None tells that there was nothing to send.
+    active user to mail it is deleted, a mail to a demo address too (is_demo_email()), and None tells that there was
+    nothing to send.
     """
     if mail.is_reset_request:
         user = UserRepository().find_by_email(mail.to)
@@ -151,6 +153,11 @@ def _send(mail: OutboxMail) -> bool | None:
         # Made for this attempt only: a refused mail keeps no token, the next run makes a new one.
         mail.to = user.email
         mail.subject, mail.body = _link_mail(user, RESET_SUBJECT, RESET_BODY, NEW_PASSWORD_PAGE, PASSWORD_RESET)
+    if is_demo_email(mail.to):
+        # No mailbox stands behind a demo address: the mail would only come back refused to the sender.
+        logger.info("The mail to the demo address %s is not sent: %s", mail.to, mail.subject)
+        mail.delete()
+        return None
     mail.attempts += 1
     try:
         send_mail(mail.subject, mail.body, None, [mail.to])

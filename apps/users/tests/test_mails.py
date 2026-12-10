@@ -15,6 +15,7 @@ from django.core.management import call_command
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
+from apps.common.demo.people import DEMO_EMAIL_SUFFIX
 from apps.common.tests.factories import create_user
 from apps.users.constants import MAIL_ATTEMPTS
 from apps.users.models import OutboxMail
@@ -74,6 +75,18 @@ class SendMailsCommandTests(TestCase):
         self.assertEqual(self.send_mails("--limit", "2"), "Sent: 2. Failed: 0.")
         self.assertEqual([message.to for message in mail.outbox], [["user0@example.com"], ["user1@example.com"]])
         self.assertEqual(self.send_mails(), "Sent: 1. Failed: 0.")
+
+    def test_demo_address_gets_no_mail(self) -> None:
+        """A mail and a reset request to a demo address are dropped, not sent; a real address next to them is."""
+        create_user(email=f"T1{DEMO_EMAIL_SUFFIX.upper()}", password=PASSWORD)
+        OutboxMail.objects.create(to=f"l1{DEMO_EMAIL_SUFFIX}", subject="Booking", body="Body")
+        OutboxMail.objects.create(to=f"t1{DEMO_EMAIL_SUFFIX}", subject="", is_reset_request=True)
+        OutboxMail.objects.create(to="anna@example.com", subject="Hello", body="Body")
+        with self.assertLogs("apps.users.services.mails", "INFO") as logs:
+            self.assertEqual(self.send_mails(), "Sent: 1. Failed: 0.")
+        self.assertEqual([message.to for message in mail.outbox], [["anna@example.com"]])
+        self.assertEqual(list(OutboxMail.objects.values_list("to", flat=True)), ["anna@example.com"])
+        self.assertEqual(sum("demo address" in line for line in logs.output), 2)
 
 
 @FAST_PASSWORDS
