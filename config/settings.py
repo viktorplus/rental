@@ -169,6 +169,9 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
     # A request has a schema of its own: an image is a file (binary) there and an address (uri) in an answer.
     "COMPONENT_SPLIT_REQUEST": True,
+    # The ReDoc page loads ReDoc from the CDN. The default @latest became ReDoc 3, whose bundle has no Redoc of
+    # version 2 the page calls: the page stayed blank. Swagger UI keeps its default.
+    "REDOC_DIST": "https://cdn.jsdelivr.net/npm/redoc@2",
 }
 
 

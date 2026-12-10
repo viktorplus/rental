@@ -81,6 +81,11 @@ class ApiDocsTests(SimpleTestCase):
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 200)
 
+    def test_redoc_page_loads_redoc_2(self) -> None:
+        """The ReDoc page takes ReDoc 2 from the CDN: @latest is ReDoc 3, and the page stays blank with it."""
+        page = self.client.get("/api/v1/schema/redoc/").content.decode()
+        self.assertIn("https://cdn.jsdelivr.net/npm/redoc@2/bundles/redoc.standalone.js", page)
+
     def test_schema_describes_health(self) -> None:
         """The schema has the health/ address with its description and response, the API title and version."""
         schema = self.client.get("/api/v1/schema/", {"format": "json"}).json()
