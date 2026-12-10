@@ -996,6 +996,111 @@
             }
           },
           "response": []
+        },
+        {
+          "name": "2.11 Гость видит земли",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Земли открыты: 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/locations/lands/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "locations",
+                "lands",
+                ""
+              ]
+            },
+            "description": "Земли Германии.\n\nОтвет сайта: 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "2.12 Популярные объявления",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Популярные объявления: 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/activity/popular-listings/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "activity",
+                "popular-listings",
+                ""
+              ]
+            },
+            "description": "Открыто без входа.\n\nОтвет сайта: 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "2.13 Популярные поиски",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Популярные поиски: 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/activity/popular-searches/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "activity",
+                "popular-searches",
+                ""
+              ]
+            },
+            "description": "Открыто без входа.\n\nОтвет сайта: 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
         }
       ]
     },
@@ -5514,6 +5619,94 @@
               ]
             },
             "description": "С `Accept-Language: en` — английский текст из 7.13.\n\nОтвет сайта: 200.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{l1_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "7.22 Переводы объявления",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Список переводов: 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().map((item) => item.language)).to.include(\"de\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/{{listing_pk}}/translations/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "{{listing_pk}}",
+                "translations",
+                ""
+              ]
+            },
+            "description": "Владелец видит все переводы своего объявления.\n\nОтвет сайта: 200.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{l1_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "7.23 Удалить перевод на немецкий",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Перевод удалён: 204\", () => {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/listings/{{listing_pk}}/translations/de/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "listings",
+                "{{listing_pk}}",
+                "translations",
+                "de",
+                ""
+              ]
+            },
+            "description": "Свой перевод можно удалить; ИИ потом переведёт заново.\n\nОтвет сайта: 204.",
             "auth": {
               "type": "bearer",
               "bearer": [
