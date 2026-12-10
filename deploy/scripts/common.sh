@@ -129,15 +129,19 @@ wait_ssh() {
   die "the server does not answer over SSH or has no Docker: ssh.cmd, then sudo tail /var/log/user-data.log"
 }
 
-# ENV_FROM of config.env: the keys of ENV_KEYS come from that .env into .env on the server, before the containers start.
-# The values pass from one ssh to the other in a pipe: never printed, never written here.
+# ENV_FROM of config.env: the keys of ENV_KEYS come from there into .env on the server, before the containers start.
+# ENV_FROM is a file on this computer or <ssh host>:<file> on another server. The values pass in a pipe to ssh: never
+# printed, never written anywhere else.
 copy_env() {
   [ -n "${ENV_FROM:-}" ] || return 0
+  local keys="^($(echo $ENV_KEYS | tr ' ' '|'))=."
   say "Settings from $ENV_FROM: $ENV_KEYS"
   ssh_srv "cat > /tmp/rental-env-copy.sh" < "$HERE/scripts/server_env_copy.sh"
-  ssh -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR "${ENV_FROM%%:*}" \
-      "grep -E '^($(echo $ENV_KEYS | tr ' ' '|'))=.' '${ENV_FROM#*:}'" \
-    | ssh_srv "bash /tmp/rental-env-copy.sh '$APP_HOME'; s=\$?; rm -f /tmp/rental-env-copy.sh; exit \$s" \
+  if [ -f "$ENV_FROM" ]; then
+    grep -E "$keys" "$ENV_FROM" | tr -d '\r'
+  else
+    ssh -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR "${ENV_FROM%%:*}" "grep -E '$keys' '${ENV_FROM#*:}'"
+  fi | ssh_srv "bash /tmp/rental-env-copy.sh '$APP_HOME'; s=\$?; rm -f /tmp/rental-env-copy.sh; exit \$s" \
     || die "the settings could not be read from $ENV_FROM or written on the server"
 }
 
