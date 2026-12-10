@@ -40,6 +40,8 @@ def collection_requests(collection: Path = COLLECTION) -> list[tuple[str, str, s
                 walk(item["item"])
                 continue
             raw = item["request"]["url"]["raw"].removeprefix("{{base_url}}/").split("?")[0]
+            # A language written into the address (translations/de/) stands where the schema has a parameter.
+            raw = re.sub(rf"/({'|'.join(code for code, _name in settings.LANGUAGES)})/", "/{pk}/", raw)
             found.append((item["request"]["method"], re.sub(r"\{\{\w+\}\}", "{pk}", raw), item["name"]))
 
     walk(json.loads(collection.read_text(encoding="utf-8"))["item"])
@@ -140,8 +142,8 @@ class DocsMatchCodeTests(SimpleTestCase):
         self.assertEqual(readme_api_addresses() - in_code, set(), "README rows of addresses that do not exist")
 
     def test_every_address_and_method_has_a_collection_request(self) -> None:
-        """Each (method, address) of the schema is sent by at least one request of the Postman collection."""
-        in_collection = {(method, path) for method, path, _name in collection_requests()}
+        """Each (method, address) of the schema is sent by at least one request of the reserve file rental-rules."""
+        in_collection = {(method, path) for method, path, _name in collection_requests(RULES_COLLECTION)}
         # The collection names every variable {pk}: the schema parameters ({pk}, {photo_pk}) are compared the same way.
         in_schema = {(method, re.sub(r"\{\w+\}", "{pk}", path)) for method, path in schema_operations(self.client)}
         self.assertEqual(in_schema - in_collection, set(),
@@ -174,13 +176,10 @@ class DocsMatchCodeTests(SimpleTestCase):
                 self.assertIsNot(match.func, api_not_found, f"{method} {path}")
 
     def test_collection_is_a_scenario(self) -> None:
-        """The folders go in the order of the walk-through, and each scenario request checks its status."""
+        """The defence file: its folders go in the order of the show, each request checks its answer."""
         items = json.loads(COLLECTION.read_text(encoding="utf-8"))["item"]
-        self.assertEqual([item["name"] for item in items], ["1 Вход", "2 Объявление", "3 Бронь", "4 Подтверждение",
-                                                            "5 Отзыв", "Защита", "Справочник"])
-        # The folder Защита holds a folder per person: their requests are checked as well.
-        scenario = [request for folder in items[:-1] for item in folder["item"]
-                    for request in item.get("item", [item])]
+        self.assertEqual([item["name"].split(" ", 1)[0] for item in items], [str(number) for number in range(1, 13)])
+        scenario = [request for folder in items for request in folder["item"]]
         for request in scenario:
             with self.subTest(request=request["name"]):
                 tests = [event for event in request["event"] if event["listen"] == "test"]
