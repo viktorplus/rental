@@ -216,8 +216,10 @@ class SeedCommandTests(TestCase):
         self.assertEqual((review.can_edit(), review.can_delete()), (True, True))
 
     def test_showcase_listing_keeps_its_reviews_after_deletion(self) -> None:
-        """l5@x.xx has one listing with SHOWCASE_REVIEWS and nothing ahead: translated, with photos and an AI rating;
-        deleting it is allowed, and its reviews stay with the address."""
+        """l5@x.xx has one listing with SHOWCASE_REVIEWS and nothing ahead.
+
+        It is translated, with photos and an AI rating; deleting it is allowed, and its reviews stay with the address.
+        """
         seed()
         now = timezone.now()
         owner = User.objects.get(email=f"l{SHOWCASE_OWNER}@{DEMO_EMAIL_DOMAIN}")

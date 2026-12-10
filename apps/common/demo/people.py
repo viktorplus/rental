@@ -5,7 +5,6 @@ from django.db.models import QuerySet
 from apps.common.constants import DEMO_EMAIL_DOMAIN
 from apps.users.models import User
 
-
 DEMO_EMAIL_SUFFIX = f"@{DEMO_EMAIL_DOMAIN}"
 
 
