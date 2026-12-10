@@ -129,6 +129,18 @@ wait_ssh() {
   die "the server does not answer over SSH or has no Docker: ssh.cmd, then sudo tail /var/log/user-data.log"
 }
 
+# ENV_FROM of config.env: the keys of ENV_KEYS come from that .env into .env on the server, before the containers start.
+# The values pass from one ssh to the other in a pipe: never printed, never written here.
+copy_env() {
+  [ -n "${ENV_FROM:-}" ] || return 0
+  say "Settings from $ENV_FROM: $ENV_KEYS"
+  ssh_srv "cat > /tmp/rental-env-copy.sh" < "$HERE/scripts/server_env_copy.sh"
+  ssh -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR "${ENV_FROM%%:*}" \
+      "grep -E '^($(echo $ENV_KEYS | tr ' ' '|'))=.' '${ENV_FROM#*:}'" \
+    | ssh_srv "bash /tmp/rental-env-copy.sh '$APP_HOME'; s=\$?; rm -f /tmp/rental-env-copy.sh; exit \$s" \
+    || die "the settings could not be read from $ENV_FROM or written on the server"
+}
+
 # .env on the server (created once; the address, the domain and the proxy every time), then compose up and wait until
 # web is healthy; when it does not become so, prints the end of its log and stops.
 env_and_up() {
@@ -141,6 +153,7 @@ env_and_up() {
   say ".env on the server (passwords are generated there and never come here)"
   local st=""
   ssh_srv "bash -s '$APP_HOME' '$IP' '$SITE_DOMAIN' '$PROXY_NETWORK'" < "$HERE/scripts/server_env.sh"
+  copy_env
 
   say "docker compose up -d --build (the first time takes a few minutes)"
   srv_run 4 "cd '$APP_HOME' && docker compose up -d --build --remove-orphans"

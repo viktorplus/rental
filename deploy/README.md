@@ -125,6 +125,18 @@ DEPLOY_CONFIG=~/rental-server.config.env bash deploy/scripts/deploy.sh
 строкой они печатают, чьи настройки взяли. Адрес сервера и домен в репозиторий не попадают; `deploy.cmd` без
 переменной выкладывает по `config.env`, то есть в AWS.
 
+### Настройки с другого сервера: почта, ИИ, пароль демо-пользователей
+
+Новый сервер получает `.env` из `.env.example`: почта, ключ Gemini и `NOMINATIM_USER_AGENT` пустые, пароль
+демо-пользователей свой. `ENV_FROM=<Host из ~/.ssh/config>:<его .env>` — выкладка берёт ключи `ENV_KEYS` (настройки
+почты, `GEMINI_API_KEY`, `NOMINATIM_USER_AGENT`, `SEED_USER_PASSWORD`) из `.env` того сервера до запуска
+контейнеров. Значения идут из одного ssh в другой и нигде не печатаются; выкладка пишет только имена: `set`,
+`replaced` или `the same`. Ключ, пустой на том сервере, не переносится. `ENV_FROM` — в файл `DEPLOY_CONFIG`, не в
+`config.env`. Пароль переносится до первого `seed`: позже он меняет только `.env`, а пароли в базе — `seed` после
+`clear_demo --yes`.
+
+Письма на демо-адреса (`@x.xx`) сайт не отправляет: только пишет в журнал `docker compose logs web`.
+
 ## Что создаётся в AWS
 
 - сервер EC2 Amazon Linux 2023 (`INSTANCE_TYPE`, диск `VOLUME_SIZE` ГБ, шифрованный), тег `Name = NAME`;
